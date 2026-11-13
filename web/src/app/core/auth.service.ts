@@ -1,0 +1,29 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { AuthApi } from './auth.api';
+import { Role, Session, User } from './models';
+
+/** Session lives in memory only: the access token is never written to localStorage/sessionStorage. */
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private api = inject(AuthApi);
+  private router = inject(Router);
+  private session = signal<Session | null>(null);
+  readonly user = computed<User | null>(() => this.session()?.user ?? null);
+  readonly role = computed<Role | null>(() => this.user()?.role ?? null);
+  readonly token = computed(() => this.session()?.accessToken ?? null);
+  readonly isAuthenticated = computed(() => this.session() !== null);
+
+  login(identifier: string, password: string) {
+    return new Promise<void>((ok, fail) => this.api.login(identifier, password).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
+  }
+  /** Restore a session from the HttpOnly refresh cookie (real API only). */
+  restore() { return new Promise<boolean>(res => this.api.refresh().subscribe({ next: s => { this.session.set(s); res(true); }, error: () => res(false) })); }
+  logout() { this.api.logout().subscribe({ error: () => undefined }); this.clear(); this.router.navigateByUrl('/login'); }
+  clear() { this.session.set(null); }
+}
+
+/** Only same-origin relative app paths are valid post-login targets (no open redirect). */
+export function safeReturnUrl(u: string | null | undefined): string {
+  return u && /^\/(?![/\\])[\w\-./?=&%]*$/.test(u) && !u.includes('..') ? u : '/dashboard';
+}
