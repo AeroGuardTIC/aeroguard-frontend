@@ -60,3 +60,9 @@ describe('sidebar active state', () => {
     expect(navActive('/flights', '/missions/M1/flights')).toBe(true); expect(navActive('/missions', '/missions/M1/flights')).toBe(false); expect(navActive('/missions', '/missions/M1')).toBe(true);
   });
 });
+
+describe('sidebar active state (admin)', () => {
+  it('Account Home is active only on /admin, not on child pages', () => {
+    expect(navActive('/admin', '/admin')).toBe(true); expect(navActive('/admin', '/admin/accounts/PHI-1/status')).toBe(false); expect(navActive('/admin/accounts', '/admin/accounts/PHI-1/status')).toBe(true);
+  });
+});

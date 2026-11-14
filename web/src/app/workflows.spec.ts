@@ -1,0 +1,214 @@
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { Observable, firstValueFrom, of, throwError } from 'rxjs';
+import { routes } from './app.routes';
+import { AuthApi, HttpAuthApi } from './core/auth.api';
+import { authInterceptor } from './core/auth.interceptor';
+import { AuthService } from './core/auth.service';
+import { DataApi, HttpDataApi } from './core/data.api';
+import { Session } from './core/models';
+import { Directory } from './features/admin/directory';
+import { AccountStatusPage } from './features/admin/account-status';
+import { PhiDirectory } from './features/admin/phi-directory';
+import { Upload } from './features/evidence/upload';
+import { Missions } from './features/missions/missions';
+import { MissionShares } from './features/missions/mission-shares';
+import { Reports, mockReportBlob } from './features/reports/reports';
+import { Analytics, pct } from './features/reports/analytics';
+import { Analysis, selectionError } from './features/review/analysis';
+import { Review, canSubmit } from './features/review/review';
+import { MockAuthApi } from './mock/mock-auth';
+import { MockDataApi } from './mock/mock-data';
+import { App } from './app';
+
+const mockProviders = () => [provideRouter(routes), { provide: AuthApi, useClass: MockAuthApi }, { provide: DataApi, useClass: MockDataApi }];
+const withRoute = (params: Record<string, string>) => ({ provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: (k: string) => params[k] ?? null }, queryParamMap: { get: () => null }, data: {} } } });
+const settle = async (f: { detectChanges(): void }) => { f.detectChanges(); await new Promise(r => setTimeout(r, 450)); f.detectChanges(); };
+const text = (f: { nativeElement: HTMLElement }) => f.nativeElement.textContent!.replace(/\s+/g, ' ');
+
+describe('multi-frame human review (mock)', () => {
+  it('canSubmit needs a decision for every detection and a note within 500 characters', () => {
+    const fr = { id: 'f', name: 'x', timestampMs: 0, detections: [{ id: 1 }, { id: 2 }] } as never;
+    expect(canSubmit(fr, { 1: 'CONFIRM' }, 'note')).toBe(false);
+    expect(canSubmit(fr, { 1: 'CONFIRM', 2: 'ESCALATE' }, '  ')).toBe(false);
+    expect(canSubmit(fr, { 1: 'CONFIRM', 2: 'ESCALATE' }, 'a'.repeat(501))).toBe(false);
+    expect(canSubmit(fr, { 1: 'CONFIRM', 2: 'ESCALATE' }, 'ok')).toBe(true);
+  });
+  it('navigates across several frames, tracks per-frame status and labels results as unsaved', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ code: 'AG-FLT-034' })] });
+    const f = TestBed.createComponent(Review); await settle(f); const c = f.componentInstance;
+    expect(c.frames().length).toBeGreaterThan(1); expect(c.idx()).toBe(0);
+    expect(text(f)).toContain('1 / 4');
+    c.go(1); await settle(f); expect(c.idx()).toBe(1); expect(text(f)).toContain('2 / 4');
+    c.go(-1); await settle(f);
+    const fr = c.cur()!; expect(c.ready()).toBe(false);
+    for (const d of fr.detections) c.pick(fr.id, d.id, 'CONFIRM');
+    expect(c.status(fr)).toBe('IN_REVIEW'); expect(c.ready()).toBe(false); // note still missing
+    c.setNote(fr.id, 'Water-holding tire, needs field check'); expect(c.ready()).toBe(true);
+    c.submit(fr); await settle(f);
+    expect(c.status(fr)).toBe('REVIEWED'); expect(text(f)).toContain('NOT saved to any server'); expect(text(f)).toContain('Not persisted');
+    expect(c.count('REVIEWED')).toBe(1);
+  });
+  it('changing a decision after submit returns the frame to in-review', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ code: 'F' })] });
+    const f = TestBed.createComponent(Review); await settle(f); const c = f.componentInstance; const fr = c.cur()!;
+    for (const d of fr.detections) c.pick(fr.id, d.id, 'NOT_BREEDING'); c.setNote(fr.id, 'n'); c.submit(fr); await settle(f);
+    c.pick(fr.id, fr.detections[0].id, 'UNCERTAIN'); expect(c.status(fr)).toBe('IN_REVIEW');
+  });
+});
+
+describe('account administration (mock)', () => {
+  it('directory filters by status and search', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const f = TestBed.createComponent(Directory); await settle(f); const c = f.componentInstance;
+    expect(c.shown().length).toBe(5); c.status.set('PENDING'); expect(c.shown().map(r => r.uid)).toEqual(['PHI-0003']);
+    c.status.set(''); c.query.set('sphi-0001'); expect(c.shown().length).toBe(1);
+    expect(text(f)).toContain('UserID (permanent)');
+  });
+  it('status change needs a reason and a different status, then updates the account (mock only)', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ uid: 'PHI-0002' })] });
+    const f = TestBed.createComponent(AccountStatusPage); await settle(f); const c = f.componentInstance;
+    expect(c.canSubmit()).toBe(false); c.reason.set('Security concern reported'); expect(c.canSubmit()).toBe(false);
+    c.target.set('DISABLED'); expect(c.canSubmit()).toBe(true);
+    c.apply(); await settle(f); expect(c.acc()!.status).toBe('DISABLED'); expect(text(f)).toContain('not saved');
+  });
+  it('SPHI sees only PHI accounts, with a read-only group field', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const f = TestBed.createComponent(PhiDirectory); await settle(f);
+    expect(f.componentInstance.phis().every(r => r.role === 'PHI')).toBe(true); expect(text(f)).not.toContain('SPHI-0001');
+    expect(f.nativeElement.querySelector('#gr').disabled).toBe(true);
+  });
+});
+
+describe('mission sharing (mock)', () => {
+  it('grants and revokes Editor/Viewer without touching the immutable owner', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ code: 'AG-2026-017' })] });
+    const f = TestBed.createComponent(MissionShares); await settle(f); const c = f.componentInstance;
+    expect(c.n('OWNER')).toBe(1); c.who.set('PHI-0003'); c.grant.set('VIEWER'); c.add(); await settle(f);
+    expect(c.n('VIEWER')).toBe(1); expect(text(f)).toContain('Grant simulated (mock)');
+    c.revoke(); // nothing selected: no-op
+    c.toRevoke.set('PHI-0001'); c.revoke(); await settle(f); expect(c.n('OWNER')).toBe(1);
+  });
+});
+
+describe('reports and analytics', () => {
+  it('FINAL stays locked and mock downloads are clearly not real reports', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const f = TestBed.createComponent(Reports); await settle(f); const c = f.componentInstance; c.choose('AG-2026-017'); await settle(f);
+    const finalBtn = Array.from(f.nativeElement.querySelectorAll('button')).find((b: any) => b.textContent.includes('Generate FINAL')) as HTMLButtonElement;
+    expect(finalBtn.disabled).toBe(true); expect(text(f)).toContain('FINAL is not ready');
+    expect(await mockReportBlob(c.rows()[0]).text()).toContain('MOCK PLACEHOLDER - NOT A REAL INSPECTION REPORT');
+    const before = c.rows().length; c.gen(); await settle(f); expect(c.rows().length).toBe(before + 1);
+  });
+  it('percentage helper is safe for zero', () => { expect(pct(1, 0)).toBe(0); expect(pct(1, 4)).toBe(25); });
+  it('analytics renders figures from the adapter with a MOCK label', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const f = TestBed.createComponent(Analytics); await settle(f); expect(text(f)).toContain('MOCK DATA'); expect(text(f)).toContain('Candidates by class');
+  });
+});
+
+describe('AI job screen', () => {
+  it('selection rules: ALL none, SINGLE exactly one, SELECTED at least one', () => {
+    expect(selectionError('ALL', [])).toBe(''); expect(selectionError('SINGLE', ['a', 'b'])).not.toBe(''); expect(selectionError('SINGLE', ['a'])).toBe('');
+    expect(selectionError('SELECTED', [])).not.toBe(''); expect(selectionError('SELECTED', ['a', 'b'])).toBe('');
+  });
+  it('selects media from real records (no typed IDs) and blocks an empty selected run', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ code: 'AG-FLT-034' })] });
+    const f = TestBed.createComponent(Analysis); await settle(f); const c = f.componentInstance;
+    c.mode.set('SELECTED'); await settle(f); expect(f.nativeElement.querySelectorAll('input[type=checkbox]').length).toBeGreaterThan(0); expect(f.nativeElement.querySelector('input#ids')).toBeNull();
+    c.run(); expect(c.msg()).toContain('Select at least one'); c.toggle('m2'); c.run(); await settle(f); expect(c.msg()).toBe('Analysis requested.');
+    c.show(c.j.data()![0]); await settle(f); expect(text(f)).toContain('MOCK'); expect(text(f)).toContain('synthetic');
+  });
+});
+
+describe('upload queue (mock)', () => {
+  it('supports drop, cancel, retry and a failed file without affecting the others', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ code: 'AG-FLT-034' })] });
+    const f = TestBed.createComponent(Upload); await settle(f); const c = f.componentInstance;
+    const mk = (n: string, t = 'image/jpeg') => new File(['x'], n, { type: t });
+    c.add([mk('a.jpg'), mk('fail-b.jpg'), mk('c.mp4', 'video/mp4'), mk('bad.txt', 'text/plain')]);
+    expect(c.items().length).toBe(3); expect(c.errors().length).toBe(1);
+    c.cancel(2); expect(c.items()[2].status).toBe('CANCELLED'); await c.start();
+    expect(c.items().map(i => i.status)).toEqual(['DONE', 'FAILED', 'CANCELLED']);
+    c.retry(2); expect(c.items()[2].status).toBe('READY'); await c.start(); expect(c.items()[2].status).toBe('DONE');
+    c.retry(1); expect(c.items()[1].status).toBe('READY');
+  });
+});
+
+describe('XSS-safe rendering', () => {
+  it('renders hostile mission data as inert text', async () => {
+    const evil = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const api = TestBed.inject(DataApi); await firstValueFrom(api.createMission({ name: evil, locationName: evil, missionDate: '2026-01-01' }));
+    const f = TestBed.createComponent(Missions); await settle(f);
+    expect(f.nativeElement.querySelector('table img')).toBeNull(); expect(f.nativeElement.querySelector('table script')).toBeNull();
+    expect(text(f)).toContain('<img src=x'); expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
+  });
+});
+
+describe('real mode (no mock): honest deferred states', () => {
+  function real() {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting(), HttpAuthApi, { provide: AuthApi, useExisting: HttpAuthApi }, { provide: DataApi, useClass: HttpDataApi }] });
+  }
+  it('every frontend-only endpoint reports BLOCKED, never fake data', async () => {
+    real(); const api = TestBed.inject(DataApi);
+    const calls: Observable<unknown>[] = [api.notifications(), api.markRead('x'), api.accountDirectory(), api.setAccountStatus('u', 'ACTIVE', 'r'), api.resetAccount('u'), api.shares('m'), api.grantShare('m', 'u', 'VIEWER'), api.revokeShare('m', 'u'), api.reviewFrames('f'), api.submitReview('f', {}, 'n'), api.reports('m'), api.generateReport('m', 'DRAFT'), api.analytics(), api.accountAudit()];
+    for (const c of calls) await expect(firstValueFrom(c)).rejects.toMatchObject({ status: 501, code: 'BLOCKED' });
+    const auth = TestBed.inject(HttpAuthApi);
+    await expect(firstValueFrom(auth.activateSphi())).rejects.toMatchObject({ status: 501 }); await expect(firstValueFrom(auth.verifyEmail())).rejects.toMatchObject({ status: 501 });
+  });
+  it('mock-only screens show a deferred message and no data in real mode', async () => {
+    real(); const f = TestBed.createComponent(Directory); await settle(f);
+    expect(text(f)).toContain('BLOCKED'); expect(f.nativeElement.querySelector('tbody tr')).toBeNull(); expect(f.nativeElement.querySelector('.mockbar')).toBeNull();
+    const g = TestBed.createComponent(Analytics); await settle(g); expect(text(g)).toContain('BLOCKED'); expect(g.nativeElement.querySelector('.mockbar')).toBeNull();
+  });
+});
+
+describe('auth interceptor', () => {
+  class Stub extends MockAuthApi { constructor(private ok: boolean) { super(); } override refresh(): Observable<Session> { return this.ok ? of({ accessToken: 'fresh', user: { uid: 'PHI-0001', displayName: 'd', role: 'PHI' } }) : throwError(() => ({ status: 401 })); } }
+  function setup(ok: boolean) {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), { provide: AuthApi, useValue: new Stub(ok) }] });
+    return { http: TestBed.inject(HttpClient), ctl: TestBed.inject(HttpTestingController), auth: TestBed.inject(AuthService), router: TestBed.inject(Router) };
+  }
+  it('adds the bearer token only to /api/ calls', async () => {
+    const { http, ctl, auth } = setup(true); await auth.restore();
+    http.get('/api/v1/missions').subscribe(); expect(ctl.expectOne('/api/v1/missions').request.headers.get('Authorization')).toBe('Bearer fresh');
+    http.get('/other').subscribe(); expect(ctl.expectOne('/other').request.headers.has('Authorization')).toBe(false);
+  });
+  it('on 401 refreshes once, retries the request, and keeps the session', async () => {
+    const { http, ctl, auth } = setup(true); let got = '';
+    http.get('/api/v1/missions').subscribe(v => (got = JSON.stringify(v)));
+    ctl.expectOne('/api/v1/missions').flush({}, { status: 401, statusText: 'x' }); await new Promise(r => setTimeout(r, 20));
+    const retry = ctl.expectOne('/api/v1/missions'); expect(retry.request.headers.get('Authorization')).toBe('Bearer fresh'); retry.flush({ ok: 1 });
+    expect(got).toBe('{"ok":1}'); expect(auth.isAuthenticated()).toBe(true);
+  });
+  it('when refresh fails the session is cleared and the user lands on /session-expired', async () => {
+    const { http, ctl, auth, router } = setup(false); let err = 0;
+    http.get('/api/v1/missions').subscribe({ error: e => (err = e.status) });
+    ctl.expectOne('/api/v1/missions').flush({}, { status: 401, statusText: 'x' }); await new Promise(r => setTimeout(r, 50));
+    expect(err).toBe(401); expect(auth.isAuthenticated()).toBe(false); expect(router.url).toBe('/session-expired');
+  });
+});
+
+describe('smoke: end-to-end role journeys through the router (mock)', () => {
+  async function journey(login: string, urls: string[]) {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    await TestBed.inject(AuthService).login(login, 'Demo#12345-mock');
+    const f = TestBed.createComponent(App); f.detectChanges(); const r = TestBed.inject(Router); const seen: string[] = [];
+    for (const u of urls) { await r.navigateByUrl(u); await settle(f); seen.push(r.url + '|' + (f.nativeElement.querySelector('.top h1')?.textContent ?? '')); }
+    return seen;
+  }
+  it('PHI: dashboard -> create mission -> detail -> flights -> upload -> analysis -> review -> reports', async () => {
+    expect(await journey('phi-0001', ['/dashboard', '/missions/new', '/missions/AG-2026-017', '/missions/AG-2026-017/flights', '/flights/AG-FLT-034/upload', '/flights/AG-FLT-034/analysis', '/flights/AG-FLT-034/review', '/reports']))
+      .toEqual(['/dashboard|Dashboard', '/missions/new|Create Mission', '/missions/AG-2026-017|Mission Details', '/missions/AG-2026-017/flights|Mission Flight Records', '/flights/AG-FLT-034/upload|Image & Video Upload', '/flights/AG-FLT-034/analysis|AI Analysis', '/flights/AG-FLT-034/review|Human Review', '/reports|Inspection Reports']);
+  });
+  it('SA: home -> directory -> status -> reset -> audit; mission routes are denied', async () => {
+    const s = await journey('sa-0001', ['/admin', '/admin/accounts', '/admin/accounts/PHI-0002/status', '/admin/accounts/PHI-0002/reset', '/admin/audit', '/missions']);
+    expect(s.slice(0, 5).map(x => x.split('|')[1])).toEqual(['Account Home', 'Account Directory', 'Account Status', 'Reset Account', 'Account Audit']); expect(s[5].startsWith('/forbidden')).toBe(true);
+  });
+  it('SPHI: PHI directory -> PHI security -> work center', async () => {
+    expect((await journey('sphi@demo.mock', ['/sphi/phis', '/sphi/phis/PHI-0002/security', '/sphi/work-center'])).map(x => x.split('|')[1])).toEqual(['PHI Management', 'PHI Security', 'Work Center']);
+  });
+});
