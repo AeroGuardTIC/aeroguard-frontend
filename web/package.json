@@ -8,7 +8,10 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "start:real": "ng serve --configuration http-dev",
-    "check:prod": "ng build && node scripts-check-prod.mjs"
+    "check:prod": "ng build && node scripts-check-prod.mjs && node scripts-check-brand.mjs",
+    "check:brand": "node scripts-check-brand.mjs",
+    "e2e:build": "ng build --configuration development --output-path dist-e2e",
+    "e2e": "npm run e2e:build && playwright test"
   },
   "private": true,
   "packageManager": "npm@11.6.0",
@@ -26,6 +29,7 @@
     "@angular/build": "^22.2.7",
     "@angular/cli": "^22.2.7",
     "@angular/compiler-cli": "^22.2.0",
+    "@playwright/test": "^1.49.1",
     "axe-core": "^4.10.2",
     "jsdom": "^30.0.0",
     "prettier": "^3.8.1",

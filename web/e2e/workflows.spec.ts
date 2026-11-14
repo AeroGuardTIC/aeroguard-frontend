@@ -1,0 +1,181 @@
+import { expect, test } from '@playwright/test';
+import { go, login } from './helpers';
+
+test.describe('authentication', () => {
+  test('login, wrong password shows one generic error, logout returns to sign-in', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel('Username / Email').fill('phi-0001');
+    await page.getByLabel('Password', { exact: true }).fill('wrong-password');
+    await page.getByRole('button', { name: 'Sign In' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Invalid username/email or password.');
+    await login(page, 'PHI');
+    await expect(page.locator('.top h1')).toHaveText('Dashboard');
+    await page.locator('.chip').click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+  test('branding shows AeroGuard everywhere and never "Phase 2"', async ({ page }) => {
+    await expect(async () => { await page.goto('/login'); await expect(page).toHaveTitle(/^Sign in · AeroGuard$/); }).toPass();
+    await expect(page.locator('body')).not.toContainText(/phase\s*2/i);
+    await login(page, 'PHI');
+    await expect(page.locator('aside .brand')).toContainText('AeroGuard');
+    await expect(page.locator('body')).not.toContainText(/phase\s*2/i);
+  });
+  test('first-login validates length, match and difference from the temporary password', async ({ page }) => {
+    await page.goto('/first-login');
+    await page.getByLabel('UserID').fill('PHI-0009'); await page.getByLabel('Temporary password').fill('TempSecret123456');
+    await page.getByLabel('New password', { exact: true }).fill('short'); await page.getByLabel('Confirm new password').fill('short');
+    await page.getByRole('button', { name: 'Update Password & Continue' }).click();
+    await expect(page.getByRole('alert')).toContainText('Check the password requirements');
+    await page.getByLabel('New password', { exact: true }).fill('a-long-new-passphrase'); await page.getByLabel('Confirm new password').fill('a-long-new-passphrase');
+    await page.getByRole('button', { name: 'Update Password & Continue' }).click();
+    await expect(page.getByText('Password updated')).toBeVisible();
+  });
+  test('activation, email verification and session-ended screens render', async ({ page }) => {
+    await page.goto('/activate'); await expect(page.getByRole('heading', { name: 'Activate your account' })).toBeVisible(); await expect(page.locator('.badge.mock').first()).toContainText('MOCK');
+    await page.goto('/verify-email'); await page.getByLabel('Verification code').fill('123456'); await page.getByRole('button', { name: 'Verify email' }).click(); await expect(page.getByText('Email verified (simulated)')).toBeVisible();
+    await page.goto('/session-expired'); await expect(page.getByRole('heading', { name: 'Your session has ended' })).toBeVisible();
+  });
+});
+
+test.describe('role boundaries', () => {
+  test('anonymous deep link redirects to sign-in with a return URL', async ({ page }) => {
+    await page.goto('/missions'); await expect(page).toHaveURL(/\/login\?returnUrl=%2Fmissions$/);
+  });
+  test('PHI cannot open SA or SPHI pages; SA cannot open missions', async ({ page }) => {
+    await login(page, 'PHI');
+    await go(page, '/admin'); await expect(page.locator('main').getByRole('heading', { name: 'Access denied' })).toBeVisible();
+    await go(page, '/sphi/phis'); await expect(page.locator('main').getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  });
+  test('Super Admin sees only account navigation and is denied operational routes', async ({ page }) => {
+    await login(page, 'SA');
+    const nav = await page.locator('aside nav a').allInnerTexts();
+    for (const banned of ['Missions', 'Evidence', 'AI Analysis', 'Human Review', 'Reports']) expect(nav.join('|')).not.toContain(banned);
+    await go(page, '/missions'); await expect(page.locator('main').getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  });
+  test('held workflows have no routes or actions', async ({ page }) => {
+    await login(page, 'PHI');
+    for (const r of ['/field-inspection', '/corrective-actions', '/reinspection', '/case-closure']) { await go(page, '/dashboard'); await page.evaluate(u => { history.pushState({}, '', u); dispatchEvent(new PopStateEvent('popstate')); }, r); await expect(page.locator('.top h1')).toHaveText('Dashboard'); }
+    await go(page, '/held'); await expect(page.getByText('No active controls, routes or API requests')).toBeVisible(); await expect(page.locator('main button')).toHaveCount(0);
+  });
+});
+
+test.describe('Super Admin', () => {
+  test('directory, status change with confirmation, and one-time credential reset', async ({ page }) => {
+    await login(page, 'SA');
+    await page.locator('aside nav a', { hasText: 'Accounts' }).first().click();
+    await expect(page.locator('tbody tr')).toHaveCount(5);
+    await page.getByLabel('Status', { exact: true }).selectOption('PENDING'); await expect(page.locator('tbody tr')).toHaveCount(1);
+    await go(page, '/admin/accounts/PHI-0002/status');
+    await page.getByLabel('DISABLED').check(); await page.getByLabel('Reason for change').selectOption('Security concern reported');
+    await page.getByRole('button', { name: 'Submit status change' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Apply change' }).click();
+    await expect(page.getByText('Status updated (mock, not saved).')).toBeVisible();
+    await go(page, '/admin/accounts/PHI-0002/reset');
+    await page.getByRole('button', { name: 'Reset account…' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Generate temporary password' }).click();
+    const dlg = page.getByRole('dialog'); await expect(dlg).toContainText('One-time temporary password'); await expect(dlg).toContainText('MOCK');
+    await dlg.getByRole('button', { name: /recorded it/ }).click(); await expect(dlg).toBeHidden();
+  });
+});
+
+test.describe('SPHI', () => {
+  test('dashboard then PHI directory shows only PHI accounts and provisions with a credential dialog', async ({ page }) => {
+    await login(page, 'SPHI');
+    await expect(page.locator('.top h1')).toHaveText('Dashboard');
+    await page.locator('aside nav a', { hasText: 'PHI Directory' }).click();
+    await expect(page.locator('tbody tr').first()).toBeVisible(); await expect(page.locator('tbody')).not.toContainText('SPHI-0001');
+    await page.getByLabel('Full name').fill('Test Inspector'); await page.getByRole('button', { name: /Create PHI account/ }).click();
+    await expect(page.getByRole('dialog')).toContainText('One-time temporary password');
+  });
+});
+
+test.describe('PHI operations', () => {
+  test('dashboard shows server-style counts with MOCK label', async ({ page }) => {
+    await login(page, 'PHI'); await expect(page.locator('.kpis ag-kpi').first()).toBeVisible(); await expect(page.locator('.mockbar').first()).toContainText('MOCK DATA');
+  });
+  test('create, open and edit a mission', async ({ page }) => {
+    await login(page, 'PHI');
+    await go(page, '/missions/new');
+    await page.getByRole('button', { name: /Create mission/ }).click(); await expect(page.getByText('Mission name is required.')).toBeVisible();
+    await page.getByLabel('Mission name *').fill('E2E canal survey'); await page.getByLabel('Planned survey date *').fill('2026-11-20'); await page.getByLabel('Area / site name *').fill('E2E site');
+    await page.getByRole('button', { name: /Create mission/ }).click();
+    await expect(page.locator('.top h1')).toHaveText('Mission Details');
+    await page.getByLabel('Mission name', { exact: true }).fill('E2E canal survey v2'); await page.getByRole('button', { name: 'Save changes' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click(); await expect(page.getByText('Saved.')).toBeVisible();
+  });
+  test('mission list search and navigation to detail, flights and activity', async ({ page }) => {
+    await login(page, 'PHI'); await page.locator('aside nav a', { hasText: 'Missions' }).first().click();
+    await page.locator('#q').fill('Canal'); await page.locator('#q').press('Enter'); await expect(page.locator('tbody tr')).toHaveCount(1);
+    await page.getByRole('link', { name: 'AG-2026-017' }).click(); await expect(page.locator('.top h1')).toHaveText('Mission Details');
+    await page.getByRole('link', { name: /View flight records/ }).click(); await expect(page.locator('.top h1')).toHaveText('Mission Flight Records');
+    await expect(page.locator('aside nav a.active')).toHaveText(/Flights/);
+  });
+  test('mock mission sharing grants and revokes without real permission', async ({ page }) => {
+    await login(page, 'PHI'); await go(page, '/missions/AG-2026-017/shares');
+    await page.getByLabel('Add PHI from authorized group').selectOption('PHI-0002'); await page.getByLabel(/Viewer/).check();
+    await page.getByRole('button', { name: /Grant mission access/ }).click(); await expect(page.getByText('Grant simulated (mock).')).toBeVisible();
+    await expect(page.getByRole('row', { name: /PHI-0002/ })).toContainText('VIEWER');
+    await page.getByRole('row', { name: /PHI-0002/ }).getByRole('button', { name: 'Revoke' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click();
+    await expect(page.locator('tbody')).not.toContainText('PHI-0002');
+  });
+  test('upload validates type and size, queues valid files, handles failure, cancel and retry', async ({ page }) => {
+    await login(page, 'PHI'); await go(page, '/flights/AG-FLT-034/upload');
+    await page.setInputFiles('#files', [
+      { name: 'ok.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') },
+      { name: 'bad.gif', mimeType: 'image/gif', buffer: Buffer.from('x') },
+      { name: 'huge.png', mimeType: 'image/png', buffer: Buffer.alloc(25_000_001) },
+      { name: 'fail-me.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') },
+      { name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') },
+    ]);
+    await expect(page.getByRole('alert').filter({ hasText: 'only JPEG, PNG, MP4 or MOV' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'exceeds' }).or(page.getByRole('alert').filter({ hasText: '25 MB' }))).toBeVisible();
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await page.getByRole('row', { name: /clip.mp4/ }).getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: /Upload 2 file/ }).click();
+    await expect(page.getByRole('row', { name: /ok.jpg/ })).toContainText('DONE'); await expect(page.getByRole('row', { name: /fail-me/ })).toContainText('FAILED');
+    await page.getByRole('row', { name: /clip.mp4/ }).getByRole('button', { name: 'Retry' }).click(); await expect(page.getByRole('row', { name: /clip.mp4/ })).toContainText('READY');
+    await expect(page.locator('.mockbar')).toContainText('NOT transferred');
+  });
+  test('AI analysis: pick records (no typed IDs), run, see progress and provenance-labelled detections', async ({ page }) => {
+    await login(page, 'PHI'); await go(page, '/flights/AG-FLT-034/analysis');
+    await page.getByLabel('Selected media').check(); await page.getByRole('button', { name: /Run AI/ }).click(); await expect(page.getByText('Select at least one media record.')).toBeVisible();
+    await page.getByRole('checkbox').first().check(); await page.getByRole('button', { name: /Run AI/ }).click(); await expect(page.getByText('Analysis requested.')).toBeVisible();
+    await expect(page.locator('progress').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Detections' }).first().click();
+    await expect(page.getByText('synthetic').first()).toBeVisible(); await expect(page.locator('tbody').last()).toContainText('MOCK');
+  });
+  test('multi-frame human review: navigate frames, decide per detection, note required, submit is mock-only', async ({ page }) => {
+    await login(page, 'PHI'); await go(page, '/flights/AG-FLT-034/review');
+    await expect(page.getByText('1 / 4')).toBeVisible();
+    await page.getByRole('button', { name: 'Next frame' }).click(); await expect(page.getByText('2 / 4')).toBeVisible();
+    await page.getByRole('button', { name: 'Previous frame' }).click(); await expect(page.getByText('1 / 4')).toBeVisible();
+    const submit = page.getByRole('button', { name: /Submit review/ }); await expect(submit).toBeDisabled();
+    for (const group of await page.locator('fieldset').all()) await group.getByLabel('Confirm: breeding risk').check();
+    await expect(submit).toBeDisabled(); await page.getByLabel('Reviewer note (required)').fill('Water-holding tire needs a field check'); await expect(submit).toBeEnabled();
+    await submit.click(); await expect(page.getByText('Recorded in this tab only (mock). Not saved to a server.')).toBeVisible();
+    await page.getByRole('button', { name: 'Compare side by side' }).click(); await expect(page.getByText('Original source (immutable)')).toBeVisible();
+    await expect(page.locator('.mockbar')).toContainText('NOT saved to any server');
+  });
+  test('reports generate a mock DRAFT, FINAL stays locked, downloads are marked MOCK; notifications mark read', async ({ page }) => {
+    await login(page, 'PHI'); await page.locator('aside nav a', { hasText: 'Reports' }).click();
+    await page.locator('#ms').selectOption('AG-2026-017'); await expect(page.getByText('FINAL is not ready')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Generate FINAL report/ })).toBeDisabled();
+    await page.getByRole('button', { name: /Generate DRAFT report/ }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Generate' }).click(); await expect(page.getByText('Draft created (mock placeholder).')).toBeVisible();
+    const dl = page.waitForEvent('download'); await page.getByRole('button', { name: /Download \(mock\)/ }).first().click(); expect((await dl).suggestedFilename()).toMatch(/^AeroGuard-MOCK-/);
+    await page.locator('aside nav a', { hasText: 'Notifications' }).click(); await expect(page.locator('.pill', { hasText: 'NEW' }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Mark read' }).first().click();
+  });
+});
+
+test.describe('responsive navigation', () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+  test('mobile drawer opens, navigates and closes; page has no horizontal overflow', async ({ page }) => {
+    await login(page, 'PHI');
+    await expect(page.locator('aside')).not.toBeInViewport();
+    await page.getByRole('button', { name: 'Toggle navigation' }).click(); await expect(page.locator('aside')).toBeInViewport();
+    await page.locator('aside nav a', { hasText: 'Missions' }).first().click(); await expect(page.locator('.top h1')).toHaveText('Missions');
+    await expect(page.locator('aside')).not.toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+});
