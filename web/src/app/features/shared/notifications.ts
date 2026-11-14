@@ -1,27 +1,32 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
-import { loader } from '../../core/load';
+import { NotificationsService, canOpen } from '../../core/notifications';
 import { StateView } from './state';
 import { Hero, Icon, MockNote, Panel } from './ui';
 
+/** Shows only notifications the signed-in role/user is authorized to see; Open is disabled when the target is not available to the role. */
 @Component({
   selector: 'app-notifications',
   imports: [Hero, Panel, StateView, MockNote, RouterLink, Icon],
   template: `
-    <ag-hero eyebrow="Account · Updates" title="Notifications" sub="Mission-scoped, authorized updates only." tag="Authorized updates" />
+    <ag-hero eyebrow="Account · Updates" title="Notifications" [sub]="scope()" tag="Authorized updates" />
     <ag-mock />
-    <ag-panel title="Inbox" [tag]="unread() + ' unread'">
-      <div class="chips"><button class="chipbtn" type="button" [attr.aria-pressed]="!onlyNew()" (click)="onlyNew.set(false)">All</button><button class="chipbtn" type="button" [attr.aria-pressed]="onlyNew()" (click)="onlyNew.set(true)">Unread</button></div>
-      <app-state [loading]="n.loading()" [error]="n.error()" [empty]="shown().length === 0" (retry)="n.retry()">
+    <ag-panel title="Inbox" [tag]="svc.unread() + ' unread'">
+      <div class="chips"><button class="chipbtn" type="button" [attr.aria-pressed]="!onlyNew()" (click)="onlyNew.set(false)">All ({{ svc.items().length }})</button><button class="chipbtn" type="button" [attr.aria-pressed]="onlyNew()" (click)="onlyNew.set(true)">Unread ({{ svc.unread() }})</button></div>
+      <app-state [loading]="svc.loading()" [error]="svc.error()" [empty]="shown().length === 0" (retry)="svc.load()">
         <div class="list-rows">@for (x of shown(); track x.id) { <div><span class="tile-ico"><ag-icon name="bell" /></span><span><b>{{ x.text }} @if (!x.read) { <span class="pill">NEW</span> }</b>
-          <a [routerLink]="x.link" (click)="read(x.id)">Open</a> · @if (!x.read) { <button class="rowbtn" type="button" (click)="read(x.id)">Mark read</button> }</span></div> }</div>
+          @if (open(x.link)) { <a [routerLink]="x.link" (click)="svc.markRead(x.id)">Open</a> } @else { <span class="muted">Not available for your role</span> }
+          @if (!x.read) { · <button class="rowbtn" type="button" (click)="svc.markRead(x.id)">Mark read</button> }</span></div> }</div>
       </app-state>
     </ag-panel>`,
+  styles: `.muted { color: var(--ag-muted); font-size: 13px; }`,
 })
 export class Notifications {
-  api = inject(DataApi); n = loader(() => this.api.notifications()); onlyNew = signal(false);
-  shown = () => (this.n.data() ?? []).filter(x => !this.onlyNew() || !x.read);
-  unread = () => (this.n.data() ?? []).filter(x => !x.read).length;
-  read(id: string) { this.api.markRead(id).subscribe({ next: () => this.n.retry(), error: () => undefined }); }
+  api = inject(DataApi); svc = inject(NotificationsService); private auth = inject(AuthService);
+  onlyNew = signal(false);
+  shown = computed(() => this.svc.items().filter(x => !this.onlyNew() || !x.read));
+  open = (link: string) => canOpen(this.auth.role(), link);
+  scope = computed(() => (this.auth.role() === 'SA' ? 'Account administration and security updates only.' : this.auth.role() === 'SPHI' ? 'Supervisory, account and authorized mission updates.' : 'Updates for missions you own or are shared on.'));
 }

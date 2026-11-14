@@ -1,7 +1,10 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Observable, delay, from, of, throwError } from 'rxjs';
+import { AuthService } from '../core/auth.service';
 import { DataApi, blocked } from '../core/data.api';
-import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, Decision, DisputeOutcome, DisputeRow, DetectionDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportRow, ReviewFrame, ShareRow } from '../core/models';
+import { isVisible } from '../core/notifications';
+
+import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, Decision, DisputeOutcome, DisputeRow, DetectionDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportRow, Role, ReviewFrame, ShareRow } from '../core/models';
 
 const now = () => new Date().toISOString();
 const fail = (status: number, code: string) => throwError(() => ({ status, error: { code } }));
@@ -34,11 +37,27 @@ export class MockDataApi extends DataApi {
     { id: 'MOCK-RPT-002', type: 'DRAFT', status: 'SUCCEEDED', created: '2026-11-10', version: 2 },
     { id: 'MOCK-RPT-001', type: 'DRAFT', status: 'FAILED', created: '2026-11-09', version: 1 },
   ];
-  private notes: NotificationRow[] = [
-    { id: 'n1', text: 'Analysis job finished for AG-FLT-034', read: false, link: '/flights/AG-FLT-034/analysis' },
-    { id: 'n2', text: 'Review pending on AG-FLT-034', read: false, link: '/review/AG-FLT-034' },
-    { id: 'n3', text: 'You were granted Editor access to AG-2026-016', read: true, link: '/missions/AG-2026-016' },
+  private auth = inject(AuthService);
+  /** Per-user read state so one user's reads never leak to another. */
+  private readBy: Record<string, Set<string>> = {};
+  /** DEV-ONLY notification fixtures. audience/recipients/missionCode model the server-side scoping the real API must apply. */
+  private noteDb: (Omit<NotificationRow, 'link' | 'read'> & { links: Partial<Record<Role, string>> })[] = [
+    { id: 'n1', text: 'Analysis job finished for AG-FLT-034', category: 'AI', audience: ['PHI', 'SPHI'], missionCode: 'AG-2026-017', links: { PHI: '/flights/AG-FLT-034/analysis', SPHI: '/flights/AG-FLT-034/analysis' } },
+    { id: 'n2', text: 'Review pending on AG-FLT-034', category: 'REVIEW', audience: ['PHI', 'SPHI'], missionCode: 'AG-2026-017', links: { PHI: '/flights/AG-FLT-034/review', SPHI: '/flights/AG-FLT-034/review' } },
+    { id: 'n3', text: 'You were granted Editor access to AG-2026-016', category: 'MISSION', audience: ['PHI'], recipients: ['PHI-0001'], missionCode: 'AG-2026-016', links: { PHI: '/missions/AG-2026-016' } },
+    { id: 'n4', text: 'Review pending on a mission outside your scope (AG-2026-099)', category: 'REVIEW', audience: ['PHI', 'SPHI'], missionCode: 'AG-2026-099', links: { PHI: '/missions/AG-2026-099', SPHI: '/missions/AG-2026-099' } },
+    { id: 'n5', text: 'Dispute DSP-MOCK-006 opened in your group', category: 'SUPERVISION', audience: ['SPHI'], links: { SPHI: '/sphi/work-center' } },
+    { id: 'n6', text: 'Account PHI-0003 is awaiting first login', category: 'ACCOUNT', audience: ['SA', 'SPHI'], links: { SA: '/admin/accounts/PHI-0003/status', SPHI: '/sphi/phis/PHI-0003/security' } },
+    { id: 'n7', text: 'Account PHI-0004 was disabled', category: 'ACCOUNT', audience: ['SA', 'SPHI'], links: { SA: '/admin/accounts/PHI-0004/status', SPHI: '/sphi/phis/PHI-0004/security' } },
+    { id: 'n8', text: 'One-time reset issued for PHI-0002', category: 'SECURITY', audience: ['SA'], links: { SA: '/admin/accounts/PHI-0002/reset' } },
+    { id: 'n9', text: 'Draft report MOCK-RPT-002 is ready', category: 'REPORT', audience: ['PHI', 'SPHI'], missionCode: 'AG-2026-017', links: { PHI: '/reports', SPHI: '/reports' } },
   ];
+  /** Missions each mock user may access (mission-level authorization, not role alone). Super Admin: none. */
+  private accessible(uid: string, role: Role): ReadonlySet<string> | null {
+    if (role === 'SA') return new Set();
+    if (role === 'SPHI') return new Set(['AG-2026-017', 'AG-2026-016', 'AG-2026-015']);
+    return uid === 'PHI-0001' ? new Set(['AG-2026-017', 'AG-2026-016', 'AG-2026-015']) : new Set();
+  }
   private audit: AuditRow[] = [
     { time: '12 Nov 09:42', actor: 'SA-0001', target: 'PHI-0002', action: 'Account status reviewed', status: 'EXAMPLE' },
     { time: '11 Nov 16:24', actor: 'SA-0001', target: 'PHI-0003', action: 'Reset eligibility checked', status: 'EXAMPLE' },
@@ -125,8 +144,13 @@ export class MockDataApi extends DataApi {
   createSphi(fullName: string) { this.accountsDb = [...this.accountsDb, { uid: 'SPHI-MOCK', name: fullName, email: 'new@example.invalid', role: 'SPHI', status: 'PENDING', lastLogin: null, unit: 'DEMO' }]; return of({ publicUid: 'SPHI-MOCK', roleKey: 'SPH', temporaryPassword: 'MOCK-not-a-real-secret' }); }
   createPhi(fullName: string, email: string) { this.accountsDb = [...this.accountsDb, { uid: 'PHI-MOCK', name: fullName, email: email || 'none', role: 'PHI', status: 'PENDING', lastLogin: null, unit: 'DEMO' }]; return of({ publicUid: 'PHI-MOCK', roleKey: 'PHI', temporaryPassword: 'MOCK-not-a-real-secret' }); }
   promote(uid: string) { return of({ publicUid: uid, fullName: 'Mock', roleKey: 'SPH', accountStatus: 'Active', organizationUnitCode: 'DEMO' }); }
-  notifications() { return of(this.notes); }
-  markRead(id: string) { this.notes = this.notes.map(n => (n.id === id ? { ...n, read: true } : n)); return of(void 0); }
+  notifications() {
+    const u = this.auth.user(); if (!u) return of<NotificationRow[]>([]);
+    const mine = this.accessible(u.uid, u.role); const seen = this.readBy[u.uid] ?? new Set<string>();
+    const rows = this.noteDb.map(({ links, ...n }) => ({ ...n, link: links[u.role] ?? '', read: seen.has(n.id) })).filter(n => isVisible(n, u, mine));
+    return of(rows);
+  }
+  markRead(id: string) { const u = this.auth.user(); if (u) (this.readBy[u.uid] ??= new Set()).add(id); return of(void 0); }
   accountDirectory() { return of(this.accountsDb).pipe(delay(60)); }
   setAccountStatus(uid: string, status: AccountStatus, reason: string) {
     if (!reason.trim()) return fail(400, 'VALIDATION_FAILED');

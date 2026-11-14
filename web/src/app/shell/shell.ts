@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../core/auth.service';
-import { DataApi } from '../core/data.api';
+import { NotificationsService } from '../core/notifications';
 import { ROLE_LABEL, Role } from '../core/models';
 import { Icon } from '../features/shared/ui';
 
@@ -110,8 +110,8 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
 export class Shell {
   private auth = inject(AuthService);
   private router = inject(Router);
-  private api = inject(DataApi);
-  open = signal(false); menu = signal(false); unread = signal(0); url = signal("");
+  private notes = inject(NotificationsService);
+  open = signal(false); menu = signal(false); unread = this.notes.unread; url = signal("");
   isActive = (link: string) => navActive(link, this.url());
   title = signal('AeroGuard'); crumbs = signal<string[]>([]);
   now = signal(this.stamp());
@@ -127,8 +127,6 @@ export class Shell {
     this.url.set(this.router.url); this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { this.url.set((e as NavigationEnd).urlAfterRedirects); sync(); }); sync();
     const id = setInterval(() => this.now.set(this.stamp()), 30_000);
     inject(DestroyRef).onDestroy(() => clearInterval(id));
-    // Unread badge only where the adapter can supply it (never fabricated for real mode).
-    this.api.notifications().subscribe({ next: n => this.unread.set(n.filter(x => !x.read).length), error: () => this.unread.set(0) });
   }
   private stamp() { return new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
   find(q: string) { this.router.navigate(['/missions'], { queryParams: q.trim() ? { q: q.trim() } : {} }); }
