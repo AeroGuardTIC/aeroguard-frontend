@@ -4,55 +4,79 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
 import { MissionDto } from '../../core/models';
-import { Hero, StateView } from '../shared/state';
+import { StateView } from '../shared/state';
+import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
+import { stateTone } from './missions';
 
 @Component({
   selector: 'app-mission-detail',
-  imports: [ReactiveFormsModule, Hero, StateView, RouterLink],
+  imports: [ReactiveFormsModule, Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog],
   template: `
-    <app-hero [title]="'Mission ' + code" sub="Details, lifecycle and flights. Sharing and activity history have no backend endpoint yet." />
-    @if (api.isMock) { <p><span class="badge mock">MOCK DATA</span></p> }
+    <ag-hero eyebrow="Mission overview · Post-flight evidence" [title]="'Mission ' + code" sub="Trace mission flights, captured imagery and authorized sharing in one workspace." [tag]="m.data()?.isOwner ? 'PHI owner' : 'Unit access'" link="/missions" linkLabel="View all missions" />
+    <ag-mock />
     <app-state [loading]="m.loading()" [error]="m.error()" (retry)="m.retry()">
       @if (m.data(); as x) {
-        <div class="grid cols-2">
-          <form class="card" [formGroup]="f" (ngSubmit)="save(x)" novalidate>
-            <h2>Details <span class="badge">{{ x.state }}</span> <span class="badge">{{ x.isOwner ? 'OWNED' : 'UNIT' }}</span></h2>
-            <label for="name">Name</label><input id="name" formControlName="name" />
-            <label for="loc">Location</label><input id="loc" formControlName="locationName" />
-            <label for="date">Date</label><input id="date" type="date" formControlName="missionDate" />
-            <label for="notes">Notes</label><textarea id="notes" rows="2" formControlName="notes"></textarea>
-            @if (msg()) { <p [class]="ok() ? 'badge' : 'err'" role="status">{{ msg() }}</p> }
-            <p><button class="btn" type="submit" [disabled]="f.invalid">Save changes</button></p>
-            <h3>Lifecycle</h3>
-            <label for="target">Move to</label>
-            <select id="target" #t><option>Draft</option><option>Active</option><option>Completed</option><option>Archived</option></select>
-            <label for="reason">Reason (required for some transitions)</label><input id="reason" #r />
-            <p><button class="btn outline" type="button" (click)="move(x, t.value, r.value)">Apply transition</button></p>
-          </form>
-          <div class="card"><h2>Flights ({{ flights.data()?.length ?? 0 }})</h2>
-            <app-state [loading]="flights.loading()" [error]="flights.error()" [empty]="flights.data()?.length === 0" (retry)="flights.retry()">
-              <ul class="fl">@for (fl of flights.data(); track fl.code) { <li><b>{{ fl.code }}</b> <span class="badge">{{ fl.state }}</span><br>
-                <a [routerLink]="['/flights', fl.code, 'upload']">Upload</a> · <a [routerLink]="['/flights', fl.code, 'media']">Evidence</a> · <a [routerLink]="['/flights', fl.code, 'analysis']">AI analysis</a></li> }</ul>
-            </app-state>
-            <label for="fnotes">New flight notes (optional)</label><input id="fnotes" #fn />
-            <p><button class="btn outline" type="button" (click)="addFlight(fn.value)">Add flight</button></p>
+        <div class="kpis">
+          <ag-kpi icon="flights" label="Flight records" [value]="x.flightCount" note="Post-flight capture context" />
+          <ag-kpi icon="review" label="Mission state" [value]="x.state" note="Lifecycle" />
+          <ag-kpi icon="user" label="Ownership" [value]="x.isOwner ? 'Owner' : 'Unit'" [note]="x.createdByPublicUid" />
+          <ag-kpi icon="pin" label="GPS provenance" value="Not asserted" note="Never shown as confirmed" />
+        </div>
+        <div class="split2">
+          <ag-panel title="Mission summary" tag="Authorized mission data">
+            <form [formGroup]="f" (ngSubmit)="ask.set(f.valid)" novalidate>
+              <p><span [class]="'pill ' + tone(x.state)">{{ x.state }}</span> <span class="pill info">{{ x.isOwner ? 'OWNER' : 'READ ONLY' }}</span></p>
+              <fieldset [disabled]="!x.isOwner" class="fs">
+                <label for="name">Mission name</label><input id="name" formControlName="name" />
+                <label for="loc">Site description</label><input id="loc" formControlName="locationName" />
+                <label for="date">Mission date</label><input id="date" type="date" formControlName="missionDate" />
+                <label for="notes">Notes</label><textarea id="notes" rows="2" formControlName="notes"></textarea>
+              </fieldset>
+              <p class="muted">Mission ID <b>{{ x.code }}</b> · Unit {{ x.organizationUnitCode }}</p>
+              @if (msg()) { <p [class]="ok() ? 'pill' : 'err'" role="status">{{ msg() }}</p> }
+              @if (x.isOwner) { <p><button class="btn" type="submit" [disabled]="f.invalid || f.pristine">Save changes</button></p> }
+            </form>
+          </ag-panel>
+          <div class="stack">
+            <ag-panel title="Workflow & access" tag="Review pending">
+              <div class="list-rows"><div><span class="tile-ico"><ag-icon name="missions" /></span><span><b>Mission {{ x.state.toLowerCase() }}</b><small>Created by {{ x.createdByPublicUid }}</small></span></div>
+                <div><span class="tile-ico"><ag-icon name="ai" /></span><span><b>AI is always a manual start</b><small>Nothing runs automatically on upload.</small></span></div></div>
+              <p class="acts"><a class="btn sm" [routerLink]="['/missions', code, 'flights']"><ag-icon name="layers" /> View flight records</a>
+                <a class="btn sm outline" [routerLink]="['/missions', code, 'shares']"><ag-icon name="users" /> Share mission</a>
+                <a class="btn sm outline" [routerLink]="['/missions', code, 'activity']">Activity</a></p>
+            </ag-panel>
+            @if (x.isOwner) {
+              <ag-panel title="Lifecycle" tag="Owner action" tone="blue">
+                <label for="target">Move to</label><select id="target" #t><option>Draft</option><option>Active</option><option>Completed</option><option>Archived</option></select>
+                <label for="reason">Reason (required for some transitions)</label><input id="reason" #r />
+                <p><button class="btn outline" type="button" (click)="pending.set([t.value, r.value])">Apply transition…</button></p>
+              </ag-panel>
+            }
           </div>
         </div>
+        <ag-panel title="Flight records" tag="Selected mission only">
+          <app-state [loading]="flights.loading()" [error]="flights.error()" [empty]="flights.data()?.length === 0" (retry)="flights.retry()">
+            <div class="table-wrap"><table><caption class="sr-only">Flights</caption><thead><tr><th>Flight</th><th>Captured</th><th>State</th><th>Actions</th></tr></thead>
+              <tbody>@for (fl of flights.data(); track fl.code) { <tr><td><b>{{ fl.code }}</b></td><td>{{ fl.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill">{{ fl.state }}</span></td>
+                <td><a [routerLink]="['/flights', fl.code, 'upload']">Upload</a> · <a [routerLink]="['/flights', fl.code, 'media']">Evidence</a> · <a [routerLink]="['/flights', fl.code, 'analysis']">AI</a> · <a [routerLink]="['/flights', fl.code, 'review']">Review</a></td></tr> }</tbody></table></div>
+          </app-state>
+        </ag-panel>
+        <ag-confirm [open]="ask()" title="Save mission changes?" message="Your changes will replace the current mission details." confirmLabel="Save" (confirmed)="save(x)" (cancelled)="ask.set(false)" />
+        <ag-confirm [open]="!!pending()" title="Change mission state?" [message]="'Move ' + code + ' to ' + pending()?.[0] + '?'" confirmLabel="Apply" [danger]="pending()?.[0] === 'Archived'" (confirmed)="move(x)" (cancelled)="pending.set(null)" />
       }
     </app-state>`,
-  styles: `.fl { list-style: none; padding: 0; li { padding: .5rem 0; border-top: 1px solid var(--ag-border); } }`,
+  styles: `.stack { display: grid; gap: 1rem; } .fs { border: 0; padding: 0; margin: 0; } .muted { color: var(--ag-muted); font-size: 13px; } .acts { display: flex; gap: .5rem; flex-wrap: wrap; }`,
 })
 export class MissionDetail {
-  api = inject(DataApi); private fb = inject(FormBuilder);
+  api = inject(DataApi); private fb = inject(FormBuilder); tone = stateTone;
   code = inject(ActivatedRoute).snapshot.paramMap.get('code')!;
-  msg = signal(''); ok = signal(true);
+  msg = signal(''); ok = signal(true); ask = signal(false); pending = signal<string[] | null>(null);
   f = this.fb.nonNullable.group({ name: ['', Validators.required], locationName: ['', Validators.required], missionDate: ['', Validators.required], notes: [''] });
   m = loader(() => { const o = this.api.mission(this.code); o.subscribe({ next: x => this.patch(x), error: () => undefined }); return o; });
   flights = loader(() => this.api.flights(this.code));
-  private patch(x: MissionDto) { this.f.setValue({ name: x.name, locationName: x.locationName, missionDate: x.missionDate, notes: x.notes ?? '' }); }
+  private patch(x: MissionDto) { this.f.setValue({ name: x.name, locationName: x.locationName, missionDate: x.missionDate, notes: x.notes ?? '' }); this.f.markAsPristine(); }
   private done(x: MissionDto, text: string) { this.m.data.set(x); this.patch(x); this.msg.set(text); this.ok.set(true); }
   private fail(e: unknown) { this.msg.set(problemText(e)); this.ok.set(false); }
-  save(x: MissionDto) { this.api.updateMission(x.code, this.f.getRawValue(), x.version).subscribe({ next: r => this.done(r, 'Saved.'), error: e => this.fail(e) }); }
-  move(x: MissionDto, target: string, reason: string) { this.api.transitionMission(x.code, target, reason, x.version).subscribe({ next: r => this.done(r, 'State updated.'), error: e => this.fail(e) }); }
-  addFlight(notes: string) { this.api.createFlight(this.code, notes).subscribe({ next: () => this.flights.retry(), error: e => this.fail(e) }); }
+  save(x: MissionDto) { this.ask.set(false); this.api.updateMission(x.code, this.f.getRawValue(), x.version).subscribe({ next: r => this.done(r, 'Saved.'), error: e => this.fail(e) }); }
+  move(x: MissionDto) { const [t, r] = this.pending()!; this.pending.set(null); this.api.transitionMission(x.code, t, r, x.version).subscribe({ next: res => this.done(res, 'State updated.'), error: e => this.fail(e) }); }
 }

@@ -1,50 +1,104 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { DataApi } from '../../core/data.api';
-import { loader } from '../../core/load';
-import { Verdict } from '../../core/models';
-import { Hero, StateView } from '../shared/state';
+import { loader, problemText } from '../../core/load';
+import { Decision, ReviewFrame } from '../../core/models';
+import { fmtMs } from '../evidence/gallery';
+import { FrameImg } from '../evidence/frame-img';
+import { StateView } from '../shared/state';
+import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { boxStyle } from './analysis';
 
-const VERDICTS: { v: Verdict; label: string }[] = [
-  { v: 'CORRECT', label: 'Correct candidate label' }, { v: 'FALSE_POSITIVE', label: 'False positive' },
-  { v: 'WRONG_CLASS', label: 'Wrong class' }, { v: 'UNSURE', label: 'Unsure / needs follow-up' }];
+export const DECISIONS: { v: Decision; label: string }[] = [
+  { v: 'CONFIRM', label: 'Confirm: breeding risk' }, { v: 'NOT_BREEDING', label: 'Not a breeding risk' },
+  { v: 'UNCERTAIN', label: 'Uncertain: needs recheck' }, { v: 'ESCALATE', label: 'Escalate to SPHI' }];
+export const NOTE_MAX = 500;
+export type FrameStatus = 'PENDING' | 'IN_REVIEW' | 'REVIEWED';
 
-/** The backend (BE-4) has no review/verdict endpoint. Real mode shows BLOCKED; mock mode is a local-only preview. */
+/** Pure rule: a frame can be submitted when every detection has a decision and a non-empty note exists. */
+export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, note: string): boolean {
+  return f.detections.every(d => !!decisions[d.id]) && note.trim().length > 0 && note.length <= NOTE_MAX;
+}
+
+/**
+ * Multi-frame human review. The backend has no review endpoint, so in real mode this is BLOCKED; in mock mode
+ * decisions are held in memory only and are NOT persisted anywhere.
+ */
 @Component({
   selector: 'app-review',
-  imports: [Hero, StateView],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg],
   template: `
-    <app-hero title="Review candidate evidence" sub="Compare the source image and AI annotation; record PHI judgments." />
+    <ag-hero eyebrow="Human verification · Flight-scoped" title="Review candidate evidence" sub="Compare the source frame with the AI annotation, then record a reviewer decision for every detection." [tag]="'Flight ' + code" />
     @if (!api.isMock) {
-      <p class="held" role="status"><b>BLOCKED:</b> the backend has no human-review endpoint yet, so verdicts cannot be saved. Nothing is shown as reviewed.</p>
+      <p class="note-box warn" role="status"><b>BACKEND INTEGRATION DEFERRED:</b> there is no review endpoint yet, so verdicts cannot be recorded and nothing is shown as reviewed.</p>
     } @else {
-      <p><span class="badge mock">MOCK PREVIEW</span> <span class="badge warn">LOCAL ONLY — verdicts are NOT saved anywhere</span></p>
-      <app-state [loading]="d.loading()" [error]="d.error()" [empty]="!d.data()?.length" (retry)="d.retry()">
-        <div class="grid cols-2">
-          <div class="card"><h2>Evidence comparison</h2>
-            <div class="img" role="img" aria-label="Annotated frame (synthetic)">
-              @for (x of d.data(); track x.id) { <span class="box" [style.left.%]="box(x).left" [style.top.%]="box(x).top" [style.width.%]="box(x).width" [style.height.%]="box(x).height"><b>{{ x.className }} {{ x.confidence }}</b></span> }
-            </div>
-            <p><span class="badge warn">GPS: camera location unverified</span></p></div>
-          <div class="card"><h2>PHI detection review <span class="badge warn">UNSAVED</span></h2>
-            @for (x of d.data(); track x.id) {
-              <fieldset><legend>{{ x.className }} · {{ x.confidence }} · AI candidate ({{ x.provenance.toUpperCase() }})</legend>
-                @for (o of verdicts; track o.v) { <label class="opt"><input type="radio" [name]="'d' + x.id" [checked]="choice()[x.id] === o.v" (change)="pick(x.id, o.v)" /> {{ o.label }}</label> }
-              </fieldset> }
-            <label for="note">Reviewer note</label><textarea id="note" rows="3"></textarea>
-            <p><button class="btn" type="button" (click)="preview.set(true)" [disabled]="!ready()">Preview review</button></p>
-            @if (preview()) { <p class="badge warn" role="status">Preview only — not persisted. No backend record was created.</p> }</div>
+      <ag-mock text="Decisions are kept in this tab only. They are NOT saved to any server and are lost on reload." />
+      <app-state [loading]="f.loading()" [error]="f.error()" [empty]="!f.data()?.length" (retry)="f.retry()">
+        <div class="kpis">
+          <ag-kpi icon="evidence" label="Frames in queue" [value]="frames().length" note="Selected flight" />
+          <ag-kpi icon="clock" label="Pending" [value]="count('PENDING')" note="Not yet reviewed" />
+          <ag-kpi icon="check" label="Reviewed (mock)" [value]="count('REVIEWED')" note="Not persisted" />
+          <ag-kpi icon="ai" label="Detections" [value]="totalDets()" note="AI candidates" />
         </div>
+        @if (cur(); as fr) {
+          <div class="split2">
+            <ag-panel [title]="'Evidence comparison · ' + fr.name" [tag]="(idx() + 1) + ' / ' + frames().length">
+              <div class="chips" role="tablist"><button class="chipbtn" role="tab" type="button" [attr.aria-pressed]="view() === 'annotated'" (click)="view.set('annotated')">Annotated</button><button class="chipbtn" role="tab" type="button" [attr.aria-pressed]="view() === 'original'" (click)="view.set('original')">Original</button></div>
+              <div class="stage">
+                <ag-frame [frameId]="fr.id" [alt]="'Frame ' + fr.name">
+                  @if (view() === 'annotated') { @for (d of fr.detections; track d.id) { <span class="box" [class.sel]="d.id === selDet()" [style.left.%]="box(d).left" [style.top.%]="box(d).top" [style.width.%]="box(d).width" [style.height.%]="box(d).height"><b>{{ d.className }} {{ d.confidence }}</b></span> } }
+                </ag-frame>
+                <button class="nav prev" type="button" aria-label="Previous frame" [disabled]="idx() === 0" (click)="go(-1)"><ag-icon name="arrow" /></button>
+                <button class="nav next" type="button" aria-label="Next frame" [disabled]="idx() === frames().length - 1" (click)="go(1)"><ag-icon name="arrow" /></button>
+              </div>
+              <p class="meta"><span class="pill info">SYNTHETIC · MOCK</span> <span class="pill warn">GPS unverified</span> t = {{ fmt(fr.timestampMs) }}</p>
+            </ag-panel>
+            <ag-panel title="AI detections" [tag]="fr.detections.length + ' candidates'" tone="blue">
+              @if (!fr.detections.length) { <p>No detections on this frame. Nothing to decide.</p> }
+              @for (d of fr.detections; track d.id) {
+                <fieldset [class.on]="d.id === selDet()"><legend><button type="button" class="rowbtn" (click)="selDet.set(d.id)">{{ d.className }} · {{ d.confidence }}</button> <span class="pill info">{{ d.provenance.toUpperCase() }}</span></legend>
+                  <small>{{ d.modelName }} {{ d.modelVersion }}</small>
+                  @for (o of decisions; track o.v) { <label class="opt"><input type="radio" [name]="'d' + d.id" [checked]="dec()[fr.id]?.[d.id] === o.v" (change)="pick(fr.id, d.id, o.v)" /> {{ o.label }}</label> }
+                </fieldset> }
+              <label for="note">Reviewer note (required)</label>
+              <textarea id="note" rows="3" [maxLength]="max" [value]="notes()[fr.id] ?? ''" (input)="setNote(fr.id, $any($event.target).value)"></textarea>
+              <small>{{ (notes()[fr.id] ?? '').length }} / {{ max }}</small>
+              @if (msg()) { <p [class]="ok() ? 'pill' : 'err'" role="status">{{ msg() }}</p> }
+              <p class="acts"><button class="btn outline" type="button" (click)="go(1)" [disabled]="idx() === frames().length - 1">Skip</button><button class="btn" type="button" [disabled]="!ready()" (click)="submit(fr)"><ag-icon name="check" /> Submit review (mock)</button></p>
+            </ag-panel>
+          </div>
+        }
+        <ag-panel title="Review queue" [tag]="frames().length + ' frames'">
+          <div class="chips"><button class="chipbtn" type="button" [attr.aria-pressed]="filter() === ''" (click)="filter.set('')">All ({{ frames().length }})</button><button class="chipbtn" type="button" [attr.aria-pressed]="filter() === 'PENDING'" (click)="filter.set('PENDING')">Pending ({{ count('PENDING') }})</button><button class="chipbtn" type="button" [attr.aria-pressed]="filter() === 'REVIEWED'" (click)="filter.set('REVIEWED')">Reviewed ({{ count('REVIEWED') }})</button></div>
+          <div class="film">@for (x of queue(); track x.f.id) { <button type="button" class="th" [class.cur]="x.i === idx()" (click)="idx.set(x.i)" [attr.aria-label]="'Open frame ' + x.f.name + ', ' + x.s"><ag-frame [frameId]="x.f.id" [alt]="x.f.name" /><span>{{ x.f.name }}</span><span class="pill" [class.mute]="x.s === 'PENDING'">{{ x.s }}</span></button> }</div>
+        </ag-panel>
       </app-state>
     }`,
-  styles: `.img { position: relative; aspect-ratio: 16/9; background: linear-gradient(135deg, #2f7d46, #98c9a2); border-radius: 10px; }
-    .box { position: absolute; border: 3px solid #e5352b; b { background: #e5352b; color: #fff; font-size: 12px; padding: 0 .3rem; } }
-    fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: 0 0 .75rem; } .opt { font-weight: 400; display: flex; gap: .5rem; align-items: center; } .opt input { width: auto; min-height: 0; }`,
+  styles: `.stage { position: relative; } .box { position: absolute; border: 3px solid #e5352b; b { position: absolute; top: -1.4em; left: -3px; background: #e5352b; color: #fff; font-size: 11px; padding: 0 .3rem; white-space: nowrap; } } .box.sel { border-color: #3ddc57; b { background: #1f9d52; } }
+    .nav { position: absolute; top: 45%; background: #fff; border: 1px solid var(--ag-border); border-radius: 50%; width: 40px; height: 40px; cursor: pointer; display: grid; place-items: center; &:disabled { opacity: .4; } } .prev { left: 8px; transform: scaleX(-1); } .next { right: 8px; }
+    fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .6rem 0; } fieldset.on { border-color: var(--ag-primary); background: #f3faf5; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; } .acts { display: flex; gap: .6rem; } .meta { font-size: 13px; }
+    .film { display: flex; gap: .75rem; overflow-x: auto; padding: .5rem 0; } .th { flex: none; width: 150px; background: #fff; border: 2px solid var(--ag-border); border-radius: 12px; padding: .4rem; cursor: pointer; display: grid; gap: .3rem; font: inherit; font-size: 12px; text-align: left; } .th.cur { border-color: var(--ag-primary); }`,
 })
 export class Review {
-  api = inject(DataApi); verdicts = VERDICTS; box = boxStyle;
-  d = loader(() => this.api.detections('job-1'));
-  choice = signal<Record<number, Verdict>>({}); preview = signal(false);
-  pick(id: number, v: Verdict) { this.choice.update(c => ({ ...c, [id]: v })); this.preview.set(false); }
-  ready() { return !!this.d.data()?.length && Object.keys(this.choice()).length === this.d.data()!.length; }
+  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code') ?? ''; decisions = DECISIONS; max = NOTE_MAX; box = boxStyle; fmt = fmtMs;
+  f = loader(() => this.api.reviewFrames(this.code));
+  frames = computed(() => this.f.data() ?? []);
+  idx = signal(0); view = signal<'annotated' | 'original'>('annotated'); filter = signal<'' | FrameStatus>(''); selDet = signal(0);
+  dec = signal<Record<string, Record<number, Decision>>>({}); notes = signal<Record<string, string>>({}); done = signal<string[]>([]);
+  msg = signal(''); ok = signal(true);
+  cur = computed(() => this.frames()[this.idx()] ?? null);
+  status = (f: ReviewFrame): FrameStatus => (this.done().includes(f.id) ? 'REVIEWED' : Object.keys(this.dec()[f.id] ?? {}).length ? 'IN_REVIEW' : 'PENDING');
+  queue = computed(() => this.frames().map((f, i) => ({ f, i, s: this.status(f) })).filter(x => !this.filter() || x.s === this.filter() || (this.filter() === 'PENDING' && x.s === 'IN_REVIEW')));
+  count = (s: FrameStatus) => this.frames().filter(f => (s === 'PENDING' ? this.status(f) !== 'REVIEWED' : this.status(f) === s)).length;
+  totalDets = () => this.frames().reduce((a, f) => a + f.detections.length, 0);
+  ready = () => { const f = this.cur(); return !!f && f.detections.length > 0 && canSubmit(f, this.dec()[f.id] ?? {}, this.notes()[f.id] ?? ''); };
+  go(d: number) { this.msg.set(''); this.idx.update(i => Math.min(Math.max(i + d, 0), this.frames().length - 1)); this.selDet.set(this.cur()?.detections[0]?.id ?? 0); }
+  pick(fid: string, did: number, v: Decision) { this.dec.update(m => ({ ...m, [fid]: { ...(m[fid] ?? {}), [did]: v } })); this.done.update(l => l.filter(x => x !== fid)); }
+  setNote(fid: string, v: string) { this.notes.update(m => ({ ...m, [fid]: v })); }
+  submit(fr: ReviewFrame) {
+    this.api.submitReview(fr.id, this.dec()[fr.id] ?? {}, this.notes()[fr.id] ?? '').subscribe({
+      next: () => { this.done.update(l => [...l, fr.id]); this.msg.set('Recorded in this tab only (mock). Not saved to a server.'); this.ok.set(true); },
+      error: e => { this.msg.set(problemText(e)); this.ok.set(false); },
+    });
+  }
 }

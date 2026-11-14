@@ -1,39 +1,59 @@
 import { Component, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
 import { FrameDto, MediaDto } from '../../core/models';
-import { Hero, StateView } from '../shared/state';
+import { StateView } from '../shared/state';
+import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
+import { FrameImg } from './frame-img';
 
 export const fmtMs = (ms: number) => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired' ? '' : s === 'Failed' || s === 'Blocked' ? 'bad' : 'warn');
 
 @Component({
   selector: 'app-gallery',
-  imports: [Hero, StateView, RouterLink],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg],
   template: `
-    <app-hero [title]="'Evidence · ' + code" sub="Uploaded media and extracted video frames with timestamps. GPS is shown only when the server supplies it." />
-    @if (api.isMock) { <p><span class="badge mock">MOCK DATA</span></p> }
-    <p><a class="btn outline" [routerLink]="['/flights', code, 'upload']">Upload more</a></p>
+    <ag-hero eyebrow="Evidence · Media & extracted frames" [title]="'Evidence · ' + code" sub="Uploaded media and frames extracted from video, with timestamps. GPS is shown only when the server supplies it." tag="Private evidence" [link]="'/flights/' + code + '/upload'" linkLabel="Upload more" />
+    <ag-mock />
     <app-state [loading]="media.loading()" [error]="media.error()" [empty]="media.data()?.length === 0" (retry)="media.retry()">
-      <div class="grid cols-2">
-        @for (m of media.data(); track m.id) {
-          <div class="card"><h3>{{ m.originalFileName }}</h3>
-            <p><span class="badge">{{ m.kind }}</span> <span class="badge" [class.warn]="m.processingState !== 'Completed' && m.processingState !== 'NotRequired'">{{ m.processingState }}</span> <span class="badge warn">GPS unverified</span></p>
-            @if (m.processingError) { <p class="err">{{ m.processingError }}</p> }
-            @if (m.kind.toLowerCase() === 'video') {
-              <button class="btn outline" type="button" (click)="open(m)">Show {{ m.frameCount }} frame(s)</button>
-              @if (opened() === m.id) {
-                <div class="frames">@for (f of frames(); track f.id) { <figure><div class="ph" role="img" [attr.aria-label]="'Frame ' + f.frameIndex"></div><figcaption>#{{ f.frameIndex }} · t = {{ fmt(f.timestampMs) }}</figcaption></figure> }
-                  @if (!frames().length) { <p>No frames extracted yet.</p> }</div> }
-            }
-          </div> }
+      <div class="kpis">
+        <ag-kpi icon="evidence" label="Images" [value]="count('Image')" note="Original images" />
+        <ag-kpi icon="drone" label="Videos" [value]="count('Video')" note="Post-flight video" />
+        <ag-kpi icon="frame" label="Extracted frames" [value]="frameTotal()" note="From completed videos" />
+        <ag-kpi icon="alert" label="Failed / blocked" [value]="failed()" note="Needs attention" />
       </div>
+      <div class="split2">
+        <ag-panel title="Media" tag="Select to view details">
+          <div class="grid3">@for (m of media.data(); track m.id) {
+            <button type="button" class="mc" [class.sel]="sel()?.id === m.id" (click)="select(m)"><ag-icon [name]="m.kind === 'Video' ? 'drone' : 'evidence'" /><b>{{ m.originalFileName }}</b>
+              <span class="pill" [class]="'pill ' + tone(m.processingState)">{{ m.processingState }}</span></button> }</div>
+        </ag-panel>
+        <ag-panel title="Media details" tag="Evidence / provenance">
+          @if (sel(); as m) {
+            <dl><dt>File</dt><dd>{{ m.originalFileName }}</dd><dt>Type</dt><dd>{{ m.kind }} · {{ m.contentType }}</dd><dt>Size</dt><dd>{{ (m.sizeBytes / 1000000).toFixed(1) }} MB</dd>
+              <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill warn">UNVERIFIED</span> not established</dd><dt>Processing</dt><dd>{{ m.processingState }}</dd></dl>
+            @if (m.processingError) { <p class="err" role="alert">{{ m.processingError }}</p> }
+          } @else { <p>Select a media item.</p> }
+        </ag-panel>
+      </div>
+      @if (sel()?.kind === 'Video') {
+        <ag-panel title="Extracted frames" [tag]="frames().length + ' frames'">
+          @if (!frames().length) { <p>No frames extracted for this video.</p> }
+          <div class="grid3">@for (f of frames(); track f.id) { <figure><ag-frame [frameId]="f.id" [alt]="'Frame ' + f.frameIndex" /><figcaption>#{{ f.frameIndex }} · t = {{ fmt(f.timestampMs) }}</figcaption></figure> }</div>
+        </ag-panel>
+      }
     </app-state>`,
-  styles: `.frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .5rem; margin-top: .75rem; } figure { margin: 0; font-size: 12px; } .ph { aspect-ratio: 4/3; border-radius: 8px; background: linear-gradient(135deg, #2f7d46, #98c9a2); }`,
+  styles: `.grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .75rem; } figure { margin: 0; font-size: 12px; }
+    .mc { display: grid; gap: .3rem; text-align: left; background: #fff; border: 1px solid var(--ag-border); border-radius: 12px; padding: .75rem; cursor: pointer; font: inherit; ag-icon { font-size: 24px; color: var(--ag-primary); } } .mc.sel { border-color: var(--ag-primary); background: var(--ag-primary-soft); }
+    dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .4rem 1rem; margin: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }`,
 })
 export class Gallery {
-  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!;
+  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; fmt = fmtMs; tone = procTone;
   media = loader(() => this.api.media(this.code));
-  opened = signal(''); frames = signal<FrameDto[]>([]); fmt = fmtMs;
-  open(m: MediaDto) { this.opened.set(m.id); this.api.frames(m.id).subscribe({ next: f => this.frames.set(f), error: () => this.frames.set([]) }); }
+  sel = signal<MediaDto | null>(null); frames = signal<FrameDto[]>([]);
+  count = (k: string) => (this.media.data() ?? []).filter(m => m.kind === k).length;
+  frameTotal = () => (this.media.data() ?? []).reduce((a, m) => a + m.frameCount, 0);
+  failed = () => (this.media.data() ?? []).filter(m => m.processingState === 'Failed' || m.processingState === 'Blocked').length;
+  select(m: MediaDto) { this.sel.set(m); this.frames.set([]); if (m.kind === 'Video') this.api.frames(m.id).subscribe({ next: f => this.frames.set(f), error: () => this.frames.set([]) }); }
 }
