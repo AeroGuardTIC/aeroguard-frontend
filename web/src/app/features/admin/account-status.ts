@@ -1,0 +1,67 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
+import { DataApi } from '../../core/data.api';
+import { loader, problemText } from '../../core/load';
+import { AccountRow } from '../../core/models';
+import { StateView } from '../shared/state';
+import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
+import { statusTone } from './directory';
+
+export const REASONS = ['Role or office change', 'Security concern reported', 'Account no longer required', 'Access restored after review'];
+
+/** Account status & session revocation: used by SA (/admin/accounts/:uid/status) and SPHI (/sphi/phis/:uid/security). */
+@Component({
+  selector: 'app-account-status',
+  imports: [Hero, Kpi, Panel, StateView, ConfirmDialog, MockNote, Icon],
+  template: `
+    <ag-hero [eyebrow]="sa ? 'Super Admin · Account status controls' : 'SPHI · PHI security'" [title]="sa ? 'Account Status & Session Revocation' : 'PHI Security Controls'" sub="Account-only status changes with a recorded reason. Backend authorization remains authoritative." [tag]="sa ? 'SA account scope' : 'SPHI group scope'" [link]="sa ? '/admin/accounts' : '/sphi/phis'" [linkLabel]="sa ? 'Back to Directory' : 'Back to PHI Directory'" />
+    <ag-mock text="Status changes are simulated and are not saved to a server." />
+    <app-state [loading]="a.loading()" [error]="a.error()" (retry)="a.retry()">
+      @if (acc(); as x) {
+        <div class="kpis">
+          <ag-kpi icon="shield" label="Account state" [value]="x.status" note="Current state" />
+          <ag-kpi icon="lock" label="Sessions" [value]="x.status === 'ACTIVE' ? 'Allowed' : 'Revoked'" note="Per account state" />
+          <ag-kpi icon="user" label="Target role" [value]="x.role" note="Identity, not mission access" />
+          <ag-kpi icon="clock" label="Last login" [value]="x.lastLogin ?? 'Never'" note="Account-only history" />
+        </div>
+        <div class="split3">
+          <ag-panel title="Selected account" tag="Account-only details">
+            <p><b class="uid">{{ x.uid }}</b> <span [class]="'pill ' + tone(x.status)">{{ x.status }}</span></p>
+            <dl><dt>Account UID (permanent)</dt><dd>{{ x.uid }}</dd><dt>Name</dt><dd>{{ x.name }}</dd><dt>Email</dt><dd>{{ x.email }}</dd><dt>Role</dt><dd>{{ x.role }}</dd><dt>Unit</dt><dd>{{ x.unit }}</dd></dl>
+          </ag-panel>
+          <ag-panel title="Change status" tag="Authorized action" tone="blue">
+            <div class="note-box warn"><ag-icon name="alert" /><span>Protected action. A reason is required, and the server decides whether it is allowed.</span></div>
+            <fieldset><legend>New status</legend>
+              @for (o of options; track o) { <label class="opt"><input type="radio" name="st" [checked]="target() === o" (change)="target.set(o)" /> {{ o }}</label> }</fieldset>
+            <label for="rs">Reason for change</label>
+            <select id="rs" (change)="reason.set($any($event.target).value)"><option value="">Select approved reason…</option>@for (r of reasons; track r) { <option>{{ r }}</option> }</select>
+            @if (msg()) { <p [class]="ok() ? 'pill' : 'err'" role="status">{{ msg() }}</p> }
+            <p><button class="btn" type="button" [disabled]="!canSubmit()" (click)="confirm.set(true)">Submit status change</button></p>
+          </ag-panel>
+          <ag-panel title="Session & security impact" tag="Read-only guidance">
+            <div class="list-rows"><div><span class="tile-ico"><ag-icon name="lock" /></span><span><b>Active session revocation</b><small>Disabling or resetting revokes existing sessions per backend rules.</small></span></div>
+              <div><span class="tile-ico"><ag-icon name="shield" /></span><span><b>Backend authorization stays authoritative</b><small>Frontend visibility never grants permission to change another account.</small></span></div>
+              <div><span class="tile-ico"><ag-icon name="reports" /></span><span><b>Account-only audit trail</b><small>Mission or inspection activity is never shown here.</small></span></div></div>
+          </ag-panel>
+        </div>
+      }
+    </app-state>
+    <ag-confirm [open]="confirm()" title="Confirm status change" [message]="'Set ' + uid + ' to ' + target() + '? Sessions may be revoked.'" confirmLabel="Apply change" [danger]="target() === 'DISABLED'" (confirmed)="apply()" (cancelled)="confirm.set(false)" />`,
+  styles: `.uid { font-size: 22px; } dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .3rem 1rem; margin: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }
+    fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .7rem 0; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; }`,
+})
+export class AccountStatusPage {
+  api = inject(DataApi); uid = inject(ActivatedRoute).snapshot.paramMap.get('uid')!;
+  sa = inject(AuthService).role() === 'SA';
+  a = loader(() => this.api.accountDirectory()); local = signal<AccountRow | null>(null);
+  acc = computed(() => this.local() ?? this.a.data()?.find(r => r.uid === this.uid) ?? null);
+  reasons = REASONS; tone = statusTone;
+  options: ('ACTIVE' | 'DISABLED')[] = ['ACTIVE', 'DISABLED'];
+  target = signal<'ACTIVE' | 'DISABLED'>('ACTIVE'); reason = signal(''); confirm = signal(false); msg = signal(''); ok = signal(true);
+  canSubmit = () => !!this.reason() && !!this.acc() && this.target() !== this.acc()!.status;
+  apply() {
+    this.confirm.set(false);
+    this.api.setAccountStatus(this.uid, this.target(), this.reason()).subscribe({ next: r => { this.local.set(r); this.msg.set('Status updated (mock, not saved).'); this.ok.set(true); }, error: e => { this.msg.set(problemText(e)); this.ok.set(false); } });
+  }
+}
