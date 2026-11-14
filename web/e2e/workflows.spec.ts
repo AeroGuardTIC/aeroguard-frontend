@@ -74,8 +74,8 @@ test.describe('Super Admin', () => {
     await go(page, '/admin/accounts/PHI-0002/reset');
     await page.getByRole('button', { name: 'Reset account…' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Generate temporary password' }).click();
-    const dlg = page.getByRole('dialog'); await expect(dlg).toContainText('One-time temporary password'); await expect(dlg).toContainText('MOCK');
-    await dlg.getByRole('button', { name: /recorded it/ }).click(); await expect(dlg).toBeHidden();
+    const dlg = page.getByRole('dialog'); await expect(dlg).toContainText('One-Time Credential'); await expect(dlg).toContainText('MOCK');
+    await dlg.getByRole('button', { name: /saved it securely/ }).click(); await expect(dlg).toBeHidden();
   });
 });
 
@@ -86,7 +86,7 @@ test.describe('SPHI', () => {
     await page.locator('aside nav a', { hasText: 'PHI Directory' }).click();
     await expect(page.locator('tbody tr').first()).toBeVisible(); await expect(page.locator('tbody')).not.toContainText('SPHI-0001');
     await page.getByLabel('Full name').fill('Test Inspector'); await page.getByRole('button', { name: /Create PHI account/ }).click();
-    await expect(page.getByRole('dialog')).toContainText('One-time temporary password');
+    await expect(page.getByRole('dialog')).toContainText('One-Time Credential');
   });
 });
 
@@ -177,5 +177,23 @@ test.describe('responsive navigation', () => {
     await page.locator('aside nav a', { hasText: 'Missions' }).first().click(); await expect(page.locator('.top h1')).toHaveText('Missions');
     await expect(page.locator('aside')).not.toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+});
+
+test.describe('SPHI dispute resolution and report preview', () => {
+  test('dispute resolution needs an outcome and reason and is never persisted', async ({ page }) => {
+    await login(page, 'SPHI'); await page.locator('aside nav a', { hasText: 'Work Center' }).click();
+    await expect(page.locator('.top h1')).toHaveText('Work Center');
+    await expect(page.locator('.mockbar')).toContainText('NOT saved anywhere');
+    const save = page.getByRole('button', { name: /Save resolution/ }); await expect(save).toBeDisabled();
+    await page.getByLabel('Confirm candidate risk').check(); await expect(save).toBeDisabled();
+    await page.getByLabel('Resolution reason (required)').fill('Documented reasoning from both reviews'); await expect(save).toBeEnabled();
+    await save.click(); await page.getByRole('dialog').getByRole('button', { name: 'Save (mock)' }).click();
+    await expect(page.getByText('Resolution recorded in this tab only (mock). Not saved.')).toBeVisible();
+  });
+  test('report page shows readiness criteria and an AeroGuard-branded sample PDF preview', async ({ page }) => {
+    await login(page, 'PHI'); await go(page, '/reports'); await page.locator('#ms').selectOption('AG-2026-017');
+    await expect(page.getByText('Image + detection review coverage')).toBeVisible();
+    const pdf = page.locator('.pdf'); await expect(pdf).toContainText('AeroGuard'); await expect(pdf).toContainText('not a health-authority sign-off'); await expect(pdf).not.toContainText(/phase\s*2/i);
   });
 });

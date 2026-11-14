@@ -212,3 +212,43 @@ describe('smoke: end-to-end role journeys through the router (mock)', () => {
     expect((await journey('sphi@demo.mock', ['/sphi/phis', '/sphi/phis/PHI-0002/security', '/sphi/work-center'])).map(x => x.split('|')[1])).toEqual(['PHI Management', 'PHI Security', 'Work Center']);
   });
 });
+
+import { gpsLabel } from './features/review/review';
+import { WorkCenter } from './features/admin/work-center';
+import { TempSecret } from './features/admin/temp-secret';
+
+describe('GPS availability states', () => {
+  it('never presents GPS as a confirmed target location', () => {
+    expect(gpsLabel('CAMERA_ONLY').text).toContain('not the target'); expect(gpsLabel('UNVERIFIED').text).toContain('unverified'); expect(gpsLabel('ABSENT').text).toContain('not available');
+    for (const g of ['CAMERA_ONLY', 'UNVERIFIED', 'ABSENT'] as const) expect(gpsLabel(g).text.toLowerCase()).not.toContain('confirmed');
+  });
+  it('mock review frames expose all three GPS states', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const frames = await firstValueFrom(TestBed.inject(DataApi).reviewFrames('F'));
+    expect(new Set(frames.map(f => f.gps))).toEqual(new Set(['CAMERA_ONLY', 'UNVERIFIED', 'ABSENT']));
+  });
+});
+
+describe('SPHI dispute resolution (mock)', () => {
+  it('requires an outcome and a reason, and keeps the result unsaved', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const f = TestBed.createComponent(WorkCenter); await settle(f); const c = f.componentInstance;
+    expect(c.count('OPEN')).toBe(2); expect(text(f)).toContain('NOT saved anywhere');
+    c.outcome.set('CONFIRM_RISK'); c.reason.set(''); c.save(); await settle(f); expect(c.count('RESOLVED')).toBe(0);
+    c.reason.set('Documented reasoning'); c.save(); await settle(f); expect(c.count('RESOLVED')).toBe(1); expect(text(f)).toContain('Not saved');
+  });
+  it('real mode shows a deferred state, not disputes', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting(), { provide: DataApi, useClass: HttpDataApi }] });
+    const f = TestBed.createComponent(WorkCenter); await settle(f); expect(text(f)).toContain('BLOCKED'); expect(f.nativeElement.querySelector('.chipbtn')).toBeNull();
+  });
+});
+
+describe('one-time credential dialog', () => {
+  it('masks the secret by default, reveals on demand and labels mock secrets', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const f = TestBed.createComponent(TempSecret); f.componentRef.setInput('uid', 'PHI-9'); f.componentRef.setInput('secret', 'S3cret!'); f.componentRef.setInput('mock', true); f.detectChanges();
+    const input = f.nativeElement.querySelector('#ts-sec') as HTMLInputElement; expect(input.type).toBe('password');
+    f.componentInstance.reveal.set(true); f.detectChanges(); expect(input.type).toBe('text');
+    expect(text(f)).toContain('not a real credential'); expect(text(f)).toContain('No copy stored in the browser');
+  });
+});
