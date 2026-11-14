@@ -105,6 +105,8 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
     main { padding: 1.25rem 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; min-width: 0; } .menu, .scrim { display: none; }
     .menu { background: #fff; border: 1px solid var(--ag-border-input); border-radius: 10px; min-height: 44px; min-width: 44px; font-size: 20px; cursor: pointer; align-items: center; justify-content: center; }
     @media (max-width: 1399px) { .dt { display: none; } }
+    /* short viewports (e.g. 200% browser zoom): a tall sticky header would cover a quarter of the screen, so let it scroll away */
+    @media (max-height: 560px) { .top { position: static; } }
     @media (max-width: 1199px) and (min-width: 768px) {
       .app { grid-template-columns: 76px 1fr; } .side { padding: 1rem .4rem; } .brand span:last-child, .sec, .foot p, .foot small, .count { display: none; }
       nav a { justify-content: center; font-size: 0; gap: 0; padding: .7rem 0; ag-icon { font-size: 22px; } } .brand { justify-content: center; } .dt, .nm small { display: none; } }
