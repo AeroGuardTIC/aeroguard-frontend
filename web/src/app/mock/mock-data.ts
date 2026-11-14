@@ -108,48 +108,52 @@ export class MockDataApi extends DataApi {
   }
   /** Session-local flight records created in the dev mock. Never persisted; lost on reload. */
   private flightsAdded: FlightDto[] = [];
-  flights(missionCode: string) {
-    return of<FlightDto[]>([
-      { code: 'AG-FLT-034', missionCode, flightNo: 1, state: 'Uploaded', notes: 'Morning pass', capturedAtUtc: '2026-11-12T09:14:00Z', version: 'v1' },
-      { code: 'AG-FLT-035', missionCode, flightNo: 2, state: 'Planned', notes: null, capturedAtUtc: null, version: 'v1' },
-      ...this.flightsAdded.filter(f => f.missionCode === missionCode),
-    ]).pipe(delay(60));
+  /** Seed flights per mission (counts match each mission's flightCount). Unknown/new missions have none. */
+  private seedFlights(missionCode: string): FlightDto[] {
+    const f = (code: string, flightNo: number, state: string, notes: string | null, capturedAtUtc: string | null): FlightDto => ({ code, missionCode, flightNo, state, notes, capturedAtUtc, version: 'v1' });
+    return ({
+      'AG-2026-017': [f('AG-FLT-034', 1, 'Uploaded', 'Morning pass', '2026-11-12T09:14:00Z'), f('AG-FLT-035', 2, 'Planned', null, null)],
+      'AG-2026-016': [f('AG-FLT-033', 1, 'Planned', null, null)],
+      'AG-2026-015': [f('AG-FLT-032', 1, 'Uploaded', 'School perimeter pass', '2026-11-02T08:30:00Z')],
+    } as Record<string, FlightDto[]>)[missionCode] ?? [];
   }
+  flights(missionCode: string) { return of<FlightDto[]>([...this.seedFlights(missionCode), ...this.flightsAdded.filter(f => f.missionCode === missionCode)]).pipe(delay(60)); }
   createFlight(missionCode: string, notes: string) {
     const m = this.missionsDb.find(x => x.code === missionCode);
     if (!m) return fail(404, 'NOT_FOUND');
     if (!m.isOwner) return fail(403, 'FORBIDDEN');
     if (notes.length > 200) return fail(400, 'VALIDATION_FAILED');
-    const taken = new Set(['AG-FLT-034', 'AG-FLT-035', ...this.flightsAdded.map(f => f.code)]);
+    const taken = new Set(['AG-2026-017', 'AG-2026-016', 'AG-2026-015'].flatMap(c => this.seedFlights(c).map(f => f.code)).concat(this.flightsAdded.map(f => f.code)));
     let n = this.flightsAdded.length + 1; while (taken.has('AG-FLT-M' + String(n).padStart(3, '0'))) n++;   // identifiers are unique by construction
-    const f: FlightDto = { code: 'AG-FLT-M' + String(n).padStart(3, '0'), missionCode, flightNo: 2 + this.flightsAdded.filter(x => x.missionCode === missionCode).length + 1, state: 'Planned', notes: notes.trim() || null, capturedAtUtc: null, version: 'v1', synthetic: true };
+    const f: FlightDto = { code: 'AG-FLT-M' + String(n).padStart(3, '0'), missionCode, flightNo: this.seedFlights(missionCode).length + this.flightsAdded.filter(x => x.missionCode === missionCode).length + 1, state: 'Planned', notes: notes.trim() || null, capturedAtUtc: null, version: 'v1', synthetic: true };
     this.flightsAdded = [...this.flightsAdded, f];
     this.missionsDb = this.missionsDb.map(x => (x.code === missionCode ? { ...x, flightCount: x.flightCount + 1 } : x));
     return of(f).pipe(delay(120));
   }
+  private missionOf(flightCode: string): string { return ['AG-2026-017', 'AG-2026-016', 'AG-2026-015'].find(c => this.seedFlights(c).some(f => f.code === flightCode)) ?? this.flightsAdded.find(f => f.code === flightCode)?.missionCode ?? 'AG-2026-017'; }
   media(flightCode: string) {
     return of<MediaDto[]>([
-      { id: 'm1', flightCode, missionCode: 'AG-2026-017', kind: 'Video', contentType: 'video/mp4', originalFileName: 'flight1.mp4', sizeBytes: 120_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Completed', frameIntervalMs: 5000, processingError: null, frameCount: 4, duplicateOfMediaId: null },
-      { id: 'm2', flightCode, missionCode: 'AG-2026-017', kind: 'Image', contentType: 'image/jpeg', originalFileName: 'AG_00456.jpg', sizeBytes: 8_400_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null },
-      { id: 'm3', flightCode, missionCode: 'AG-2026-017', kind: 'Video', contentType: 'video/quicktime', originalFileName: 'flight2.mov', sizeBytes: 90_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Failed', frameIntervalMs: 5000, processingError: 'Frame extraction failed (synthetic example)', frameCount: 0, duplicateOfMediaId: null },
+      { id: 'm1', flightCode, missionCode: this.missionOf(flightCode), kind: 'Video', contentType: 'video/mp4', originalFileName: 'flight1.mp4', sizeBytes: 120_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Completed', frameIntervalMs: 5000, processingError: null, frameCount: 4, duplicateOfMediaId: null },
+      { id: 'm2', flightCode, missionCode: this.missionOf(flightCode), kind: 'Image', contentType: 'image/jpeg', originalFileName: 'AG_00456.jpg', sizeBytes: 8_400_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null },
+      { id: 'm3', flightCode, missionCode: this.missionOf(flightCode), kind: 'Video', contentType: 'video/quicktime', originalFileName: 'flight2.mov', sizeBytes: 90_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Failed', frameIntervalMs: 5000, processingError: 'Frame extraction failed (synthetic example)', frameCount: 0, duplicateOfMediaId: null },
     ]).pipe(delay(60));
   }
   /** Simulated: nothing is transferred anywhere. Rejects names containing "fail" so error/retry UI can be exercised. */
   uploadMedia(flightCode: string, file: File): Observable<MediaDto> {
     if (/fail/i.test(file.name)) return fail(500, 'INTERNAL_ERROR').pipe(delay(150));
-    return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: 'AG-2026-017', kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null }).pipe(delay(250));
+    return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: this.missionOf(flightCode), kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null }).pipe(delay(250));
   }
   frames(mediaId: string) { return of(mediaId === 'm1' ? this.reviewDb.map((f, i) => ({ id: f.id, mediaId, frameIndex: i, timestampMs: f.timestampMs, sizeBytes: 1000 })) : []); }
   /** Synthetic demonstration frames (development builds only; the watermark says so). */
   frameBlob(id: string) { return from(fetch(`/demo/frame-${id.replace(/\D/g, '')}.jpg`).then(r => (r.ok ? r.blob() : new Blob([]))).catch(() => new Blob([]))); }
   jobs(flightCode: string) {
     return of<AnalysisJobDto[]>([
-      { id: 'a1111111-0000-0000-0000-000000000001', flightCode, missionCode: 'AG-2026-017', selectionMode: 'All', state: 'Complete', itemCount: 4, currentAttemptStates: { Completed: 4 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T10:02:00Z' },
-      { id: 'a2222222-0000-0000-0000-000000000002', flightCode, missionCode: 'AG-2026-017', selectionMode: 'Selected', state: 'Partial', itemCount: 3, currentAttemptStates: { Completed: 2, Failed: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T11:15:00Z' },
+      { id: 'a1111111-0000-0000-0000-000000000001', flightCode, missionCode: this.missionOf(flightCode), selectionMode: 'All', state: 'Complete', itemCount: 4, currentAttemptStates: { Completed: 4 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T10:02:00Z' },
+      { id: 'a2222222-0000-0000-0000-000000000002', flightCode, missionCode: this.missionOf(flightCode), selectionMode: 'Selected', state: 'Partial', itemCount: 3, currentAttemptStates: { Completed: 2, Failed: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T11:15:00Z' },
     ]);
   }
   createJob(flightCode: string, mode: 'ALL' | 'SINGLE' | 'SELECTED') {
-    return of<AnalysisJobDto>({ id: 'a3333333-0000-0000-0000-000000000003', flightCode, missionCode: 'AG-2026-017', selectionMode: mode, state: 'Queued', itemCount: mode === 'ALL' ? 4 : 1, currentAttemptStates: { Queued: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: now() }).pipe(delay(150));
+    return of<AnalysisJobDto>({ id: 'a3333333-0000-0000-0000-000000000003', flightCode, missionCode: this.missionOf(flightCode), selectionMode: mode, state: 'Queued', itemCount: mode === 'ALL' ? 4 : 1, currentAttemptStates: { Queued: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: now() }).pipe(delay(150));
   }
   detections(jobId: string) {
     const all = this.reviewDb.flatMap(f => f.detections.map(d => ({ ...d, jobId, sourceMediaId: null, sourceFrameId: f.id, coordinateFrame: 'IMAGE_PIXELS', engineName: 'mock', modelName: d.modelName, modelVersion: d.modelVersion } as DetectionDto)));

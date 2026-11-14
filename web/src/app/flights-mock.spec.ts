@@ -14,6 +14,7 @@ describe('mock flight records (session-local, dev only)', () => {
     const b = await firstValueFrom(api.createFlight('AG-2026-017', ''));
     expect(a.code).not.toBe(b.code); expect(a.synthetic).toBe(true); expect(a.state).toBe('Planned'); expect(a.notes).toBe('first'); expect(b.notes).toBeNull();
     expect((await firstValueFrom(api.flights('AG-2026-017'))).map(f => f.code)).toEqual(['AG-FLT-034', 'AG-FLT-035', a.code, b.code]);
+    expect((await firstValueFrom(api.flights('AG-2026-016'))).map(f => f.code)).toEqual(['AG-FLT-033']);   // scoped per mission
     expect((await firstValueFrom(api.mission('AG-2026-017'))).flightCount).toBe(4);
     expect((await firstValueFrom(api.dashboard())).flightsByState['Planned']).toBe(3);
   });

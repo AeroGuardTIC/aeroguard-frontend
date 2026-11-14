@@ -34,7 +34,7 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
             <dl><dt>File</dt><dd>{{ m.originalFileName }}</dd><dt>Type</dt><dd>{{ m.kind }} · {{ m.contentType }}</dd><dt>Size</dt><dd>{{ (m.sizeBytes / 1000000).toFixed(1) }} MB</dd>
               <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill warn">UNVERIFIED</span> not established</dd><dt>Processing</dt><dd>{{ m.processingState }}</dd></dl>
             @if (m.processingError) { <p class="err" role="alert">{{ m.processingError }}</p> }
-          } @else { <p>Select a media item.</p> }
+          } @else { <div class="empty-state"><span class="tile-ico"><ag-icon name="evidence" /></span><h2>No media selected</h2><p>Choose a file on the left to see its type, size, source and processing state.</p></div> }
         </ag-panel>
       </div>
       @if (sel()?.kind === 'Video') {

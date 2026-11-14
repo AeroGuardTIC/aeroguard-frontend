@@ -17,11 +17,11 @@ import { Hero, Icon, MockNote, Panel } from './ui';
       <div class="chips"><button class="chipbtn" type="button" [attr.aria-pressed]="!onlyNew()" (click)="onlyNew.set(false)">All ({{ svc.items().length }})</button><button class="chipbtn" type="button" [attr.aria-pressed]="onlyNew()" (click)="onlyNew.set(true)">Unread ({{ svc.unread() }})</button></div>
       <app-state [loading]="svc.loading()" [error]="svc.error()" [empty]="shown().length === 0" (retry)="svc.load()">
         <div class="list-rows">@for (x of shown(); track x.id) { <div><span class="tile-ico"><ag-icon name="bell" /></span><span><b>{{ x.text }} @if (!x.read) { <span class="pill">NEW</span> }</b>
-          @if (open(x.link)) { <a [routerLink]="x.link" (click)="svc.markRead(x.id)">Open</a> } @else { <span class="muted">Not available for your role</span> }
-          @if (!x.read) { · <button class="rowbtn" type="button" (click)="svc.markRead(x.id)">Mark read</button> }</span></div> }</div>
+          <span class="nacts">@if (open(x.link)) { <a class="rowlink" [routerLink]="x.link" (click)="svc.markRead(x.id)">Open <ag-icon name="arrow" /></a> } @else { <span class="muted">Not available for your role</span> }
+          @if (!x.read) { <button class="chipbtn" type="button" (click)="svc.markRead(x.id)">Mark read</button> }</span></span></div> }</div>
       </app-state>
     </ag-panel>`,
-  styles: `.muted { color: var(--ag-muted); font-size: 13px; }`,
+  styles: `.nacts { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .15rem; } .nacts .chipbtn { min-height: 32px; font-size: 12.5px; } .muted { color: var(--ag-muted); font-size: 13px; }`,
 })
 export class Notifications {
   api = inject(DataApi); svc = inject(NotificationsService); private auth = inject(AuthService);

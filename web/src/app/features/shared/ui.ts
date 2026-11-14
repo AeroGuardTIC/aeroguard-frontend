@@ -73,6 +73,7 @@ export class Icon { name = input.required<string>(); d = () => ICONS[this.name()
     .kpi-card { transition: transform var(--ag-t-fast) var(--ag-ease-out), box-shadow var(--ag-t-fast) var(--ag-ease-out), border-color var(--ag-t-fast) ease; }
     @media (hover: hover) and (pointer: fine) { .kpi-card:hover { transform: translateY(-2px); box-shadow: var(--ag-shadow-2); border-color: #bcd9c6; } }
     @media (prefers-reduced-motion: reduce) { .kpi-card:hover { transform: none; } }
+    @media (max-width: 560px) { .kpi-card { padding: .7rem .75rem; gap: .6rem; } .tile { width: 36px; height: 36px; font-size: 18px; border-radius: 10px; } strong { font-size: 24px; } strong:not(.num) { font-size: 18px; } }
     @keyframes kpi-rise { from { opacity: 0; transform: translateY(var(--ag-shift)); } }`,
 })
 export class Kpi {
