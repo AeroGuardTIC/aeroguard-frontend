@@ -15,7 +15,7 @@ export const stateTone = (s: string) => ({ draft: 'mute', active: '', completed:
     <ag-mock />
     <ag-panel title="Mission list" [tag]="(m.data()?.totalCount ?? 0) + ' missions'">
       <div class="toolbar">
-        <div><label for="q">Search</label><input id="q" #q [value]="search()" (keyup.enter)="search.set(q.value); m.retry()" placeholder="Name, code or location (Enter)" /></div>
+        <div><label for="q">Search</label><div class="ico-input"><ag-icon name="search" /><input id="q" #q [value]="search()" (keyup.enter)="search.set(q.value); m.retry()" placeholder="Name, code or location" aria-describedby="qh" /></div><span id="qh" class="sr-only">Press Enter to search</span></div>
         <div><label for="st">State</label><select id="st" (change)="state.set($any($event.target).value); m.retry()"><option value="">All states</option><option>Draft</option><option>Active</option><option>Completed</option><option>Archived</option></select></div>
         <a class="btn" routerLink="/missions/new"><ag-icon name="plus" /> New mission</a>
       </div>
@@ -24,15 +24,14 @@ export const stateTone = (s: string) => ({ draft: 'mute', active: '', completed:
           <caption class="sr-only">Missions</caption>
           <thead><tr><th>Mission</th><th>Name</th><th>Location</th><th>Date</th><th>State</th><th>Access</th><th>Flights</th><th>Action</th></tr></thead>
           <tbody>@for (x of m.data()?.items; track x.code) { <tr>
-            <td><a [routerLink]="['/missions', x.code]"><b>{{ x.code }}</b></a></td><td>{{ x.name }}</td><td>{{ x.locationName }}</td><td>{{ x.missionDate }}</td>
+            <td><a [routerLink]="['/missions', x.code]">{{ x.code }}</a></td><td>{{ x.name }}</td><td>{{ x.locationName }}</td><td class="nw">{{ x.missionDate }}</td>
             <td><span [class]="'pill ' + tone(x.state)">{{ x.state }}</span></td><td><span class="pill" [class.info]="!x.isOwner">{{ x.isOwner ? 'OWNED' : 'UNIT' }}</span></td><td>{{ x.flightCount }}</td>
-            <td><a [routerLink]="['/missions', x.code]">Open ›</a></td></tr> }</tbody>
+            <td><a class="rowlink" [routerLink]="['/missions', x.code]">Open <ag-icon name="arrow" /></a></td></tr> }</tbody>
         </table></div>
-        <p class="muted">Showing {{ m.data()?.items?.length }} of {{ m.data()?.totalCount }}. Page size {{ m.data()?.pageSize }}.</p>
+        <p class="muted-note">Showing {{ m.data()?.items?.length }} of {{ m.data()?.totalCount }}. Page size {{ m.data()?.pageSize }}.</p>
       </app-state>
     </ag-panel>`,
-  styles: `.muted { color: var(--ag-muted); font-size: 13px; margin: .6rem 0 0; }`,
-})
+  })
 export class Missions {
   api = inject(DataApi); tone = stateTone;
   search = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('q') ?? ''); state = signal('');

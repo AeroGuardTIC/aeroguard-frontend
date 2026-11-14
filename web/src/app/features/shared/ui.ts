@@ -70,6 +70,9 @@ export class Icon { name = input.required<string>(); d = () => ICONS[this.name()
     small { font-weight: 600; font-size: 12.5px; color: var(--ag-muted); letter-spacing: .01em; }
     strong { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; margin: .1rem 0; }
     em { font-style: normal; font-size: 12px; color: var(--ag-muted); }
+    .kpi-card { transition: transform var(--ag-t-fast) var(--ag-ease-out), box-shadow var(--ag-t-fast) var(--ag-ease-out), border-color var(--ag-t-fast) ease; }
+    @media (hover: hover) and (pointer: fine) { .kpi-card:hover { transform: translateY(-2px); box-shadow: var(--ag-shadow-2); border-color: #bcd9c6; } }
+    @media (prefers-reduced-motion: reduce) { .kpi-card:hover { transform: none; } }
     @keyframes kpi-rise { from { opacity: 0; transform: translateY(var(--ag-shift)); } }`,
 })
 export class Kpi {
@@ -86,7 +89,8 @@ export class Kpi {
   styles: `:host { display: block; min-width: 0; }
     .panel { background: #fff; border: 1px solid var(--ag-line); border-radius: 14px; box-shadow: var(--ag-shadow-1); overflow: hidden; height: 100%; }
     header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .85rem 1.15rem; border-bottom: 1px solid var(--ag-line); background: linear-gradient(180deg, #fff, #fafcfa); }
-    h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: .005em; min-width: 0; overflow-wrap: anywhere; }
+    h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: .005em; min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: .6rem; }
+    h2::before { content: ''; width: 4px; height: 16px; border-radius: 2px; background: linear-gradient(180deg, #2faa63, var(--ag-primary)); flex: none; }
     .body { padding: 1.05rem 1.15rem; min-width: 0; }
     .ptag { font-size: 11.5px; font-weight: 700; letter-spacing: .02em; color: var(--ag-primary-hover); text-align: right; flex: none; max-width: 55%; }
     .ptag.blue { background: #e6f0fb; color: #1d4f91; border-radius: 999px; padding: .12rem .65rem; }`,
