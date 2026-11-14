@@ -1,71 +1,69 @@
 # Visual QA: Angular vs approved references
 
-Reference set: `D:\AeroGuard\frontend\UI&UX-Design` (45 PNGs, read-only, never committed). Screenshots come from a static development build with mock adapters, viewed in the in-app browser. Because the pane is small, desktop shots are emulated at 1280x800 and scaled; mobile/tablet geometry was also verified numerically (see below).
+Reference set: `D:\AeroGuard\frontend\UI&UX-Design` (45 PNGs, read-only, never committed or modified). All 45 images and the README were opened.
+Evidence: real Chrome screenshots at 1440px (desktop), 820px (tablet) and 375px (mobile) for 32 screens, in `shots/`; side-by-side reference|screenshot images in `compare/` (left = approved reference, right = Angular). All screenshots come from the mock-mode development build and show synthetic data labelled MOCK.
 
-Status vocabulary: **COMPARED** (my screenshot was looked at against the reference, differences listed), **IMPLEMENTED, NOT COMPARED** (built from the reference, no side-by-side screenshot yet), **NOT INSPECTED** (reference image not opened), **HELD** (no active feature).
+Status vocabulary: **COMPARED** (updated screenshot directly viewed beside its reference), **IMPLEMENTED, NOT COMPARED**, **CONCEPT-ONLY** (variant sheet, not a requirement), **HELD** (design kept for traceability, no routes/actions).
 
-## Inventory: 45 references to route, component and status
+Branding rule: the product is **AeroGuard**. The references contain "Phase 2" in their sidebars and headers; that text is intentionally NOT reproduced (enforced by `npm run check:brand`).
 
-| # | Reference | Route / component | Status |
+## Operational references (30) mapped to routes
+
+| Reference | Route / component | Screenshot | Status |
 | --- | --- | --- | --- |
-| 1 | AeroGuard Drone Monitoring Login-1 | `/login` LoginPage | COMPARED (`login-v2-desktop-1280.jpg`) |
-| 2 | 01_First_Login_Password_Setup | `/first-login` FirstLogin | IMPLEMENTED, NOT COMPARED after the status-bar change (older shot `first-login-desktop-1280.jpg`) |
-| 3 | 03_Account_Recovery | `/recovery` Recovery (honest unavailable) | IMPLEMENTED, NOT COMPARED |
-| 4 | 02_SPHI_Account_Activation | `/activate` Activate (mock only) | IMPLEMENTED, NOT COMPARED |
-| 5 | 04_Verify_Gmail | `/verify-email` VerifyEmail (mock only) | NOT INSPECTED (built from the written spec) |
-| 6 | 05_One_Time_Credential_Modal | `TempSecret` dialog (no route) | NOT INSPECTED; reference `02_SA_One_Time_Reset` viewed |
-| 7 | 02_SA_One_Time_Reset | `/admin/accounts/:uid/reset` AccountReset | IMPLEMENTED, NOT COMPARED |
-| 8 | 01_SA_Account_Status | `/admin/accounts/:uid/status` AccountStatusPage | COMPARED (`sa-account-status.jpg`, `sa-account-status-tablet-820.jpg`) |
-| 9 | 03_SPHI_PHI_Security | `/sphi/phis/:uid/security` AccountStatusPage (SPHI mode) | IMPLEMENTED, NOT COMPARED |
-| 10 | 04_SPHI_PHI_Management | `/sphi/phis` PhiDirectory | IMPLEMENTED, NOT COMPARED |
-| 11 | 04_SPHI_Dispute_Resolution | `/sphi/work-center` WorkCenter (unavailable state) | NOT INSPECTED |
-| 12 | Mosquito Risk Dashboard-2 | `/dashboard` Dashboard | COMPARED (`dashboard-phi.jpg`) |
-| 13 | 01_Mission_Details | `/missions/:code` MissionDetail | COMPARED (`mission-detail-phi-v2.jpg`) |
-| 14 | 04_PHI_Create_Mission | `/missions/new` MissionNew | IMPLEMENTED, NOT COMPARED |
-| 15 | 02_Mission_Sharing | `/missions/:code/shares` MissionShares | IMPLEMENTED, NOT COMPARED |
-| 16 | 05_PHI_Mission_Flights | `/missions/:code/flights` MissionFlights | IMPLEMENTED, NOT COMPARED |
-| 17 | 04_Mission_Activity_Audit | `/missions/:code/activity` MissionActivity | IMPLEMENTED, NOT COMPARED (see differences) |
-| 18 | 01_Image_Upload_Queue | `/flights/:code/upload` Upload | IMPLEMENTED, NOT COMPARED |
-| 19 | Image Analysis Dashboard-3 | `/flights/:code/upload` (earlier concept of the same flow) | NOT COMPARED; superseded by 18 |
-| 20 | 03_Manual_AI_Analysis | `/flights/:code/analysis` Analysis | IMPLEMENTED, NOT COMPARED |
-| 21 | 02_AI_Job_Status | `/flights/:code/analysis` Analysis (job table, progress) | IMPLEMENTED, NOT COMPARED |
-| 22 | AI Detection Results Dashboard-4 | `/flights/:code/analysis` detection list + overlays | IMPLEMENTED, NOT COMPARED |
-| 23 | Human Review Dashboard-5 | `/flights/:code/review` Review | COMPARED (`review-multiframe-phi.jpg`) |
-| 24 | 03_Review_Queue | `/flights/:code/review` Review | COMPARED (earlier shot, layout since reworked) |
-| 25 | 03_Original_Annotated_Compare | Review "Compare side by side" mode | IMPLEMENTED, NOT COMPARED |
-| 26 | 01_Inspection_Reports | `/reports` Reports | IMPLEMENTED, NOT COMPARED |
-| 27 | 05_Report_Readiness | `/reports` Reports (readiness panel) | IMPLEMENTED, NOT COMPARED |
-| 28 | 05_Report_Versions_Downloads | `/reports` versions table | NOT INSPECTED |
-| 29 | 02_Mission_Analytics | `/analytics` Analytics | IMPLEMENTED, NOT COMPARED (no donut or filter bar) |
-| 30 | 05_Profile_Security | `/profile` Profile | IMPLEMENTED, NOT COMPARED |
-| 31 | 05_UI_Design_System | tokens in `styles.scss`, `ui.ts` | COMPARED (token values match) |
-| 32-41 | ChatGPT Image Nov 12, 2026 x10 (`02_39_26`..`02_39_31`, `03_50_22`..`03_50_28`) | earlier concept sheets for the above screens | NOT INSPECTED |
-| 42 | 01_Field_Inspection_Planned | none | HELD (no route, no actions) |
-| 43 | 02_Corrective_Actions_Planned | none | HELD |
-| 44 | 03_Reinspection_Planned | none | HELD |
-| 45 | 04_Case_Closure_Planned | none | HELD |
+| AeroGuard Drone Monitoring Login-1 | `/login` LoginPage | `shots/login-*` | COMPARED |
+| 01_First_Login_Password_Setup | `/first-login` | `shots/first-login-*` | COMPARED (latest build) |
+| 03_Account_Recovery | `/recovery` | `shots/recovery-*` | COMPARED (before step-position fix; same shared layout as first-login, rechecked there) |
+| 02_SPHI_Account_Activation | `/activate` | `shots/activate-*` | COMPARED (same note) |
+| 04_Verify_Gmail | `/verify-email` | `shots/verify-email-*` | COMPARED (same note) |
+| 01_SA_Account_Status | `/admin/accounts/:uid/status` | `shots/sa-status-*` | COMPARED |
+| 02_SA_One_Time_Reset (+ 05_One_Time_Credential_Modal) | `/admin/accounts/:uid/reset` + TempSecret dialog | `shots/sa-reset-modal-desktop.jpg` | COMPARED (modal) |
+| 04_SPHI_PHI_Management | `/sphi/phis` | `shots/sphi-phis-*` | COMPARED |
+| 03_SPHI_PHI_Security | `/sphi/phis/:uid/security` | `shots/sphi-security-*` | COMPARED |
+| 04_SPHI_Dispute_Resolution | `/sphi/work-center` | `shots/sphi-work-center-*` | COMPARED |
+| AeroGuard Mosquito Risk Dashboard-2 | `/dashboard` | `shots/phi-dashboard-*` | COMPARED |
+| 01_Mission_Details | `/missions/:code` | `shots/mission-detail-*` | COMPARED |
+| 04_PHI_Create_Mission | `/missions/new` | `shots/mission-new-*` | COMPARED |
+| 02_Mission_Sharing | `/missions/:code/shares` | `shots/mission-shares-*` | COMPARED |
+| 05_PHI_Mission_Flights | `/missions/:code/flights` | `shots/mission-flights-*` | COMPARED (latest) |
+| 04_Mission_Activity_Audit | `/missions/:code/activity` | `shots/mission-activity-*` | COMPARED (latest) |
+| 01_Image_Upload_Queue + Image Analysis Dashboard-3 | `/flights/:code/upload` | `shots/upload-*` | COMPARED (Upload Queue) |
+| 03_Manual_AI_Analysis + 02_AI_Job_Status + AI Detection Results Dashboard-4 | `/flights/:code/analysis` | `shots/analysis-*` | COMPARED (Manual AI Analysis); Job Status and Detection Results covered by the jobs table and detections panel, not separately compared |
+| AeroGuard Human Review Dashboard-5 + 03_Review_Queue | `/flights/:code/review` | `shots/review-*` | COMPARED |
+| 03_Original_Annotated_Compare | review "Compare side by side" mode | not captured | IMPLEMENTED, NOT COMPARED (E2E-tested) |
+| 01_Inspection_Reports + 05_Report_Readiness + 05_Report_Versions_Downloads | `/reports` | `shots/reports-*` | COMPARED (Inspection Reports); readiness and versions are panels on the same page |
+| 02_Mission_Analytics | `/analytics` | `shots/analytics-*` | COMPARED (latest) |
+| 05_Profile_Security | `/profile` | `shots/profile-*` | COMPARED |
+| 05_UI_Design_System | tokens in `styles.scss`, `features/shared/ui.ts` | n/a | COMPARED (token values match) |
 
-Counts: 27 images opened and read; 18 not opened (4 HELD, 10 concept sheets, 4 others). Only 7 screens have screenshot comparisons. Nothing here may be called visually verified beyond those.
+22 side-by-side comparisons were made (login through profile above). Notifications and the account directory/SPHI-management/audit pages have no dedicated reference in this set (the concept sheets cover them) and were built from the blueprint.
 
-## Differences recorded on compared screens
+## HELD references (4): inventoried, NOT active requirements
 
-- **Login**: hero photo is a crop of the approved image (not full-bleed with glowing swoosh curves); no field icons; the hero headline wraps differently; a dev hint badge appears only in mock builds.
-- **Dashboard**: no donut "Breeding-Risk Summary" or "Recent Activity" or "Latest AI Detections" panels, because those need data the server does not supply (they would be invented numbers). Counts shown are server-supplied only.
-- **Mission detail**: hero has less photographic background than the reference; the sample aerial image panel is intentionally omitted (it would be demo imagery presented as evidence).
-- **Review**: frame images are a labelled synthetic placeholder in mock mode; real frames load through the authorized blob endpoint when integrated.
-- **SA account status**: very close; reference shows a sample table of recent history, which lives on the audit page here.
-- **Mission activity**: reference shows a sample "EXAMPLE" timeline; this build shows an honest unavailable state instead.
+01_Field_Inspection_Planned, 02_Corrective_Actions_Planned, 03_Reinspection_Planned, 04_Case_Closure_Planned. No routes, navigation, actions or API calls exist; `/held` lists them as "Planned, not enabled". Verified by E2E ("held workflows have no routes or actions").
 
-## Responsive evidence
+## Concept-only sheets (10 "ChatGPT Image Nov 12, 2026"): not requirements
 
-| Check | Result |
-| --- | --- |
-| Phone 375px, 15 PHI screens | `scrollWidth == innerWidth` on all 15 (no horizontal overflow) after the grid `min-width` fix |
-| Phone 375px, 6 SA screens | no overflow |
-| Tablet 820px, SA screens | icon rail (76px) with accessible link names; two-column KPI grid; no overflow |
-| Desktop 1280px | permanent 260px sidebar, topbar in one row |
-| Screenshots | desktop and tablet saved here; the phone screenshot tool crops the right edge, so phone results are numeric, not pictorial |
+Earlier concept variants of the missions list, flight details, evidence gallery, SPHI dashboard and SA account/directory/groups/transfers screens. They show invented telemetry (altitude, wind, coordinates), "SPHI Admin" labels and Groups/Transfers screens that are outside the approved functional scope. They informed visuals only (hero imagery, donut/activity panels); no functionality was derived from them.
 
-## Contrast
+## Differences fixed during this QA
 
-Colour contrast is **not** machine-checked (axe under jsdom cannot compute it). Token pairs follow the blueprint's recalculated ratios (input edge 3.54:1 on white, primary text on soft 4.54:1); a real-browser contrast pass is still open.
+Hero drone imagery made visible; login field icons; auth step indicators moved above the form and spaced clear of the hexagon badge; Reports auto-selects a mission and the dropdown reflects it; upload "Mission, flight & capture context" panel with working Validate; review workflow and report-generation panels; dashboard donut and recent-activity panels (mock: labelled SYNTHETIC DEMONSTRATION; real: honest empty state); SA reset KPI row; SPHI "Authorized account actions" panel; mission-activity labelled sample timeline (mock only); analytics "Evidence interpretation" panel; flights context preselects the first flight; one-time credential modal redesigned (masked by default, reveal, handover checklist).
+
+## Differences remaining (accepted, with reason)
+
+- Login/auth: no card glow or decorative swoosh curves; generic drone mark in the logo; hero is a photo crop; feature tiles lack icons.
+- Dashboard: no "Latest AI Detections" thumbnails; KPI set differs (only server-supplied counts are shown, no invented percentages).
+- Mission create: no category or GPS reference fields (the backend has none); no sample preview image (would be demo imagery).
+- Upload: mission/flight are read-only context, not selects; no capture-source dropdown (no backend field); "up to 100 files" is not shown (backend has no such limit).
+- AI analysis: records are chosen with a checklist, not image tiles.
+- Review: workflow and report panels sit below the first screen; no "Save as Draft" (nothing is persisted anywhere).
+- Analytics: no filter bar or donut; bars and a table instead.
+- Reports: sample PDF preview is a concept panel; downloads are marked MOCK text files.
+- Sidebar: no sub-menus or "Settings / Help" entries (not in approved scope).
+
+## Responsive and accessibility evidence (real Chrome)
+
+`e2e/a11y-responsive.spec.ts`: for each of 32 screens at 1440, 820 and 375px: axe-core with colour contrast enabled (serious, critical and moderate must be zero) and no horizontal overflow. All three viewport sweeps pass. Also: keyboard (skip link, visible 2px focus ring, dialog opens by keyboard and closes with Escape), touch targets at least 36px tall on mobile, frames render and are labelled synthetic with GPS uncertainty, credential modal masked by default. One mobile run once failed because a login wait (5s) timed out under heavy machine load; the same sweep passes alone, and the wait now allows 20s.
+
+Defects found by this QA and fixed: sidebar section-label contrast, detection-label contrast (4.3:1 to above 4.5:1), unnamed user-menu button on mobile, non-focusable scrollable tables, development notice outside a landmark, 37px horizontal overflow on mobile auth pages, wide tables forcing 675px layouts, frame preview re-fetch loop.

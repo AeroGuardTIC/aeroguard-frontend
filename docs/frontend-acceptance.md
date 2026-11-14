@@ -1,48 +1,59 @@
-# Frontend-only acceptance checklist
+# Frontend-only acceptance report
 
-Status: **frontend-only milestone, NOT full-system completion.** Backend integration is DEFERRED by project sequence and has not been started. No backend file was started, modified or configured, and no live frontend-backend test was run.
+Scope: the Angular frontend running on development mock adapters. **This is not full-system completion or production readiness.** Backend integration is DEFERRED by project sequence; the backend was never started, modified or contacted.
 
-Verification commands (run from `web/`):
+## Commands and results
 
-```bash
-npm run build                      # production build
-npm run check:prod                 # production build + bundle scan (no mock code, demo credentials or browser storage)
-npm test -- --watch=false          # 93 unit/component/accessibility/workflow tests
-```
+Run from `web/`. Exit codes were read from the commands themselves or from log files, never from a piped command.
 
-Not available (reported, not claimed): ESLint (no lint configuration), Playwright/Cypress browser E2E (not installed; "smoke" journeys are router-level component tests), real-browser colour-contrast audit.
+| Check | Command | Result |
+| --- | --- | --- |
+| Production build | `npm run build` (inside `check:prod`) | PASS (about 281 kB initial) |
+| Unit/component/axe(jsdom)/workflow tests | `npm test -- --watch=false` | **98 passed, 0 failed** |
+| Production bundle security | `node scripts-check-prod.mjs` | PASS: no mock adapters, demo credentials, browser storage or `demo/` assets in `dist` |
+| Branding | `node scripts-check-brand.mjs` | PASS (105 files): no "Phase 2" or "AeroguardWeb" in sources or bundle |
+| Browser E2E (real Chrome, mock mode) | `npm run e2e` | **28 passed, 0 failed, 0 skipped, exit 0** (4.6 min) |
+| Responsive/axe sweep (part of E2E) | `e2e/a11y-responsive.spec.ts` | 32 screens x 1440/820/375px: 0 axe violations incl. contrast, 0 overflow |
 
-| # | Criterion | Status | Evidence |
-| --- | --- | --- | --- |
-| 1 | All approved non-HELD screens implemented | VERIFIED FRONTEND IMPLEMENTED (some NOT visually compared) | route table in `app.routes.ts`; matrix in `docs/visual-qa/README.md` |
-| 2 | Functional mock workflows | VERIFIED MOCK WORKFLOW | `workflows.spec.ts`: review, status change, sharing, reports, AI jobs, upload queue |
-| 3 | Role-specific navigation and security | VERIFIED | `shell/shell.spec.ts`, guard tests in `app.spec.ts` |
-| 4 | Desktop, tablet, mobile responsiveness | PARTIAL | numeric overflow checks on 21 screens at 375px, tablet rail verified; see visual QA doc |
-| 5 | Visual QA against approved references | VISUAL QA PENDING | 7 of ~41 screens compared |
-| 6 | Reusable Angular components | VERIFIED | `features/shared/ui.ts` (Icon, Hero, Kpi, Panel, ConfirmDialog, MockNote), `state.ts` |
-| 7 | Unit/component/E2E tests | PARTIAL | 93 tests; no browser E2E runner |
-| 8 | Production build | VERIFIED | `npm run build` passes (280 kB initial) |
-| 9 | Production-bundle security check | VERIFIED | `npm run check:prod` passes |
-| 10 | Reproducible evidence | VERIFIED | commands above; screenshots in `docs/visual-qa/` |
-| 11 | Mock-only and deferred features documented | VERIFIED | tables below |
-| 12 | Pushed to `feature/fe-foundation` | VERIFIED | see Git log |
-| 13 | HELD features inactive | VERIFIED | only `/held` information page; no routes/actions/API calls |
+E2E counts: 22 workflow tests (authentication, branding, role boundaries, held routes, Super Admin, SPHI, mission create/edit/search/sharing, upload validation/cancel/retry/failure, AI selection, multi-frame review, reports, notifications, dispute resolution, mobile drawer) + 3 viewport sweeps + keyboard + touch targets + demonstration frames + credential modal.
 
-## Mock-only (dev builds only, labelled MOCK DATA)
+Not available: ESLint (no lint configuration exists; none was added), a screen-reader run, and automated testing against any real backend.
 
-Account directory/status/reset, mission sharing, human-review decisions, reports and report download (text placeholder), analytics, notifications, account audit, SPHI activation, email verification, all frame previews and AI detections (synthetic, provenance Mock).
+## Acceptance criteria
 
-## BACKEND INTEGRATION DEFERRED (real mode shows a deferred message, never fake data)
+| Criterion | Status |
+| --- | --- |
+| All approved non-HELD screens implemented | VERIFIED FRONTEND IMPLEMENTED (route table in `app.routes.ts`) |
+| Mock workflows work and are labelled | VERIFIED MOCK WORKFLOW (unit + E2E) |
+| Role-aware navigation and route guards | VERIFIED (Super Admin account-only; PHI cannot reach SA/SPHI pages; E2E + unit) |
+| Official branding is AeroGuard only | VERIFIED (check:brand + E2E) |
+| Visual QA against approved references | VISUAL QA VERIFIED for 22 screens (see `visual-qa/README.md`); remaining differences documented and accepted; Original/Annotated compare mode implemented but not screenshot-compared |
+| Responsive (desktop/tablet/mobile) | VERIFIED in real Chrome |
+| Accessibility | VERIFIED by axe in real Chrome incl. contrast, keyboard and touch-target checks; no screen-reader testing |
+| Production mock isolation | VERIFIED (bundle scan; adapters.prod.ts replaces adapters.ts; demo assets only in development builds) |
+| Tokens in memory only | VERIFIED (no localStorage/sessionStorage; bundle scan) |
+| HELD workflows inactive | VERIFIED / HELD (no routes, nav or API calls) |
+| Browser E2E | VERIFIED (28/28) |
+| Backend integration | BACKEND INTEGRATION DEFERRED |
 
-The same list as above. Real mode also has no recovery endpoint, no password-change endpoint, no mission audit (held), no dispute/work-center queue.
+## Mock-only features (development builds, labelled MOCK DATA / SYNTHETIC DEMONSTRATION)
 
-## HELD / OUT OF SCOPE
+Account directory, status change, reset and credential dialog; SPHI activation and email verification; mission sharing; review decisions; dispute resolution; reports and downloads (text files, never PDFs); analytics; notifications; account audit; mission-activity sample timeline; dashboard donut and activity; all frame images (four watermarked synthetic frames) and AI detections (provenance Mock).
+Real mode (`npm run build` / `start:real`) shows "BACKEND INTEGRATION DEFERRED" for each, never fake data, and never falls back to mock.
 
-Field inspection, corrective actions, reinspection, case closure, farming AI, paddy monitoring.
+## Security notes
+
+Access token held in memory; refresh via HttpOnly cookie with CSRF double-submit header (per backend source); mock accounts exist only in `src/app/mock/` and are excluded from production; all user content rendered as text (XSS test); open-redirect guard on return URLs; the one-time credential is masked by default and never stored.
 
 ## Known limitations
 
-- Review screen is multi-frame but its frame images are placeholders in mock mode.
-- Mock sharing grants nothing; mock review verdicts live in tab memory only.
-- Per-file upload progress is indeterminate (no byte progress).
-- jsdom accessibility scan excludes colour contrast.
+- Review frame images are synthetic drawings; real frames load through an authenticated blob request that has not been run against a backend.
+- Per-file upload progress is indeterminate.
+- Mock review/dispute/sharing results live in tab memory only and are lost on reload.
+- Fifteen reference differences remain (listed in the visual QA doc).
+- Dev-server hot reload (`ng serve`) was unstable in the review environment; E2E uses a static build.
+- Source-verified backend contract only (`backend-contract-evidence.md`); never run.
+
+## Git history of this branch (feature/fe-foundation)
+
+7b81892 foundation · afc5bc5 contract adapters · 3948703 auth screens · ebd05be mission/media/AI screens · a7cb02d SA/SPHI screens · bc316dd shell and auth · c5ad835 tests · 90c4f4b responsive fixes · f0b1a28 axe tests · 4db7c87 docs · ee7382a branding · f834894 Playwright E2E, followed by the final QA commits recorded in the delivery report.

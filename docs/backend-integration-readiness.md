@@ -15,6 +15,10 @@ Do not start until the backend team confirms completion and integration may begi
 2. Replace each `blocked()` method in `core/data.api.ts` (`HttpDataApi`) and `HttpAuthApi.activateSphi/verifyEmail` with the confirmed endpoint, then delete the matching real-mode "deferred" wording.
 3. Keep mock adapters in `src/app/mock/` for development only; `adapters.prod.ts` must stay mock-free.
 
+## Newly mock-only screens added during final QA (all need endpoints that do not exist yet)
+
+Dispute resolution (SPHI work center), SPHI account actions, mission-activity timeline, report readiness criteria and PDF, analytics, dashboard risk summary and recent activity. In real mode each shows BACKEND INTEGRATION DEFERRED. Each corresponding mock method in `src/app/mock/mock-data.ts` is the contract sketch to replace.
+
 ## Endpoint status
 
 | Frontend feature | Backend status at inspection | Integration task |
@@ -27,7 +31,7 @@ Do not start until the backend team confirms completion and integration may begi
 | Media upload, frames, content | exists (BE-3) | runtime-test multipart limits, duplicate handling, blob previews |
 | AI jobs, detections | exists (BE-4) | runtime-test selection modes; confirm Mock vs Real provenance |
 | Dashboard | uncommitted (BE-6) | re-verify after commit |
-| Human review verdicts | missing | needs review endpoints (versioned, per detection) |
+| Human review verdicts, disputes | missing | needs review and dispute endpoints (versioned, per detection) |
 | Reports/PDF, analytics, notifications | missing | needs endpoints |
 | Recovery, SPHI activation, email verification, password change | missing | needs contracts |
 | Mission activity audit | held | held until released |
@@ -35,3 +39,10 @@ Do not start until the backend team confirms completion and integration may begi
 ## Integration tests to add then
 
 Login/refresh/logout against the real API; 401 to refresh to retry; 403/404 handling per role; upload of a real JPEG/PNG/MP4 within and over limits; AI job lifecycle; role boundaries (SA sees no mission data); production build served behind the real origin with no mock fallback.
+
+## Production-safety checks to keep green during integration
+
+- `npm run check:prod` (bundle scan, branding) must keep passing; it fails if mock code, demo credentials or `demo/` assets ship.
+- `src/app/core/adapters.prod.ts` must stay mock-free; real mode must never fall back to mock data.
+- Frame previews call `GET frames/{id}/content` with the bearer token and fall back to a placeholder; verify against real images.
+- Re-run `npm run e2e` (mock mode) after each adapter change; add real-backend E2E only in the integration phase.
