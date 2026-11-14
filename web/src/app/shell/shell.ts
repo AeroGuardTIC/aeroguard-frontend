@@ -37,6 +37,7 @@ export function navActive(link: string, url: string): boolean {
   if (link === '/analysis') return u === '/analysis' || flightScoped === 'analysis';
   if (link === '/review') return u === '/review' || flightScoped === 'review';
   if (link === '/missions') return u.startsWith('/missions') && !missionFlights;
+  if (link === '/admin') return u === '/admin';
   return u === link || u.startsWith(link + '/');
 }
 export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase() || '?';
@@ -94,7 +95,7 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
     .avatar { background: linear-gradient(145deg, #2faa63, var(--ag-primary)); color: #fff; border-radius: 50%; width: 42px; height: 42px; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
     .nm { display: grid; text-align: left; line-height: 1.2; small { color: var(--ag-muted); font-size: 12px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
     .drop { position: absolute; right: 0; top: 110%; background: #fff; border: 1px solid var(--ag-border); border-radius: 10px; box-shadow: var(--ag-shadow); min-width: 190px; display: grid; z-index: 30; a, button { padding: .7rem 1rem; text-align: left; background: none; border: 0; font: inherit; color: var(--ag-text); text-decoration: none; cursor: pointer; } a:hover, button:hover { background: var(--ag-primary-soft); } }
-    main { padding: 1.25rem 1.5rem; display: grid; gap: 1rem; align-content: start; } .menu, .scrim { display: none; }
+    main { padding: 1.25rem 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; min-width: 0; } .menu, .scrim { display: none; }
     .menu { background: #fff; border: 1px solid var(--ag-border-input); border-radius: 10px; min-height: 44px; min-width: 44px; font-size: 20px; cursor: pointer; align-items: center; justify-content: center; }
     @media (max-width: 1399px) { .dt { display: none; } }
     @media (max-width: 1199px) and (min-width: 768px) {

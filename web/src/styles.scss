@@ -47,3 +47,6 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; th { text-align
 .btn.sm { min-height: 36px; font-size: 13px; padding: 0 .8rem; } .btn.danger { background: var(--ag-danger); border-color: var(--ag-danger); }
 dialog { border: 1px solid var(--ag-border); border-radius: 14px; padding: 1.25rem 1.5rem; max-width: min(520px, 92vw); &::backdrop { background: rgb(0 0 0 / 45%); } }
 tbody tr:hover { background: #f4faf6; }
+ag-panel, ag-hero, ag-kpi, app-state, app-state > * { display: block; min-width: 0; }
+.split2 > *, .split3 > *, .kpis > * { min-width: 0; }
+.table-wrap { max-width: 100%; }

@@ -17,7 +17,7 @@ export class MockAuthApi extends AuthApi {
     if (!a || a.password !== password) return throwError(() => ({ status: 401, error: { code: 'LOGIN_INVALID' } }));
     return of({ accessToken: 'mock-' + a.user.uid, user: a.user }).pipe(delay(200));
   }
-  refresh() { return throwError(() => ({ status: 401 })); }
+  refresh(): Observable<Session> { return throwError(() => ({ status: 401 })); }
   logout() { return of(void 0); }
   /** Simulated only (no backend contract): accepts any identifier with a temporary password of 8+ chars and a Gmail address. */
   activateSphi(_i: string, t: string, gmail: string) { return t.length >= 8 && /@gmail\.com$/i.test(gmail) ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
