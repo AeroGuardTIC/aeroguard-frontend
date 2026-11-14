@@ -26,7 +26,7 @@ import { TempSecret } from './temp-secret';
       <div class="split2">
         <ag-panel title="Assigned PHI accounts" [tag]="shown().length + ' scoped accounts'">
           <div class="toolbar"><div><label for="q">Search UID, name or email</label><input id="q" #q (input)="query.set(q.value)" /></div></div>
-          <div class="table-wrap"><table><caption class="sr-only">PHI accounts</caption>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">PHI accounts</caption>
             <thead><tr><th>UID</th><th>Name</th><th>Email</th><th>Status</th><th>Last login</th><th>Action</th></tr></thead>
             <tbody>@for (r of shown(); track r.uid) { <tr><td><b>{{ r.uid }}</b></td><td>{{ r.name }}</td><td>{{ r.email }}</td><td><span [class]="'pill ' + tone(r.status)">{{ r.status }}</span></td><td>{{ r.lastLogin ?? 'Not yet' }}</td>
               <td><a [routerLink]="['/sphi/phis', r.uid, 'security']">Security</a></td></tr> }</tbody></table></div>

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
@@ -22,7 +22,7 @@ import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
       <div class="split2">
         <ag-panel title="Flights" tag="Mission-scoped">
           <div class="toolbar"><div><label for="fq">Search flight code</label><input id="fq" #q (input)="query.set(q.value)" /></div></div>
-          <div class="table-wrap"><table><caption class="sr-only">Flights</caption>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Flights</caption>
             <thead><tr><th>Flight</th><th>Captured</th><th>GPS provenance</th><th>State</th><th>Action</th></tr></thead>
             <tbody>@for (x of shown(); track x.code) { <tr [class.sel]="sel()?.code === x.code"><td><b>{{ x.code }}</b></td><td>{{ x.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill warn">UNVERIFIED</span></td><td><span class="pill">{{ x.state }}</span></td><td><button class="rowbtn" type="button" (click)="sel.set(x)">Select ›</button></td></tr> }</tbody></table></div>
           <p><button class="btn" type="button" (click)="add()"><ag-icon name="plus" /> Add flight record</button> @if (err()) { <span class="err" role="alert">{{ err() }}</span> }</p>
@@ -41,6 +41,7 @@ import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 export class MissionFlights {
   api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!;
   f = loader(() => this.api.flights(this.code));
+  private first = effect(() => { const x = this.f.data()?.[0]; if (x && !untracked(() => this.sel())) untracked(() => this.sel.set(x)); });
   query = signal(''); sel = signal<FlightDto | null>(null); err = signal('');
   shown = () => (this.f.data() ?? []).filter(x => x.code.toLowerCase().includes(this.query().toLowerCase()));
   count = (s: string) => (this.f.data() ?? []).filter(x => x.state === s).length;

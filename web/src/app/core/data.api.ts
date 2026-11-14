@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto } from './models';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto, DisputeRow, DisputeOutcome } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -40,6 +40,8 @@ export abstract class DataApi {
   abstract generateReport(missionCode: string, type: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
   abstract analytics(): Observable<AnalyticsDto>;
   abstract accountAudit(): Observable<AuditRow[]>;
+  abstract disputes(): Observable<DisputeRow[]>;
+  abstract resolveDispute(id: string, outcome: DisputeOutcome, reason: string): Observable<DisputeRow>;
 }
 
 export const blocked = () => throwError(() => ({ status: 501, code: 'BLOCKED', message: 'No backend endpoint exists for this feature yet.' }));
@@ -89,4 +91,6 @@ export class HttpDataApi extends DataApi {
   generateReport() { return blocked(); }
   analytics() { return blocked(); }
   accountAudit() { return blocked(); }
+  disputes() { return blocked(); }
+  resolveDispute() { return blocked(); }
 }

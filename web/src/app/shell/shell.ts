@@ -69,7 +69,7 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
           @if (role() !== 'SA') { <form class="search" role="search" (submit)="$event.preventDefault(); find(q.value)"><ag-icon name="search" /><label class="sr-only" for="gs">Search missions</label><input id="gs" #q placeholder="Search missions, evidence, reports…" /></form> }
           <a routerLink="/notifications" class="bell" aria-label="Notifications"><ag-icon name="bell" />@if (unread() > 0) { <i class="dot"></i> }</a>
           <span class="dt"><ag-icon name="calendar" />{{ now() }}</span>
-          <div class="usr"><button type="button" class="chip" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()" aria-haspopup="menu">
+          <div class="usr"><button type="button" class="chip" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()" aria-haspopup="menu" [attr.aria-label]="'Account menu for ' + user()?.displayName + ', ' + label()">
             <span class="avatar" aria-hidden="true">{{ ini() }}</span><span class="nm"><b>{{ user()?.displayName }}</b><small>{{ label() }}</small></span><ag-icon name="chevron" /></button>
             @if (menu()) { <div class="drop" role="menu"><a role="menuitem" routerLink="/profile" (click)="menu.set(false)">Profile & Security</a><button role="menuitem" type="button" (click)="logout()">Sign out</button></div> }</div>
         </header>
@@ -79,13 +79,13 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
   styles: `
     .skip { position: absolute; left: -999px; } .skip:focus { left: 8px; top: 8px; z-index: 60; background: #fff; padding: .5rem; }
     .app { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; } .main { min-width: 0; }
-    .side { background: linear-gradient(180deg, #0b4a30, #06311f 70%); color: #fff; padding: 1rem .8rem; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    .side { background: #0a3d28 linear-gradient(180deg, #0b4a30, #06311f 70%); color: #fff; padding: 1rem .8rem; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
     .brand { display: flex; gap: .6rem; align-items: center; margin: 0 .3rem 1rem; b { font-size: 22px; display: block; line-height: 1.1; } small { color: var(--ag-lime); font-size: 14px; font-weight: 600; } }
-    .logo { font-size: 32px; display: inline-flex; } .sec { font-size: 11px; letter-spacing: .15em; opacity: .7; margin: 1rem .6rem .3rem; }
+    .logo { font-size: 32px; display: inline-flex; } .sec { font-size: 11px; letter-spacing: .15em; color: #cfe6d8; margin: 1rem .6rem .3rem; }
     nav a { display: flex; align-items: center; gap: .75rem; color: #fff; text-decoration: none; padding: .6rem .8rem; border-radius: 10px; font-weight: 500; font-size: 15px; }
     nav a:hover { background: rgb(255 255 255 / 10%); } nav a.active { background: linear-gradient(90deg, #1f9d52, #26b45f); font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / 25%); }
     .count { margin-left: auto; background: #26b45f; border-radius: 999px; padding: 0 .5rem; font-size: 12px; font-weight: 700; }
-    .foot { margin-top: auto; text-align: center; padding-top: 1rem; p { font-size: 11px; letter-spacing: .12em; margin: .4rem 0 0; opacity: .85; } small { opacity: .6; font-size: 11px; } } .mq { font-size: 44px; opacity: .85; display: inline-flex; }
+    .foot { margin-top: auto; text-align: center; padding-top: 1rem; p { font-size: 11px; letter-spacing: .12em; margin: .4rem 0 0; color: #d7eadf; } small { color: #b9d4c4; font-size: 11px; } } .mq { font-size: 44px; opacity: .85; display: inline-flex; }
     .top { display: flex; align-items: center; gap: 1rem; padding: .6rem 1.5rem; background: #fff; border-bottom: 1px solid var(--ag-border); position: sticky; top: 0; z-index: 20; flex-wrap: nowrap; }
     .ttl { flex: 1; min-width: 160px; h1 { font-size: 22px; line-height: 1.2; } } .crumbs { font-size: 13px; color: var(--ag-primary-hover); span + span::before { content: ' › '; color: var(--ag-muted); } }
     .search { display: flex; align-items: center; gap: .5rem; flex: 0 1 300px; min-width: 180px; border: 1px solid var(--ag-border-input); border-radius: 12px; padding: 0 .8rem; background: #fff; input { border: 0; width: 100%; min-height: 40px; padding: 0; outline-offset: 6px; } }

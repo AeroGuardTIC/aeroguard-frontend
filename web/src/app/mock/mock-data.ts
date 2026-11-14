@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
-import { Observable, delay, of, throwError } from 'rxjs';
+import { Observable, delay, from, of, throwError } from 'rxjs';
 import { DataApi, blocked } from '../core/data.api';
-import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, Decision, DetectionDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportRow, ReviewFrame, ShareRow } from '../core/models';
+import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, Decision, DisputeOutcome, DisputeRow, DetectionDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportRow, ReviewFrame, ShareRow } from '../core/models';
 
 const now = () => new Date().toISOString();
 const fail = (status: number, code: string) => throwError(() => ({ status, error: { code } }));
@@ -45,12 +45,23 @@ export class MockDataApi extends DataApi {
     { time: '10 Nov 11:06', actor: 'SPHI-0001', target: 'PHI-0004', action: 'Account disabled', status: 'EXAMPLE' },
   ];
   private reviewDb: ReviewFrame[] = [
-    { id: 'f1', name: 'IMG_00456.jpg', timestampMs: 0, detections: [det(1, 'Tire', 0.92, [150, 330, 700, 690]), det(2, 'Container', 0.87, [800, 90, 1180, 560])] },
-    { id: 'f2', name: 'IMG_00457.jpg', timestampMs: 5000, detections: [det(3, 'Container', 0.91, [380, 260, 820, 640])] },
-    { id: 'f3', name: 'IMG_00458.jpg', timestampMs: 10000, detections: [] },
-    { id: 'f4', name: 'IMG_00459.jpg', timestampMs: 15000, detections: [det(4, 'Drain-Inlet', 0.84, [900, 380, 1200, 650]), det(5, 'Tire', 0.77, [100, 100, 420, 330])] },
+    { id: 'f1', name: 'IMG_00456.jpg', timestampMs: 0, gps: 'CAMERA_ONLY', detections: [det(1, 'Tire', 0.92, [150, 330, 700, 690]), det(2, 'Container', 0.87, [800, 90, 1180, 560])] },
+    { id: 'f2', name: 'IMG_00457.jpg', timestampMs: 5000, gps: 'UNVERIFIED', detections: [det(3, 'Container', 0.91, [380, 260, 820, 640])] },
+    { id: 'f3', name: 'IMG_00458.jpg', timestampMs: 10000, gps: 'ABSENT', detections: [] },
+    { id: 'f4', name: 'IMG_00459.jpg', timestampMs: 15000, gps: 'UNVERIFIED', detections: [det(4, 'Drain-Inlet', 0.84, [900, 380, 1200, 650]), det(5, 'Tire', 0.77, [100, 100, 420, 330])] },
   ];
 
+  private disputesDb: DisputeRow[] = [
+    { id: "DSP-MOCK-006", claim: "Tire candidate", confidence: 0.92, status: "OPEN", frameId: "f1", detectionId: 1, reviews: [{ phi: "PHI-0001", version: "v2", note: "Potential risk indicator" }, { phi: "PHI-0002", version: "v1", note: "Insufficient visual evidence" }], history: [{ time: "28 Oct 14:40", actor: "PHI-0001", event: "Submitted candidate review" }, { time: "28 Oct 15:12", actor: "PHI-0002", event: "Submitted conflicting review" }] },
+    { id: "DSP-MOCK-005", claim: "Container candidate", confidence: 0.87, status: "OPEN", frameId: "f2", detectionId: 3, reviews: [{ phi: "PHI-0002", version: "v1", note: "Needs recheck" }], history: [{ time: "27 Oct 09:05", actor: "PHI-0002", event: "Escalated to SPHI" }] },
+  ];
+  disputes() { return of(this.disputesDb).pipe(delay(60)); }
+  resolveDispute(id: string, outcome: DisputeOutcome, reason: string) {
+    if (!reason.trim()) return fail(400, "VALIDATION_FAILED");
+    const cur = this.disputesDb.find(x => x.id === id); if (!cur) return fail(404, "NOT_FOUND");
+    const next: DisputeRow = { ...cur, status: outcome === "KEEP_PENDING" ? "OPEN" : "RESOLVED", history: [...cur.history, { time: "now", actor: "SPHI-0001", event: "Outcome: " + outcome + " (mock, not saved)" }] };
+    this.disputesDb = this.disputesDb.map(x => (x.id === id ? next : x)); return of(next);
+  }
   dashboard() { return of({ scope: 'MOCK', unitCode: 'DEMO', missionsByState: { Active: 1, Draft: 1, Completed: 1 }, flightsByState: { Planned: 1, Uploaded: 2, Analyzed: 1 }, images: 18, videos: 1, extractedFrames: 12, realDetections: 0, mockDetections: 5, notAvailable: ['reports', 'review'] }).pipe(delay(80)); }
   missions(search = '', state = '') {
     const q = search.toLowerCase();
@@ -96,7 +107,8 @@ export class MockDataApi extends DataApi {
     return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: 'AG-2026-017', kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null }).pipe(delay(250));
   }
   frames(mediaId: string) { return of(mediaId === 'm1' ? this.reviewDb.map((f, i) => ({ id: f.id, mediaId, frameIndex: i, timestampMs: f.timestampMs, sizeBytes: 1000 })) : []); }
-  frameBlob() { return of(new Blob([])); }
+  /** Synthetic demonstration frames (development builds only; the watermark says so). */
+  frameBlob(id: string) { return from(fetch(`/demo/frame-${id.replace(/\D/g, '')}.jpg`).then(r => (r.ok ? r.blob() : new Blob([]))).catch(() => new Blob([]))); }
   jobs(flightCode: string) {
     return of<AnalysisJobDto[]>([
       { id: 'a1111111-0000-0000-0000-000000000001', flightCode, missionCode: 'AG-2026-017', selectionMode: 'All', state: 'Complete', itemCount: 4, currentAttemptStates: { Completed: 4 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T10:02:00Z' },

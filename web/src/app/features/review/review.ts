@@ -1,8 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
-import { Decision, ReviewFrame } from '../../core/models';
+import { Decision, GpsState, ReviewFrame } from '../../core/models';
 import { fmtMs } from '../evidence/gallery';
 import { FrameImg } from '../evidence/frame-img';
 import { StateView } from '../shared/state';
@@ -13,6 +13,10 @@ export const DECISIONS: { v: Decision; label: string }[] = [
   { v: 'CONFIRM', label: 'Confirm: breeding risk' }, { v: 'NOT_BREEDING', label: 'Not a breeding risk' },
   { v: 'UNCERTAIN', label: 'Uncertain: needs recheck' }, { v: 'ESCALATE', label: 'Escalate to SPHI' }];
 export const NOTE_MAX = 500;
+/** GPS availability is never presented as a confirmed ground location. */
+export function gpsLabel(g: GpsState): { text: string; tone: string } {
+  return g === 'CAMERA_ONLY' ? { text: 'GPS: camera position only (not the target)', tone: 'warn' } : g === 'UNVERIFIED' ? { text: 'GPS: unverified', tone: 'warn' } : { text: 'GPS: not available', tone: 'mute' };
+}
 export type FrameStatus = 'PENDING' | 'IN_REVIEW' | 'REVIEWED';
 
 /** Pure rule: a frame can be submitted when every detection has a decision and a non-empty note exists. */
@@ -26,7 +30,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
  */
 @Component({
   selector: 'app-review',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink],
   template: `
     <ag-hero eyebrow="Human verification · Flight-scoped" title="Review candidate evidence" sub="Compare the source frame with the AI annotation, then record a reviewer decision for every detection." [tag]="'Flight ' + code" />
     @if (!api.isMock) {
@@ -56,7 +60,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
                 <button class="nav next" type="button" aria-label="Next frame" [disabled]="idx() === frames().length - 1" (click)="go(1)"><ag-icon name="arrow" /></button>
               </div>
               }
-              <p class="meta"><span class="pill info">SYNTHETIC · MOCK</span> <span class="pill warn">GPS unverified</span> t = {{ fmt(fr.timestampMs) }}</p>
+              <p class="meta"><span class="pill info">SYNTHETIC DEMONSTRATION · MOCK</span> <span [class]="'pill ' + gps(fr.gps).tone">{{ gps(fr.gps).text }}</span> t = {{ fmt(fr.timestampMs) }}</p>
             </ag-panel>
             <ag-panel title="AI detections" [tag]="fr.detections.length + ' candidates'" tone="blue">
               @if (!fr.detections.length) { <p>No detections on this frame. Nothing to decide.</p> }
@@ -73,19 +77,31 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
             </ag-panel>
           </div>
         }
+        <div class="split2c">
+          <ag-panel title="Review workflow" tag="Mock · local only">
+            <ol class="wf"><li class="ok"><b>AI analysis completed</b><small>Synthetic demonstration job</small></li>
+              <li [class.cur]="count('REVIEWED') < frames().length" [class.ok]="count('REVIEWED') === frames().length"><b>PHI review ({{ count('REVIEWED') < frames().length ? 'in progress' : 'complete' }})</b><small>{{ done().length }} of {{ frames().length }} frames reviewed in this tab</small></li>
+              <li><b>SPHI resolution</b><small>Final verification / dispute handling (separate screen)</small></li><li><b>Review completed</b><small>Closed and ready for reporting (not available)</small></li></ol>
+          </ag-panel>
+          <ag-panel title="Report generation" tag="Next step">
+            <p>After review, generate the inspection report from the Reports screen. It will include:</p>
+            <ul class="inc"><li>Reviewed findings ({{ done().length }})</li><li>AI summary ({{ totalDets() }} candidates, synthetic)</li><li>Original and annotated evidence</li><li>GPS availability states (never a confirmed location)</li></ul>
+            <a class="btn" routerLink="/reports"><ag-icon name="reports" /> Open Reports</a>
+          </ag-panel>
+        </div>
         <ag-panel title="Review queue" [tag]="frames().length + ' frames'">
           <div class="chips"><button class="chipbtn" type="button" [attr.aria-pressed]="filter() === ''" (click)="filter.set('')">All ({{ frames().length }})</button><button class="chipbtn" type="button" [attr.aria-pressed]="filter() === 'PENDING'" (click)="filter.set('PENDING')">Pending ({{ count('PENDING') }})</button><button class="chipbtn" type="button" [attr.aria-pressed]="filter() === 'REVIEWED'" (click)="filter.set('REVIEWED')">Reviewed ({{ count('REVIEWED') }})</button></div>
           <div class="film">@for (x of queue(); track x.f.id) { <button type="button" class="th" [class.cur]="x.i === idx()" (click)="idx.set(x.i)" [attr.aria-label]="'Open frame ' + x.f.name + ', ' + x.s"><ag-frame [frameId]="x.f.id" [alt]="x.f.name" /><span>{{ x.f.name }}</span><span class="pill" [class.mute]="x.s === 'PENDING'">{{ x.s }}</span></button> }</div>
         </ag-panel>
       </app-state>
     }`,
-  styles: `.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 0; figure { margin: 0; font-size: 12px; } @media (max-width: 700px) { grid-template-columns: 1fr; } } .stage { position: relative; } .box { position: absolute; border: 3px solid #e5352b; b { position: absolute; top: -1.4em; left: -3px; background: #e5352b; color: #fff; font-size: 11px; padding: 0 .3rem; white-space: nowrap; } } .box.sel { border-color: #3ddc57; b { background: #1f9d52; } }
+  styles: `.split2c { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } } .wf { list-style: none; margin: 0; padding: 0; li { display: grid; padding: .5rem 0 .5rem 1.4rem; border-left: 3px solid var(--ag-border); position: relative; &::before { content: ""; position: absolute; left: -9px; top: .7rem; width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--ag-border); } &.ok { border-color: var(--ag-primary); &::before { background: var(--ag-primary); border-color: var(--ag-primary); } } &.cur::before { border-color: var(--ag-primary); } small { color: var(--ag-muted); } } } .inc { margin: .3rem 0 1rem; padding-left: 1.2rem; } .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 0; figure { margin: 0; font-size: 12px; } @media (max-width: 700px) { grid-template-columns: 1fr; } } .stage { position: relative; } .box { position: absolute; border: 3px solid #c62820; b { position: absolute; top: -1.4em; left: -3px; background: #c62820; color: #fff; font-size: 11px; padding: 0 .3rem; white-space: nowrap; } } .box.sel { border-color: #3ddc57; b { background: #1f9d52; } }
     .nav { position: absolute; top: 45%; background: #fff; border: 1px solid var(--ag-border); border-radius: 50%; width: 40px; height: 40px; cursor: pointer; display: grid; place-items: center; &:disabled { opacity: .4; } } .prev { left: 8px; transform: scaleX(-1); } .next { right: 8px; }
     fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .6rem 0; } fieldset.on { border-color: var(--ag-primary); background: #f3faf5; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; } .acts { display: flex; gap: .6rem; } .meta { font-size: 13px; }
     .film { display: flex; gap: .75rem; overflow-x: auto; padding: .5rem 0; } .th { flex: none; width: 150px; background: #fff; border: 2px solid var(--ag-border); border-radius: 12px; padding: .4rem; cursor: pointer; display: grid; gap: .3rem; font: inherit; font-size: 12px; text-align: left; } .th.cur { border-color: var(--ag-primary); }`,
 })
 export class Review {
-  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code') ?? ''; decisions = DECISIONS; max = NOTE_MAX; box = boxStyle; fmt = fmtMs;
+  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code') ?? ''; decisions = DECISIONS; max = NOTE_MAX; box = boxStyle; fmt = fmtMs; gps = gpsLabel;
   f = loader(() => this.api.reviewFrames(this.code));
   frames = computed(() => this.f.data() ?? []);
   idx = signal(0); view = signal<'annotated' | 'original' | 'compare'>('annotated'); filter = signal<'' | FrameStatus>(''); selDet = signal(0);

@@ -26,10 +26,11 @@ export const pct = (v: number, max: number) => (max ? Math.round((v / max) * 100
             @for (k of keys(d.byClass); track k) { <div class="bar"><span>{{ k }}</span><div class="track"><i [style.width.%]="pct(d.byClass[k], max(d.byClass))"></i></div><b>{{ d.byClass[k] }}</b></div> }
           </ag-panel>
           <ag-panel title="Candidates by flight">
-            <div class="table-wrap"><table><caption class="sr-only">By flight</caption><thead><tr><th>Flight</th><th>Candidates</th></tr></thead><tbody>@for (k of keys(d.byFlight); track k) { <tr><td>{{ k }}</td><td>{{ d.byFlight[k] }}</td></tr> }</tbody></table></div>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">By flight</caption><thead><tr><th>Flight</th><th>Candidates</th></tr></thead><tbody>@for (k of keys(d.byFlight); track k) { <tr><td>{{ k }}</td><td>{{ d.byFlight[k] }}</td></tr> }</tbody></table></div>
           </ag-panel>
           <ag-panel title="Review coverage"><div class="bar"><span>Reviewed</span><div class="track"><i [style.width.%]="pct(d.reviewed, d.reviewed + d.pending)"></i></div><b>{{ pct(d.reviewed, d.reviewed + d.pending) }}%</b></div></ag-panel>
         </div>
+        <ag-panel title="Evidence interpretation"><p class="note-box warn"><b>Illustrative dataset.</b> Values are synthetic UI samples, not verified model metrics or actual mission results.</p><div class="list-rows"><div><span><b>Human review ≠ model score</b><small>Confirmed outcomes need versioned PHI reviews.</small></span></div><div><span><b>GPS is camera position</b><small>Do not derive ground-object coordinates from boxes.</small></span></div></div></ag-panel>
       }
     </app-state>`,
   styles: `.bar { display: grid; grid-template-columns: 90px 1fr 36px; gap: .6rem; align-items: center; margin: .5rem 0; } .track { background: #e7efe9; border-radius: 999px; height: 12px; overflow: hidden; } i { display: block; height: 100%; background: var(--ag-primary); }`,

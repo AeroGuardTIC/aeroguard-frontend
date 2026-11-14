@@ -20,7 +20,7 @@ export const stateTone = (s: string) => ({ draft: 'mute', active: '', completed:
         <a class="btn" routerLink="/missions/new"><ag-icon name="plus" /> New mission</a>
       </div>
       <app-state [loading]="m.loading()" [error]="m.error()" [empty]="m.data()?.items?.length === 0" (retry)="m.retry()">
-        <div class="table-wrap"><table>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table>
           <caption class="sr-only">Missions</caption>
           <thead><tr><th>Mission</th><th>Name</th><th>Location</th><th>Date</th><th>State</th><th>Access</th><th>Flights</th><th>Action</th></tr></thead>
           <tbody>@for (x of m.data()?.items; track x.code) { <tr>

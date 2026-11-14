@@ -36,15 +36,28 @@ import { stateTone } from '../missions/missions';
             <div class="qa"><a class="btn" routerLink="/evidence"><ag-icon name="upload" /> Upload evidence</a><a class="btn outline" routerLink="/analysis"><ag-icon name="ai" /> Start AI analysis</a><a class="btn outline" routerLink="/review"><ag-icon name="review" /> Review detections</a><a class="btn outline" routerLink="/reports"><ag-icon name="reports" /> Generate report</a></div>
           </ag-panel>
         </div>
+        <div class="split2b">
+          <ag-panel title="Breeding-risk summary" [tag]="api.isMock ? 'SYNTHETIC DEMONSTRATION' : 'Not available'" [tone]="api.isMock ? 'blue' : 'green'">
+            @if (api.isMock) {
+              <div class="donut-wrap"><div class="donut" role="img" aria-label="Synthetic risk distribution: high 12 percent, moderate 28, low 52, not assessed 8"><span><b>1,284</b>sites</span></div>
+                <ul class="lg"><li><i style="background:#d83a2e"></i>High risk <b>12%</b></li><li><i style="background:#f0b429"></i>Moderate <b>28%</b></li><li><i style="background:#2faa63"></i>Low <b>52%</b></li><li><i style="background:#aab4ac"></i>Not assessed <b>8%</b></li></ul></div>
+              <p class="note-box info">Synthetic demonstration values. Real risk statistics need verified, human-reviewed records.</p>
+            } @else { <p class="note-box warn">Risk summary is not available from the server yet. No figures are shown.</p> }
+          </ag-panel>
+          <ag-panel title="Recent activity" [tag]="api.isMock ? 'SYNTHETIC DEMONSTRATION' : 'Not available'">
+            @if (api.isMock) { <ul class="act"><li><b>Evidence uploaded</b> · AG-FLT-034 <small>8 minutes ago</small></li><li><b>AI analysis completed</b> · mock job <small>15 minutes ago</small></li><li><b>Review updated</b> · 2 frames <small>32 minutes ago</small></li><li><b>Report generated</b> · MOCK-RPT-002 <small>1 hour ago</small></li></ul> }
+            @else { <p class="note-box warn">No activity feed is available from the server yet.</p> }
+          </ag-panel>
+        </div>
         <ag-panel title="Recent missions" tag="Latest">
           <app-state [loading]="m.loading()" [error]="m.error()" [empty]="m.data()?.items?.length === 0" (retry)="m.retry()">
-            <div class="table-wrap"><table><caption class="sr-only">Recent missions</caption><thead><tr><th>Mission ID</th><th>Name</th><th>Date</th><th>State</th><th>Flights</th></tr></thead>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Recent missions</caption><thead><tr><th>Mission ID</th><th>Name</th><th>Date</th><th>State</th><th>Flights</th></tr></thead>
               <tbody>@for (r of m.data()?.items?.slice(0, 4); track r.code) { <tr><td><a [routerLink]="['/missions', r.code]"><b>{{ r.code }}</b></a></td><td>{{ r.name }}</td><td>{{ r.missionDate }}</td><td><span [class]="'pill ' + tone(r.state)">{{ r.state }}</span></td><td>{{ r.flightCount }}</td></tr> }</tbody></table></div>
           </app-state>
         </ag-panel>
       }
     </app-state>`,
-  styles: `.bar { display: grid; grid-template-columns: 90px 1fr 30px; gap: .6rem; align-items: center; margin: .5rem 0; } .track { background: #e7efe9; border-radius: 999px; height: 12px; overflow: hidden; } i { display: block; height: 100%; background: var(--ag-primary); }
+  styles: `.split2b { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } } .donut-wrap { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; } .donut { width: 150px; height: 150px; border-radius: 50%; background: conic-gradient(#d83a2e 0 12%, #f0b429 12% 40%, #2faa63 40% 92%, #aab4ac 92% 100%); display: grid; place-items: center; span { background: #fff; width: 96px; height: 96px; border-radius: 50%; display: grid; place-content: center; text-align: center; font-size: 12px; b { font-size: 20px; } } } .lg { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; li { display: flex; gap: .5rem; align-items: center; } i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; } b { margin-left: auto; } } .act { list-style: none; padding: 0; margin: 0; li { padding: .5rem 0; border-top: 1px solid var(--ag-border); display: flex; gap: .5rem; flex-wrap: wrap; &:first-child { border-top: 0; } } small { color: var(--ag-muted); margin-left: auto; } } .bar { display: grid; grid-template-columns: 90px 1fr 30px; gap: .6rem; align-items: center; margin: .5rem 0; } .track { background: #e7efe9; border-radius: 999px; height: 12px; overflow: hidden; } i { display: block; height: 100%; background: var(--ag-primary); }
     .flow { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; padding: 0; margin: 0; text-align: center; font-size: 12px; font-weight: 600; li { display: grid; justify-items: center; gap: .2rem; } small { color: var(--ag-muted); font-weight: 400; } }
     .dot { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #eef1ef; color: var(--ag-muted); font-size: 18px; } .dot.ok { background: var(--ag-primary); color: #fff; } .qa { display: grid; gap: .5rem; }`,
 })

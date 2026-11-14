@@ -56,7 +56,7 @@ import { stateTone } from './missions';
         </div>
         <ag-panel title="Flight records" tag="Selected mission only">
           <app-state [loading]="flights.loading()" [error]="flights.error()" [empty]="flights.data()?.length === 0" (retry)="flights.retry()">
-            <div class="table-wrap"><table><caption class="sr-only">Flights</caption><thead><tr><th>Flight</th><th>Captured</th><th>State</th><th>Actions</th></tr></thead>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Flights</caption><thead><tr><th>Flight</th><th>Captured</th><th>State</th><th>Actions</th></tr></thead>
               <tbody>@for (fl of flights.data(); track fl.code) { <tr><td><b>{{ fl.code }}</b></td><td>{{ fl.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill">{{ fl.state }}</span></td>
                 <td><a [routerLink]="['/flights', fl.code, 'upload']">Upload</a> · <a [routerLink]="['/flights', fl.code, 'media']">Evidence</a> · <a [routerLink]="['/flights', fl.code, 'analysis']">AI</a> · <a [routerLink]="['/flights', fl.code, 'review']">Review</a></td></tr> }</tbody></table></div>
           </app-state>

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
 import { ReportRow } from '../../core/models';
@@ -17,7 +17,7 @@ export function mockReportBlob(r: ReportRow) { return new Blob([`AeroGuard MOCK 
     <ag-panel title="Report setup" tag="Select mission">
       <app-state [loading]="m.loading()" [error]="m.error()" (retry)="m.retry()">
         <label for="ms">Mission</label>
-        <select id="ms" (change)="choose($any($event.target).value)"><option value="">Choose a mission…</option>@for (x of m.data()?.items; track x.code) { <option [value]="x.code">{{ x.code }} — {{ x.name }}</option> }</select>
+        <select id="ms" (change)="choose($any($event.target).value)"><option value="">Choose a mission…</option>@for (x of m.data()?.items; track x.code) { <option [value]="x.code" [selected]="x.code === mission()">{{ x.code }} — {{ x.name }}</option> }</select>
       </app-state>
     </ag-panel>
     @if (mission()) {
@@ -31,6 +31,8 @@ export function mockReportBlob(r: ReportRow) { return new Blob([`AeroGuard MOCK 
         <div class="split2">
           <ag-panel title="Inspection report readiness" tag="Planned server contract">
             <p class="note-box warn"><ag-icon name="alert" /><span><b>FINAL is not ready.</b> Readiness comes from the server, which is not available yet; FINAL stays locked.</span></p>
+            <ul class="crit">@for (c of criteria; track c.t) { <li><span><b>{{ c.t }}</b><small>{{ c.d }}</small></span><span [class]="'pill ' + c.tone">{{ c.s }}</span></li> }</ul>
+            <small>Illustrative criteria (mock). Real readiness must come from the server.</small>
           </ag-panel>
           <ag-panel title="Generate report" tag="Draft available" tone="blue">
             <fieldset><legend>Requested version</legend><label class="opt"><input type="radio" checked /> Inspection DRAFT</label><label class="opt"><input type="radio" disabled /> FINAL · locked</label></fieldset>
@@ -42,19 +44,26 @@ export function mockReportBlob(r: ReportRow) { return new Blob([`AeroGuard MOCK 
         </div>
         <ag-panel title="Report versions & download history" tag="Mission scoped">
           @if (!rows().length) { <p>No reports yet.</p> } @else {
-            <div class="table-wrap"><table><caption class="sr-only">Report versions</caption><thead><tr><th>Report</th><th>Type</th><th>Job status</th><th>Created</th><th>Version</th><th>Actions</th></tr></thead>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Report versions</caption><thead><tr><th>Report</th><th>Type</th><th>Job status</th><th>Created</th><th>Version</th><th>Actions</th></tr></thead>
               <tbody>@for (r of rows(); track r.id) { <tr><td><b>{{ r.id }}</b></td><td>Inspection {{ r.type }}</td><td><span class="pill" [class.bad]="r.status === 'FAILED'" [class.info]="r.status === 'HISTORICAL'">{{ r.status }}</span></td><td>{{ r.created }}</td><td>v{{ r.version }}</td>
                 <td>@if (r.status === 'FAILED') { — } @else { <button class="rowbtn" type="button" (click)="download(r)"><ag-icon name="download" /> Download (mock)</button> }</td></tr> }</tbody></table></div>
           }
         </ag-panel>
+        <ag-panel title="PDF preview · concept" tag="Sample document, not a real report" tone="blue">
+          <div class="pdf"><div class="ph"><ag-icon name="shield" /><span><b>AeroGuard</b><small>Drone · AI · Public Health</small></span></div><hr /><b>Mosquito Breeding-Risk Inspection Report · DRAFT</b>
+            <p>Mission {{ mission() }} · AI source: DEMO MOCK · v{{ rows()[0]?.version ?? 1 }}</p><p class="muted">Original and annotated evidence, reviewer comments and disclosures are required in the actual report. This preview is not a health-authority sign-off.</p></div>
+        </ag-panel>
       </app-state>
     }
     <ag-confirm [open]="ask()" title="Generate DRAFT report?" [message]="'Create a new DRAFT version for ' + mission() + '.'" confirmLabel="Generate" (confirmed)="gen()" (cancelled)="ask.set(false)" />`,
-  styles: `fieldset { border: 1px solid var(--ag-border); border-radius: 10px; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; }`,
+  styles: `.crit { list-style: none; padding: 0; margin: .6rem 0; li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-top: 1px solid var(--ag-border); } small { display: block; color: var(--ag-muted); font-size: 12px; } } .pdf { border: 1px solid var(--ag-border); border-radius: 10px; padding: 1rem; background: #fff; max-width: 520px; .ph { display: flex; gap: .6rem; align-items: center; color: var(--ag-primary-hover); font-size: 26px; span { display: grid; font-size: 16px; line-height: 1.2; } small { font-size: 11px; color: var(--ag-muted); } } hr { border: 0; border-top: 3px solid var(--ag-primary); } .muted { color: var(--ag-muted); font-size: 12px; } } fieldset { border: 1px solid var(--ag-border); border-radius: 10px; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; }`,
 })
 export class Reports {
   api = inject(DataApi); m = loader(() => this.api.missions());
   mission = signal(''); rows = signal<ReportRow[]>([]); busy = signal(false); err = signal(''); ask = signal(false); msg = signal(''); ok = signal(true);
+  criteria = [{ t: "Image + detection review coverage", d: "Items still awaiting effective human review", s: "PENDING", tone: "warn" }, { t: "Unresolved reviewer dispute", d: "SPHI resolution within mission scope", s: "OPEN", tone: "bad" }, { t: "Original / annotated evidence pairs", d: "Stored artifact provenance", s: "AVAILABLE", tone: "" }, { t: "Partial inference failures", d: "Failed images are disclosed, never counted as no detection", s: "DISCLOSE", tone: "info" }, { t: "Source / REAL check", d: "DEMO MOCK is never upgraded to REAL", s: "VERIFY", tone: "warn" }];
+  /** Pre-select the first mission so readiness and versions are visible immediately. */
+  private first = effect(() => { const x = this.m.data()?.items?.[0]; if (x && !this.mission()) untracked(() => this.choose(x.code)); });
   drafts = () => this.rows().filter(r => r.type === 'DRAFT').length;
   choose(code: string) {
     this.mission.set(code); this.msg.set(''); if (!code) return;

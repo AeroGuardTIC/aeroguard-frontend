@@ -18,7 +18,7 @@ export const statusTone = (s: string) => (s === 'ACTIVE' ? '' : s === 'PENDING' 
       <div class="toolbar"><div><label for="q">Search UID, name or email</label><input id="q" #q (input)="query.set(q.value)" /></div>
         <div><label for="s">Status</label><select id="s" (change)="status.set($any($event.target).value)"><option value="">All statuses</option><option>ACTIVE</option><option>PENDING</option><option>DISABLED</option></select></div></div>
       <app-state [loading]="a.loading()" [error]="a.error()" [empty]="shown().length === 0" (retry)="a.retry()">
-        <div class="table-wrap"><table><caption class="sr-only">Accounts</caption>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Accounts</caption>
           <thead><tr><th>UserID (permanent)</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr></thead>
           <tbody>@for (r of shown(); track r.uid) { <tr><td><b>{{ r.uid }}</b></td><td>{{ r.name }}</td><td>{{ r.email }}</td><td>{{ r.role }}</td>
             <td><span [class]="'pill ' + tone(r.status)">{{ r.status }}</span></td><td>{{ r.lastLogin ?? 'Not yet' }}</td>

@@ -79,7 +79,7 @@ export class Panel { title = input.required<string>(); tag = input(''); tone = i
       <div class="t">@if (eyebrow()) { <p class="eb">{{ eyebrow() }}</p> }<h1>{{ title() }}</h1>@if (sub()) { <p class="sub">{{ sub() }}</p> }</div>
       <div class="r">@if (tag()) { <span class="tag">{{ tag() }}</span> }@if (link()) { <a class="act" [routerLink]="link()">{{ linkLabel() }}</a> }</div></div>`,
   styles: `.hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; color: #fff; border-radius: 14px; padding: 1.25rem 1.5rem; min-height: 132px; position: relative; overflow: hidden;
-      background: linear-gradient(100deg, #06311f 30%, rgb(11 74 48 / 75%) 100%), url(/assets/login-hero.jpg) right 20% / cover, #0b4a30; }
+      background: linear-gradient(90deg, #06311f 0%, rgb(8 58 38 / 92%) 45%, rgb(11 74 48 / 0%) 78%), url(/assets/login-hero.jpg) right 30px top -70px / 400px auto no-repeat, #0b4a30; }
     .hero::after { content: ''; position: absolute; right: 22%; top: 18%; width: 90px; height: 90px; border: 2px solid rgb(61 220 87 / 35%); border-radius: 50%; pointer-events: none; }
     .t { position: relative; z-index: 1; max-width: 62ch; } .eb { margin: 0 0 .3rem; font-size: 11px; letter-spacing: .22em; font-weight: 700; opacity: .9; text-transform: uppercase; } h1 { font-size: 28px; line-height: 1.15; margin: 0; } .sub { margin: .4rem 0 0; opacity: .92; font-size: 15px; }
     .r { display: flex; gap: .6rem; align-items: center; position: relative; z-index: 1; flex-wrap: wrap; } .tag { border: 1px solid rgb(255 255 255 / 45%); background: rgb(0 0 0 / 35%); border-radius: 8px; padding: .35rem .7rem; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
@@ -115,5 +115,5 @@ export class ConfirmDialog {
   open = input(false); title = input.required<string>(); message = input(''); confirmLabel = input('Confirm'); danger = input(false);
   confirmed = output(); cancelled = output();
   private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
-  constructor() { effect(() => { const d = this.dlg().nativeElement; if (this.open() && !d.open) d.showModal(); if (!this.open() && d.open) d.close(); }); }
+  constructor() { effect(() => { const d = this.dlg().nativeElement; if (this.open() && !d.open) (d.showModal ? d.showModal() : d.setAttribute("open", "")); if (!this.open() && d.open) d.close(); }); }
 }

@@ -62,7 +62,18 @@
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": true
+              "sourceMap": true,
+              "assets": [
+                {
+                  "glob": "**/*",
+                  "input": "public"
+                },
+                {
+                  "glob": "**/*",
+                  "input": "demo-assets",
+                  "output": "demo"
+                }
+              ]
             },
             "http-dev": {
               "optimization": false,

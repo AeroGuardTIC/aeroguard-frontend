@@ -1,4 +1,4 @@
-import { Component, DestroyRef, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { DataApi } from '../../core/data.api';
 
 /** Frame preview. Fetches the protected image as a blob (bearer-authenticated); falls back to a labelled placeholder. */
@@ -15,8 +15,8 @@ export class FrameImg {
   url = signal('');
   constructor() {
     effect(() => {
-      const id = this.frameId(); this.revoke();
-      this.api.frameBlob(id).subscribe({ next: b => b.size > 0 && this.url.set(URL.createObjectURL(b)), error: () => undefined });
+      const id = this.frameId(); untracked(() => this.revoke());
+      this.api.frameBlob(id).subscribe({ next: b => b.size > 0 && untracked(() => this.url.set(URL.createObjectURL(b))), error: () => undefined });
     });
     inject(DestroyRef).onDestroy(() => this.revoke());
   }

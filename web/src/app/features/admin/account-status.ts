@@ -39,6 +39,8 @@ export const REASONS = ['Role or office change', 'Security concern reported', 'A
             @if (msg()) { <p [class]="ok() ? 'pill' : 'err'" role="status">{{ msg() }}</p> }
             <p><button class="btn" type="button" [disabled]="!canSubmit()" (click)="confirm.set(true)">Submit status change</button></p>
           </ag-panel>
+          @if (!sa) { <ag-panel title="Authorized account actions" tag="SPHI-assigned target only"><div class="list-rows"><div><span class="tile-ico"><ag-icon name="key" /></span><span><b>Reset PHI password</b><small>One-time credential shown only in the authorized originating response.</small></span></div><div><span class="tile-ico"><ag-icon name="lock" /></span><span><b>Disable / reactivate</b><small>Capture a reason; sessions are revoked when appropriate (use Change status).</small></span></div></div>
+            <p><button class="btn" type="button" disabled aria-disabled="true">Reset password (backend deferred)</button></p><p class="note-box warn">Account management only. Permissions are evaluated by the API; this is not another PHI's operational record.</p></ag-panel> }
           <ag-panel title="Session & security impact" tag="Read-only guidance">
             <div class="list-rows"><div><span class="tile-ico"><ag-icon name="lock" /></span><span><b>Active session revocation</b><small>Disabling or resetting revokes existing sessions per backend rules.</small></span></div>
               <div><span class="tile-ico"><ag-icon name="shield" /></span><span><b>Backend authorization stays authoritative</b><small>Frontend visibility never grants permission to change another account.</small></span></div>

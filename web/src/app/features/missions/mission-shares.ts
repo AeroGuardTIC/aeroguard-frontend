@@ -21,7 +21,7 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
       </div>
       <div class="split2">
         <ag-panel title="Authorized mission members" tag="Owned · shared access">
-          <div class="table-wrap"><table><caption class="sr-only">Members</caption><thead><tr><th>PHI UID</th><th>Member</th><th>Mission grant</th><th>Status</th><th>Actions</th></tr></thead>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Members</caption><thead><tr><th>PHI UID</th><th>Member</th><th>Mission grant</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>@for (r of s.data(); track r.uid) { <tr><td><b>{{ r.uid }}</b></td><td>{{ r.name }}</td><td><span class="pill" [class.info]="r.grant === 'EDITOR'" [class.warn]="r.grant === 'VIEWER'">{{ r.grant }}</span></td><td><span class="pill">{{ r.status }}</span></td>
               <td>@if (r.grant === 'OWNER') { Immutable original owner } @else { <button class="rowbtn" type="button" (click)="toRevoke.set(r.uid)">Revoke</button> }</td></tr> }</tbody></table></div>
         </ag-panel>
