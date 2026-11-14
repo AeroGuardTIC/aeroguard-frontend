@@ -14,7 +14,7 @@ export const passwordsMatch = (g: AbstractControl): ValidationErrors | null =>
   selector: 'app-first-login',
   imports: [ReactiveFormsModule, RouterLink, AuthSplit],
   template: `
-    <app-auth-split>
+    <app-auth-split icon="lock" [steps]="['Identity check', 'New password', 'Continue']" [step]="done() ? 3 : 2">
       <p class="eyebrow">ACCOUNT ONBOARDING</p>
       <h2>First Login Setup</h2>
       <p class="sub">Set your personal password before continuing to your authorized AeroGuard workspace.</p>
@@ -25,8 +25,9 @@ export const passwordsMatch = (g: AbstractControl): ValidationErrors | null =>
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <label for="identifier">UserID</label><input id="identifier" formControlName="identifier" autocomplete="username" />
           <label for="temp">Temporary password</label><input id="temp" type="password" formControlName="temp" autocomplete="one-time-code" />
-          <label for="next">New password</label><input id="next" type="password" formControlName="next" autocomplete="new-password" [attr.aria-describedby]="'req'" />
-          <label for="confirm">Confirm new password</label><input id="confirm" type="password" formControlName="confirm" autocomplete="new-password" />
+          <label for="next">New password</label><input id="next" [type]="show() ? 'text' : 'password'" formControlName="next" autocomplete="new-password" [attr.aria-describedby]="'req'" />
+          <label for="confirm">Confirm new password</label><input id="confirm" [type]="show() ? 'text' : 'password'" formControlName="confirm" autocomplete="new-password" />
+          <button type="button" class="rowbtn" (click)="show.set(!show())" [attr.aria-pressed]="show()">{{ show() ? 'Hide' : 'Show' }} passwords</button>
           <div class="req" id="req"><b>Password requirements</b>
             <ul><li [class.met]="len()">{{ min }}–{{ max }} characters</li><li [class.met]="match()">New and confirmation entries match</li><li [class.met]="differs()">Different from the temporary credential</li></ul></div>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
@@ -43,7 +44,7 @@ export class FirstLogin {
   private auth = inject(AuthService);
   private fb = inject(FormBuilder);
   readonly min = PW_MIN; readonly max = PW_MAX;
-  busy = signal(false); done = signal(false); error = signal('');
+  show = signal(false); busy = signal(false); done = signal(false); error = signal('');
   form = this.fb.nonNullable.group({
     identifier: ['', Validators.required], temp: ['', Validators.required],
     next: ['', [Validators.required, Validators.minLength(PW_MIN), Validators.maxLength(PW_MAX)]], confirm: ['', Validators.required],

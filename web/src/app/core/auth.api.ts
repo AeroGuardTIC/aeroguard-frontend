@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, map, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthResponseDto, Session, roleFromKey } from './models';
 
@@ -9,6 +9,9 @@ export abstract class AuthApi {
   abstract refresh(): Observable<Session>;
   abstract logout(): Observable<void>;
   abstract firstLogin(identifier: string, temporaryPassword: string, newPassword: string): Observable<void>;
+  /** No verified backend endpoint: real adapter reports BLOCKED; mock adapter simulates for UI development. */
+  abstract activateSphi(identifier: string, temporaryPassword: string, gmail: string): Observable<void>;
+  abstract verifyEmail(code: string): Observable<void>;
 }
 
 /** Backend CSRF double-submit: readable cookie echoed in X-CSRF-Token (refresh/logout). */
@@ -34,4 +37,6 @@ export class HttpAuthApi extends AuthApi {
   refresh() { return this.http.post<AuthResponseDto>(`${this.base}/refresh`, {}, { withCredentials: true, headers: this.csrf() }).pipe(map(toSession)); }
   logout() { return this.http.post<void>(`${this.base}/logout`, {}, { withCredentials: true, headers: this.csrf() }); }
   firstLogin(identifier: string, temporaryPassword: string, newPassword: string) { return this.http.post<void>(`${this.base}/first-login`, { identifier, temporaryPassword, newPassword }); }
+  activateSphi() { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
+  verifyEmail() { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
 }

@@ -21,6 +21,8 @@ export class AuthService {
   firstLogin(identifier: string, temp: string, next: string) {
     return new Promise<void>((ok, fail) => this.api.firstLogin(identifier, temp, next).subscribe({ next: () => ok(), error: fail }));
   }
+  activateSphi(id: string, temp: string, gmail: string) { return new Promise<void>((ok, fail) => this.api.activateSphi(id, temp, gmail).subscribe({ next: () => ok(), error: fail })); }
+  verifyEmail(code: string) { return new Promise<void>((ok, fail) => this.api.verifyEmail(code).subscribe({ next: () => ok(), error: fail })); }
   /** Single-flight refresh from the HttpOnly cookie (concurrent callers share one request). */
   restore(): Promise<boolean> {
     this.inflight ??= new Promise<boolean>(res => this.api.refresh().subscribe({

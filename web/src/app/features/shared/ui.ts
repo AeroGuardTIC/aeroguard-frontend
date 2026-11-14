@@ -1,0 +1,119 @@
+import { Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+
+/** Compact stroke-icon set (24px grid). Paths are original simple geometry, not third-party assets. */
+const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+export const ICONS: Record<string, string> = {
+  dashboard: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
+  missions: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
+  flights: 'M12 2l10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5',
+  evidence: 'M3 3h18v18H3zM21 15l-5-5L5 21' + circle(8.5, 8.5, 1.5),
+  ai: 'M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z',
+  review: 'M22 11.1V12a10 10 0 11-5.9-9.1M22 4L12 14l-3-3',
+  reports: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6M8 13h8M8 17h8',
+  analytics: 'M18 20V10M12 20V4M6 20v-6',
+  user: 'M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2' + circle(12, 7, 4),
+  users: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M23 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8' + circle(9, 7, 4),
+  bell: 'M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0',
+  settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+  shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4',
+  lock: 'M5 11h14v10H5zM7 11V7a5 5 0 0110 0v4',
+  upload: 'M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12',
+  download: 'M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3',
+  archive: 'M21 8v13H3V8M1 3h22v5H1zM10 12h4',
+  clock: 'M12 6v6l4 2' + circle(12, 12, 10),
+  alert: 'M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0zM12 9v4M12 17h.01',
+  search: 'M21 21l-4.3-4.3' + circle(11, 11, 8),
+  eye: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z' + circle(12, 12, 3),
+  plus: 'M12 5v14M5 12h14',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+  key: 'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zM15.5 7.5l3 3L22 7l-3-3',
+  calendar: 'M3 4h18v18H3zM16 2v4M8 2v4M3 10h18',
+  pin: 'M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1118 0z' + circle(12, 10, 3),
+  chevron: 'M6 9l6 6 6-6',
+  check: 'M20 6L9 17l-5-5',
+  x: 'M18 6L6 18M6 6l12 12',
+  file: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6',
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z',
+  drone: 'M9.5 9.5L7 7M14.5 9.5L17 7M9.5 14.5L7 17M14.5 14.5L17 17' + circle(12, 12, 2.2) + circle(5, 5, 2.5) + circle(19, 5, 2.5) + circle(5, 19, 2.5) + circle(19, 19, 2.5),
+  mail: 'M3 5h18v14H3zM3 7l9 6 9-6',
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  layers: 'M12 2l10 5-10 5L2 7zM2 12l10 5 10-5',
+  info: 'M12 16v-4M12 8h.01' + circle(12, 12, 10),
+  logout: 'M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9',
+  frame: 'M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5',
+};
+
+@Component({
+  selector: 'ag-icon',
+  template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path [attr.d]="d()" /></svg>`,
+  styles: `:host { display: inline-flex; width: 1.25em; height: 1.25em; } svg { width: 100%; height: 100%; }`,
+})
+export class Icon { name = input.required<string>(); d = () => ICONS[this.name()] ?? ''; }
+
+/** KPI card from the approved template: green icon tile, label, big value, note. */
+@Component({
+  selector: 'ag-kpi',
+  imports: [Icon],
+  template: `<div class="kpi-card"><span class="tile"><ag-icon [name]="icon()" /></span><div><small>{{ label() }}</small><strong>{{ value() }}</strong><em>{{ note() }}</em></div></div>`,
+  styles: `.kpi-card { display: flex; gap: .9rem; align-items: center; background: #fff; border: 1px solid var(--ag-border); border-radius: 14px; padding: .9rem 1.1rem; box-shadow: var(--ag-shadow); height: 100%;
+      background-image: linear-gradient(180deg, #fff 60%, #f0f8f3); } .tile { background: linear-gradient(145deg, #2faa63, var(--ag-primary)); color: #fff; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; flex: none; }
+    small { display: block; font-weight: 600; font-size: 13px; } strong { display: block; font-size: 28px; line-height: 1.1; } em { font-style: normal; font-size: 12px; color: var(--ag-muted); }`,
+})
+export class Kpi { icon = input('dashboard'); label = input.required<string>(); value = input.required<string | number>(); note = input(''); }
+
+/** White panel with title and a green tag on the right, as in the references. */
+@Component({
+  selector: 'ag-panel',
+  template: `<section class="panel"><header><h2>{{ title() }}</h2>@if (tag()) { <span class="ptag" [class.blue]="tone() === 'blue'">{{ tag() }}</span> }</header><div class="body"><ng-content /></div></section>`,
+  styles: `.panel { background: #fff; border: 1px solid var(--ag-border); border-radius: 14px; box-shadow: var(--ag-shadow); overflow: hidden; height: 100%; } header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .8rem 1.1rem; border-bottom: 1px solid var(--ag-border); }
+    h2 { margin: 0; font-size: 17px; } .body { padding: 1rem 1.1rem; } .ptag { font-size: 12px; font-weight: 700; color: var(--ag-primary-hover); text-align: right; } .ptag.blue { background: #e6f0fb; color: #1d4f91; border-radius: 999px; padding: .1rem .6rem; }`,
+})
+export class Panel { title = input.required<string>(); tag = input(''); tone = input<'green' | 'blue'>('green'); }
+
+/** Approved hero banner: eyebrow, title, sub, dark pill tag and white action link. */
+@Component({
+  selector: 'ag-hero',
+  imports: [RouterLink],
+  template: `<div class="hero">
+      <div class="t">@if (eyebrow()) { <p class="eb">{{ eyebrow() }}</p> }<h1>{{ title() }}</h1>@if (sub()) { <p class="sub">{{ sub() }}</p> }</div>
+      <div class="r">@if (tag()) { <span class="tag">{{ tag() }}</span> }@if (link()) { <a class="act" [routerLink]="link()">{{ linkLabel() }}</a> }</div></div>`,
+  styles: `.hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; color: #fff; border-radius: 14px; padding: 1.25rem 1.5rem; min-height: 132px; position: relative; overflow: hidden;
+      background: linear-gradient(100deg, #06311f 30%, rgb(11 74 48 / 75%) 100%), url(/assets/login-hero.jpg) right 20% / cover, #0b4a30; }
+    .hero::after { content: ''; position: absolute; right: 22%; top: 18%; width: 90px; height: 90px; border: 2px solid rgb(61 220 87 / 35%); border-radius: 50%; pointer-events: none; }
+    .t { position: relative; z-index: 1; max-width: 62ch; } .eb { margin: 0 0 .3rem; font-size: 11px; letter-spacing: .22em; font-weight: 700; opacity: .9; text-transform: uppercase; } h1 { font-size: 28px; line-height: 1.15; margin: 0; } .sub { margin: .4rem 0 0; opacity: .92; font-size: 15px; }
+    .r { display: flex; gap: .6rem; align-items: center; position: relative; z-index: 1; flex-wrap: wrap; } .tag { border: 1px solid rgb(255 255 255 / 45%); background: rgb(0 0 0 / 35%); border-radius: 8px; padding: .35rem .7rem; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .act { background: #fff; color: var(--ag-primary-hover); text-decoration: none; font-weight: 700; font-size: 13px; padding: .5rem .9rem; border-radius: 8px; } .act:hover { background: var(--ag-primary-soft); }
+    @media (max-width: 767px) { h1 { font-size: 22px; } .hero::after { display: none; } }`,
+})
+export class Hero {
+  title = input.required<string>(); sub = input(''); eyebrow = input(''); tag = input(''); link = input(''); linkLabel = input('');
+}
+
+import { inject } from '@angular/core';
+import { DataApi } from '../../core/data.api';
+
+/** Development-only banner. Renders only when a mock adapter is active, so it never appears in production. */
+@Component({
+  selector: 'ag-mock',
+  template: `@if (api.isMock) { <p class="mockbar" role="note"><span class="badge mock">MOCK DATA</span> {{ text() || 'Synthetic development data. Nothing is saved to or sent to a server.' }}</p> }`,
+  styles: `.mockbar { margin: 0; font-size: 13px; color: #1d4f91; }`,
+})
+export class MockNote { api = inject(DataApi); text = input(''); }
+
+import { ElementRef, effect, output, viewChild } from '@angular/core';
+
+/** Accessible confirmation dialog (native <dialog>: focus is trapped by the browser, Esc cancels). */
+@Component({
+  selector: 'ag-confirm',
+  template: `<dialog #dlg aria-labelledby="cf-t" (cancel)="$event.preventDefault(); cancelled.emit()">
+      <h2 id="cf-t">{{ title() }}</h2><p>{{ message() }}</p>
+      <p class="acts"><button class="btn outline" type="button" (click)="cancelled.emit()">Cancel</button><button class="btn" [class.danger]="danger()" type="button" (click)="confirmed.emit()">{{ confirmLabel() }}</button></p></dialog>`,
+  styles: `.acts { display: flex; gap: .6rem; justify-content: flex-end; }`,
+})
+export class ConfirmDialog {
+  open = input(false); title = input.required<string>(); message = input(''); confirmLabel = input('Confirm'); danger = input(false);
+  confirmed = output(); cancelled = output();
+  private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
+  constructor() { effect(() => { const d = this.dlg().nativeElement; if (this.open() && !d.open) d.showModal(); if (!this.open() && d.open) d.close(); }); }
+}

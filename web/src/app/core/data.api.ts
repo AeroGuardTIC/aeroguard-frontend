@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, MockNotification, PagedResult } from './models';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -26,7 +26,20 @@ export abstract class DataApi {
   abstract createPhi(fullName: string, email: string): Observable<CreatedAccountDto>;
   abstract promote(uid: string, reason: string): Observable<AccountSummaryDto>;
   /** No backend endpoint exists yet for the following; real mode reports BLOCKED. */
-  abstract notifications(): Observable<MockNotification[]>;
+  abstract notifications(): Observable<NotificationRow[]>;
+  abstract markRead(id: string): Observable<void>;
+  abstract accountDirectory(): Observable<AccountRow[]>;
+  abstract setAccountStatus(uid: string, status: AccountStatus, reason: string): Observable<AccountRow>;
+  abstract resetAccount(uid: string): Observable<CreatedAccountDto>;
+  abstract shares(missionCode: string): Observable<ShareRow[]>;
+  abstract grantShare(missionCode: string, uid: string, grant: 'EDITOR' | 'VIEWER'): Observable<ShareRow>;
+  abstract revokeShare(missionCode: string, uid: string): Observable<void>;
+  abstract reviewFrames(flightCode: string): Observable<ReviewFrame[]>;
+  abstract submitReview(frameId: string, decisions: Record<number, Decision>, note: string): Observable<void>;
+  abstract reports(missionCode: string): Observable<ReportRow[]>;
+  abstract generateReport(missionCode: string, type: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
+  abstract analytics(): Observable<AnalyticsDto>;
+  abstract accountAudit(): Observable<AuditRow[]>;
 }
 
 export const blocked = () => throwError(() => ({ status: 501, code: 'BLOCKED', message: 'No backend endpoint exists for this feature yet.' }));
@@ -63,4 +76,17 @@ export class HttpDataApi extends DataApi {
   createPhi(fullName: string, email: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/phi`, { fullName, email: email || null }); }
   promote(uid: string, reason: string) { return this.http.post<AccountSummaryDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/promote-to-sphi`, { reason }); }
   notifications() { return blocked(); }
+  markRead() { return blocked(); }
+  accountDirectory() { return blocked(); }
+  setAccountStatus() { return blocked(); }
+  resetAccount() { return blocked(); }
+  shares() { return blocked(); }
+  grantShare() { return blocked(); }
+  revokeShare() { return blocked(); }
+  reviewFrames() { return blocked(); }
+  submitReview() { return blocked(); }
+  reports() { return blocked(); }
+  generateReport() { return blocked(); }
+  analytics() { return blocked(); }
+  accountAudit() { return blocked(); }
 }

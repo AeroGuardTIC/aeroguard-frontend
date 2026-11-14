@@ -7,7 +7,7 @@ import { AuthSplit } from './auth-split';
   selector: 'app-recovery',
   imports: [RouterLink, AuthSplit],
   template: `
-    <app-auth-split>
+    <app-auth-split icon="key" [steps]="['Identify account', 'Follow instructions', 'Sign in']" [step]="1">
       <p class="eyebrow">SECURE ACCOUNT RECOVERY</p>
       <h2>Recover Account Access</h2>
       <p class="sub">Use the approved recovery process without exposing private account status.</p>

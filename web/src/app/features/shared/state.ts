@@ -1,4 +1,5 @@
 import { Component, input, output } from '@angular/core';
+export { Hero } from './ui';
 
 /** Shared loading / error / empty / mock indicators. */
 @Component({
@@ -14,5 +15,3 @@ export class StateView {
   retry = output();
 }
 
-@Component({ selector: 'app-hero', template: `<div class="banner"><h1>{{ title() }}</h1><p>{{ sub() }}</p></div>` })
-export class Hero { title = input.required<string>(); sub = input(''); }

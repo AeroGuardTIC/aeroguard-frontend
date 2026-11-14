@@ -1,37 +1,146 @@
 import { Injectable } from '@angular/core';
-import { delay, of } from 'rxjs';
+import { Observable, delay, of, throwError } from 'rxjs';
 import { DataApi, blocked } from '../core/data.api';
-import { AnalysisJobDto, DetectionDto, FlightDto, MediaDto, MissionDto, MissionInput } from '../core/models';
+import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, Decision, DetectionDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportRow, ReviewFrame, ShareRow } from '../core/models';
 
-const missions: MissionDto[] = [
-  { code: 'AG-2026-017', name: 'Canal bank survey', locationName: 'Demo location A', missionDate: '2026-11-12', notes: null, state: 'Active', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 2, version: 'v1' },
-  { code: 'AG-2026-016', name: 'Market drainage', locationName: 'Demo location B', missionDate: '2026-11-08', notes: null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0002', isOwner: false, flightCount: 1, version: 'v1' },
-];
 const now = () => new Date().toISOString();
+const fail = (status: number, code: string) => throwError(() => ({ status, error: { code } }));
+const det = (id: number, className: string, confidence: number, b: [number, number, number, number]) =>
+  ({ id, className, confidence, xMin: b[0], yMin: b[1], xMax: b[2], yMax: b[3], imageWidth: 1280, imageHeight: 720, provenance: 'Mock', modelName: 'YOLO11', modelVersion: 'demo-mock' });
 
-/** DEV-ONLY illustrative data (MOCK). Never bundled in production. */
+/**
+ * DEV-ONLY deterministic mock data. Every value is synthetic: nothing here is real evidence, real AI output,
+ * a real GPS position or a persisted server record. This file is excluded from production builds.
+ */
 @Injectable()
 export class MockDataApi extends DataApi {
   override readonly isMock = true;
-  dashboard() { return of({ scope: 'MOCK', unitCode: 'DEMO', missionsByState: { Active: 1, Draft: 1 }, flightsByState: { Planned: 1, Uploaded: 1 }, images: 18, videos: 1, extractedFrames: 12, realDetections: 0, mockDetections: 2, notAvailable: ['reports', 'review'] }).pipe(delay(100)); }
-  missions(search = '') { const items = missions.filter(m => !search || (m.name + m.code).toLowerCase().includes(search.toLowerCase())); return of({ items, page: 1, pageSize: 20, totalCount: items.length }).pipe(delay(100)); }
-  mission(code: string) { const m = missions.find(x => x.code === code); return m ? of(m) : blocked(); }
-  createMission(m: MissionInput) { const x: MissionDto = { code: 'AG-MOCK-' + (missions.length + 1), name: m.name, locationName: m.locationName, missionDate: m.missionDate, notes: m.notes ?? null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 0, version: 'v1' }; missions.push(x); return of(x).pipe(delay(150)); }
-  updateMission(code: string, m: MissionInput) { return of({ ...missions.find(x => x.code === code)!, ...m, notes: m.notes ?? null }); }
-  transitionMission(code: string, target: string) { return of({ ...missions.find(x => x.code === code)!, state: target }); }
-  flights(missionCode: string) { return of<FlightDto[]>([{ code: 'AG-FLT-034', missionCode, flightNo: 1, state: 'Uploaded', notes: null, capturedAtUtc: null, version: 'v1' }]); }
-  createFlight(missionCode: string, notes: string) { return of<FlightDto>({ code: 'AG-FLT-MOCK', missionCode, flightNo: 2, state: 'Planned', notes, capturedAtUtc: null, version: 'v1' }); }
-  media(flightCode: string) { return of<MediaDto[]>([{ id: 'm1', flightCode, missionCode: 'AG-2026-017', kind: 'Video', contentType: 'video/mp4', originalFileName: 'flight1.mp4', sizeBytes: 120_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Completed', frameIntervalMs: 5000, processingError: null, frameCount: 3, duplicateOfMediaId: null }]); }
-  uploadMedia(flightCode: string, file: File) { return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: 'AG-2026-017', kind: 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null }).pipe(delay(300)); }
-  frames() { return of([0, 1, 2].map(i => ({ id: 'f' + i, mediaId: 'm1', frameIndex: i, timestampMs: i * 5000, sizeBytes: 1000 }))); }
+  private missionsDb: MissionDto[] = [
+    { code: 'AG-2026-017', name: 'Canal bank survey', locationName: 'Demo location A', missionDate: '2026-11-12', notes: 'Synthetic sample', state: 'Active', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 2, version: 'v1' },
+    { code: 'AG-2026-016', name: 'Market drainage', locationName: 'Demo location B', missionDate: '2026-11-08', notes: null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0002', isOwner: false, flightCount: 1, version: 'v1' },
+    { code: 'AG-2026-015', name: 'School perimeter', locationName: 'Demo location C', missionDate: '2026-11-02', notes: null, state: 'Completed', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 1, version: 'v1' },
+  ];
+  private accountsDb: AccountRow[] = [
+    { uid: 'SPHI-0001', name: 'Demo SPHI One', email: 'sphi1@example.invalid', role: 'SPHI', status: 'ACTIVE', lastLogin: '2026-11-12', unit: 'DEMO' },
+    { uid: 'PHI-0001', name: 'Demo PHI One', email: 'phi1@example.invalid', role: 'PHI', status: 'ACTIVE', lastLogin: '2026-11-12', unit: 'DEMO' },
+    { uid: 'PHI-0002', name: 'Demo PHI Two', email: 'phi2@example.invalid', role: 'PHI', status: 'ACTIVE', lastLogin: '2026-11-11', unit: 'DEMO' },
+    { uid: 'PHI-0003', name: 'Demo PHI Three', email: 'phi3@example.invalid', role: 'PHI', status: 'PENDING', lastLogin: null, unit: 'DEMO' },
+    { uid: 'PHI-0004', name: 'Demo PHI Four', email: 'phi4@example.invalid', role: 'PHI', status: 'DISABLED', lastLogin: '2026-10-20', unit: 'DEMO' },
+  ];
+  private sharesDb: Record<string, ShareRow[]> = {
+    'AG-2026-017': [{ uid: 'PHI-0001', name: 'Demo PHI One', grant: 'OWNER', status: 'ACTIVE' }, { uid: 'PHI-0002', name: 'Demo PHI Two', grant: 'EDITOR', status: 'ACTIVE' }],
+  };
+  private reportsDb: ReportRow[] = [
+    { id: 'MOCK-RPT-002', type: 'DRAFT', status: 'SUCCEEDED', created: '2026-11-10', version: 2 },
+    { id: 'MOCK-RPT-001', type: 'DRAFT', status: 'FAILED', created: '2026-11-09', version: 1 },
+  ];
+  private notes: NotificationRow[] = [
+    { id: 'n1', text: 'Analysis job finished for AG-FLT-034', read: false, link: '/flights/AG-FLT-034/analysis' },
+    { id: 'n2', text: 'Review pending on AG-FLT-034', read: false, link: '/review/AG-FLT-034' },
+    { id: 'n3', text: 'You were granted Editor access to AG-2026-016', read: true, link: '/missions/AG-2026-016' },
+  ];
+  private audit: AuditRow[] = [
+    { time: '12 Nov 09:42', actor: 'SA-0001', target: 'PHI-0002', action: 'Account status reviewed', status: 'EXAMPLE' },
+    { time: '11 Nov 16:24', actor: 'SA-0001', target: 'PHI-0003', action: 'Reset eligibility checked', status: 'EXAMPLE' },
+    { time: '10 Nov 11:06', actor: 'SPHI-0001', target: 'PHI-0004', action: 'Account disabled', status: 'EXAMPLE' },
+  ];
+  private reviewDb: ReviewFrame[] = [
+    { id: 'f1', name: 'IMG_00456.jpg', timestampMs: 0, detections: [det(1, 'Tire', 0.92, [150, 330, 700, 690]), det(2, 'Container', 0.87, [800, 90, 1180, 560])] },
+    { id: 'f2', name: 'IMG_00457.jpg', timestampMs: 5000, detections: [det(3, 'Container', 0.91, [380, 260, 820, 640])] },
+    { id: 'f3', name: 'IMG_00458.jpg', timestampMs: 10000, detections: [] },
+    { id: 'f4', name: 'IMG_00459.jpg', timestampMs: 15000, detections: [det(4, 'Drain-Inlet', 0.84, [900, 380, 1200, 650]), det(5, 'Tire', 0.77, [100, 100, 420, 330])] },
+  ];
+
+  dashboard() { return of({ scope: 'MOCK', unitCode: 'DEMO', missionsByState: { Active: 1, Draft: 1, Completed: 1 }, flightsByState: { Planned: 1, Uploaded: 2, Analyzed: 1 }, images: 18, videos: 1, extractedFrames: 12, realDetections: 0, mockDetections: 5, notAvailable: ['reports', 'review'] }).pipe(delay(80)); }
+  missions(search = '', state = '') {
+    const q = search.toLowerCase();
+    const items = this.missionsDb.filter(m => (!q || (m.name + m.code + m.locationName).toLowerCase().includes(q)) && (!state || m.state === state));
+    return of({ items, page: 1, pageSize: 20, totalCount: items.length }).pipe(delay(80));
+  }
+  mission(code: string) { const m = this.missionsDb.find(x => x.code === code); return m ? of(m) : fail(404, 'NOT_FOUND'); }
+  createMission(m: MissionInput) {
+    const x: MissionDto = { code: 'AG-MOCK-' + String(this.missionsDb.length + 1).padStart(3, '0'), name: m.name, locationName: m.locationName, missionDate: m.missionDate, notes: m.notes ?? null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 0, version: 'v1' };
+    this.missionsDb = [x, ...this.missionsDb]; return of(x).pipe(delay(120));
+  }
+  updateMission(code: string, m: MissionInput, version: string) {
+    const cur = this.missionsDb.find(x => x.code === code); if (!cur) return fail(404, 'NOT_FOUND');
+    if (cur.version !== version) return fail(409, 'VERSION_CONFLICT');
+    const next = { ...cur, ...m, notes: m.notes ?? null, version: 'v' + (parseInt(cur.version.slice(1), 10) + 1) };
+    this.missionsDb = this.missionsDb.map(x => (x.code === code ? next : x)); return of(next);
+  }
+  transitionMission(code: string, target: string, reason: string, version: string) {
+    const cur = this.missionsDb.find(x => x.code === code); if (!cur) return fail(404, 'NOT_FOUND');
+    if (cur.version !== version) return fail(409, 'VERSION_CONFLICT');
+    if (!cur.isOwner) return fail(403, 'FORBIDDEN');
+    if (target === 'Archived' && !reason.trim()) return fail(400, 'VALIDATION_FAILED');
+    const next = { ...cur, state: target, version: 'v' + (parseInt(cur.version.slice(1), 10) + 1) };
+    this.missionsDb = this.missionsDb.map(x => (x.code === code ? next : x)); return of(next);
+  }
+  flights(missionCode: string) {
+    return of<FlightDto[]>([
+      { code: 'AG-FLT-034', missionCode, flightNo: 1, state: 'Uploaded', notes: 'Morning pass', capturedAtUtc: '2026-11-12T09:14:00Z', version: 'v1' },
+      { code: 'AG-FLT-035', missionCode, flightNo: 2, state: 'Planned', notes: null, capturedAtUtc: null, version: 'v1' },
+    ]).pipe(delay(60));
+  }
+  createFlight(missionCode: string, notes: string) { return of<FlightDto>({ code: 'AG-FLT-MOCK', missionCode, flightNo: 3, state: 'Planned', notes, capturedAtUtc: null, version: 'v1' }); }
+  media(flightCode: string) {
+    return of<MediaDto[]>([
+      { id: 'm1', flightCode, missionCode: 'AG-2026-017', kind: 'Video', contentType: 'video/mp4', originalFileName: 'flight1.mp4', sizeBytes: 120_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Completed', frameIntervalMs: 5000, processingError: null, frameCount: 4, duplicateOfMediaId: null },
+      { id: 'm2', flightCode, missionCode: 'AG-2026-017', kind: 'Image', contentType: 'image/jpeg', originalFileName: 'AG_00456.jpg', sizeBytes: 8_400_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null },
+      { id: 'm3', flightCode, missionCode: 'AG-2026-017', kind: 'Video', contentType: 'video/quicktime', originalFileName: 'flight2.mov', sizeBytes: 90_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Failed', frameIntervalMs: 5000, processingError: 'Frame extraction failed (synthetic example)', frameCount: 0, duplicateOfMediaId: null },
+    ]).pipe(delay(60));
+  }
+  /** Simulated: nothing is transferred anywhere. Rejects names containing "fail" so error/retry UI can be exercised. */
+  uploadMedia(flightCode: string, file: File): Observable<MediaDto> {
+    if (/fail/i.test(file.name)) return fail(500, 'INTERNAL_ERROR').pipe(delay(150));
+    return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: 'AG-2026-017', kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null }).pipe(delay(250));
+  }
+  frames(mediaId: string) { return of(mediaId === 'm1' ? this.reviewDb.map((f, i) => ({ id: f.id, mediaId, frameIndex: i, timestampMs: f.timestampMs, sizeBytes: 1000 })) : []); }
   frameBlob() { return of(new Blob([])); }
-  jobs(flightCode: string) { return of<AnalysisJobDto[]>([{ id: 'job-1', flightCode, missionCode: 'AG-2026-017', selectionMode: 'All', state: 'Complete', itemCount: 3, currentAttemptStates: { Completed: 3 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: now() }]); }
-  createJob(flightCode: string) { return of<AnalysisJobDto>({ id: 'job-2', flightCode, missionCode: 'AG-2026-017', selectionMode: 'All', state: 'Queued', itemCount: 0, currentAttemptStates: {}, requestedByPublicUid: 'PHI-0001', createdAtUtc: now() }).pipe(delay(200)); }
-  detections() { return of<DetectionDto[]>([
-    { id: 1, jobId: 'job-1', sourceMediaId: null, sourceFrameId: 'f0', className: 'Tire', confidence: 0.92, xMin: 80, yMin: 360, xMax: 640, yMax: 700, imageWidth: 1280, imageHeight: 720, coordinateFrame: 'IMAGE_PIXELS', provenance: 'Mock', engineName: 'mock', modelName: 'YOLO11', modelVersion: 'demo' },
-    { id: 2, jobId: 'job-1', sourceMediaId: null, sourceFrameId: 'f0', className: 'Container', confidence: 0.87, xMin: 800, yMin: 80, xMax: 1180, yMax: 600, imageWidth: 1280, imageHeight: 720, coordinateFrame: 'IMAGE_PIXELS', provenance: 'Mock', engineName: 'mock', modelName: 'YOLO11', modelVersion: 'demo' }]); }
-  createSphi(fullName: string) { return of({ publicUid: 'SPHI-MOCK', roleKey: 'SPH', temporaryPassword: 'MOCK-not-a-real-secret' }); }
-  createPhi() { return of({ publicUid: 'PHI-MOCK', roleKey: 'PHI', temporaryPassword: 'MOCK-not-a-real-secret' }); }
+  jobs(flightCode: string) {
+    return of<AnalysisJobDto[]>([
+      { id: 'a1111111-0000-0000-0000-000000000001', flightCode, missionCode: 'AG-2026-017', selectionMode: 'All', state: 'Complete', itemCount: 4, currentAttemptStates: { Completed: 4 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T10:02:00Z' },
+      { id: 'a2222222-0000-0000-0000-000000000002', flightCode, missionCode: 'AG-2026-017', selectionMode: 'Selected', state: 'Partial', itemCount: 3, currentAttemptStates: { Completed: 2, Failed: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T11:15:00Z' },
+    ]);
+  }
+  createJob(flightCode: string, mode: 'ALL' | 'SINGLE' | 'SELECTED') {
+    return of<AnalysisJobDto>({ id: 'a3333333-0000-0000-0000-000000000003', flightCode, missionCode: 'AG-2026-017', selectionMode: mode, state: 'Queued', itemCount: mode === 'ALL' ? 4 : 1, currentAttemptStates: { Queued: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: now() }).pipe(delay(150));
+  }
+  detections(jobId: string) {
+    const all = this.reviewDb.flatMap(f => f.detections.map(d => ({ ...d, jobId, sourceMediaId: null, sourceFrameId: f.id, coordinateFrame: 'IMAGE_PIXELS', engineName: 'mock', modelName: d.modelName, modelVersion: d.modelVersion } as DetectionDto)));
+    return of(all);
+  }
+  createSphi(fullName: string) { this.accountsDb = [...this.accountsDb, { uid: 'SPHI-MOCK', name: fullName, email: 'new@example.invalid', role: 'SPHI', status: 'PENDING', lastLogin: null, unit: 'DEMO' }]; return of({ publicUid: 'SPHI-MOCK', roleKey: 'SPH', temporaryPassword: 'MOCK-not-a-real-secret' }); }
+  createPhi(fullName: string, email: string) { this.accountsDb = [...this.accountsDb, { uid: 'PHI-MOCK', name: fullName, email: email || 'none', role: 'PHI', status: 'PENDING', lastLogin: null, unit: 'DEMO' }]; return of({ publicUid: 'PHI-MOCK', roleKey: 'PHI', temporaryPassword: 'MOCK-not-a-real-secret' }); }
   promote(uid: string) { return of({ publicUid: uid, fullName: 'Mock', roleKey: 'SPH', accountStatus: 'Active', organizationUnitCode: 'DEMO' }); }
-  notifications() { return of([{ id: 'n1', text: 'Analysis job-1 finished (mock)', read: false }]); }
+  notifications() { return of(this.notes); }
+  markRead(id: string) { this.notes = this.notes.map(n => (n.id === id ? { ...n, read: true } : n)); return of(void 0); }
+  accountDirectory() { return of(this.accountsDb).pipe(delay(60)); }
+  setAccountStatus(uid: string, status: AccountStatus, reason: string) {
+    if (!reason.trim()) return fail(400, 'VALIDATION_FAILED');
+    const a = this.accountsDb.find(x => x.uid === uid); if (!a) return fail(404, 'NOT_FOUND');
+    const n = { ...a, status }; this.accountsDb = this.accountsDb.map(x => (x.uid === uid ? n : x));
+    this.audit = [{ time: 'now', actor: 'SA-0001', target: uid, action: `Status set to ${status}`, status: 'MOCK' }, ...this.audit]; return of(n);
+  }
+  resetAccount(uid: string) { return of({ publicUid: uid, roleKey: 'PHI', temporaryPassword: 'MOCK-not-a-real-secret' }); }
+  shares(code: string) { return of(this.sharesDb[code] ?? [{ uid: 'PHI-0001', name: 'Demo PHI One', grant: 'OWNER' as const, status: 'ACTIVE' as const }]); }
+  grantShare(code: string, uid: string, grant: 'EDITOR' | 'VIEWER') {
+    const acc = this.accountsDb.find(a => a.uid === uid && a.role === 'PHI'); if (!acc) return fail(404, 'NOT_FOUND');
+    const row: ShareRow = { uid, name: acc.name, grant, status: 'ACTIVE' };
+    this.sharesDb[code] = [...(this.sharesDb[code] ?? []).filter(s => s.uid !== uid), row]; return of(row);
+  }
+  revokeShare(code: string, uid: string) { this.sharesDb[code] = (this.sharesDb[code] ?? []).filter(s => s.uid !== uid || s.grant === 'OWNER'); return of(void 0); }
+  reviewFrames() { return of(this.reviewDb).pipe(delay(60)); }
+  /** Simulated: the verdict is NOT persisted anywhere (not even across reloads). */
+  submitReview(_f: string, decisions: Record<number, Decision>, note: string) { return Object.keys(decisions).length && note.trim() ? of(void 0).pipe(delay(120)) : fail(400, 'VALIDATION_FAILED'); }
+  reports() { return of(this.reportsDb); }
+  generateReport(_m: string, type: 'DRAFT' | 'FINAL') {
+    if (type === 'FINAL') return fail(409, 'INVALID_STATE');
+    const r: ReportRow = { id: 'MOCK-RPT-' + String(this.reportsDb.length + 1).padStart(3, '0'), type, status: 'SUCCEEDED', created: now().slice(0, 10), version: this.reportsDb.length + 1 };
+    this.reportsDb = [r, ...this.reportsDb]; return of(r).pipe(delay(200));
+  }
+  analytics() { return of({ byClass: { Tire: 2, Container: 2, 'Drain-Inlet': 1 }, byFlight: { 'AG-FLT-034': 5 }, reviewed: 2, pending: 3 }); }
+  accountAudit() { return of(this.audit); }
 }
+
+export { blocked };

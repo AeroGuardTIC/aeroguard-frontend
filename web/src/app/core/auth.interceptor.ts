@@ -14,7 +14,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   return next(withToken(auth.token())).pipe(catchError(e => {
     if (e?.status !== 401 || !api || isAuthCall) return throwError(() => e);
     return from(auth.restore()).pipe(switchMap(ok => {
-      if (!ok) { auth.clear(); router.navigateByUrl('/login'); return throwError(() => e); }
+      if (!ok) { auth.clear(); router.navigateByUrl('/session-expired'); return throwError(() => e); }
       return next(withToken(auth.token()));
     }));
   }));

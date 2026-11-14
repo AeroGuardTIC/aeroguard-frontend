@@ -22,6 +22,15 @@ export interface CreatedAccountDto { publicUid: string; roleKey: string; tempora
 export interface AccountSummaryDto { publicUid: string; fullName: string; roleKey: string; accountStatus: string; organizationUnitCode: string | null }
 
 /** Features with NO verified backend endpoint (mock-only in dev, BLOCKED in real mode). */
-export interface MockReviewDetection { id: string; label: string; confidence: number; box: [number, number, number, number] }
-export interface MockNotification { id: string; text: string; read: boolean }
-export type Verdict = 'CORRECT' | 'FALSE_POSITIVE' | 'WRONG_CLASS' | 'UNSURE';
+
+// ---- Frontend-only (no verified backend endpoint): served by mock adapters in dev, BLOCKED in real mode ----
+export type AccountStatus = 'ACTIVE' | 'PENDING' | 'DISABLED';
+export interface AccountRow { uid: string; name: string; email: string; role: Role; status: AccountStatus; lastLogin: string | null; unit: string | null }
+export interface ShareRow { uid: string; name: string; grant: 'OWNER' | 'EDITOR' | 'VIEWER'; status: 'ACTIVE' }
+export type Decision = 'CONFIRM' | 'NOT_BREEDING' | 'UNCERTAIN' | 'ESCALATE';
+export interface ReviewDetection { id: number; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; provenance: string; modelName: string; modelVersion: string }
+export interface ReviewFrame { id: string; name: string; timestampMs: number; detections: ReviewDetection[] }
+export interface ReportRow { id: string; type: 'DRAFT' | 'FINAL'; status: 'SUCCEEDED' | 'HISTORICAL' | 'FAILED'; created: string; version: number }
+export interface AuditRow { time: string; actor: string; target: string; action: string; status: string }
+export interface NotificationRow { id: string; text: string; read: boolean; link: string }
+export interface AnalyticsDto { byClass: Record<string, number>; byFlight: Record<string, number>; reviewed: number; pending: number }

@@ -1,7 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { environment } from '../../../environments/environment';
 import { AuthService, safeReturnUrl } from '../../core/auth.service';
 import { AuthSplit } from './auth-split';
 
@@ -25,11 +24,10 @@ import { AuthSplit } from './auth-split';
         @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
         <a class="forgot" routerLink="/recovery">Forgot password?</a>
         <button class="btn signin" type="submit" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign In' }}</button>
-        <a class="first" routerLink="/first-login">First sign-in with a temporary password</a>
+        <a class="first" routerLink="/first-login">First sign-in with a temporary password</a> <a class="first" routerLink="/activate">SPHI account activation</a>
       </form>
       <p class="auth-only">Authorized Access Only</p>
       <div class="roles"><div><b>SA</b><span>Super Admin</span></div><div><b>SPHI</b><span>Supervising PHI</span></div><div><b>PHI</b><span>Public Health Inspector</span></div></div>
-      @if (hint) { <p class="badge mock demo">{{ hint }}</p> }
     </app-auth-split>`,
   styles: `
     .welcome { font-size: 26px; margin: 0; span { display: block; font-size: 46px; font-style: italic; color: var(--ag-primary); } } .sub { color: var(--ag-muted); margin: 0 0 1.25rem; }
@@ -45,7 +43,6 @@ export class LoginPage {
   private auth = inject(AuthService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
-  readonly hint = environment.devHint;
   show = signal(false); busy = signal(false); error = signal('');
   form = this.fb.nonNullable.group({ identifier: ['', Validators.required], password: ['', Validators.required] });
   touched(c: 'identifier' | 'password') { const x = this.form.controls[c]; return x.invalid && x.touched; }

@@ -19,5 +19,9 @@ export class MockAuthApi extends AuthApi {
   }
   refresh() { return throwError(() => ({ status: 401 })); }
   logout() { return of(void 0); }
+  /** Simulated only (no backend contract): accepts any identifier with a temporary password of 8+ chars and a Gmail address. */
+  activateSphi(_i: string, t: string, gmail: string) { return t.length >= 8 && /@gmail\.com$/i.test(gmail) ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
+  /** Simulated only: the code "123456" verifies, anything else fails. */
+  verifyEmail(code: string) { return code === '123456' ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
   firstLogin(_i: string, _t: string, n: string) { return n.length >= 15 ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
 }
