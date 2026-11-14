@@ -32,7 +32,8 @@ Dispute resolution (SPHI work center), SPHI account actions, mission-activity ti
 | AI jobs, detections | exists (BE-4) | runtime-test selection modes; confirm Mock vs Real provenance |
 | Dashboard | uncommitted (BE-6) | re-verify after commit |
 | Human review verdicts, disputes | missing | needs review and dispute endpoints (versioned, per detection) |
-| Reports/PDF, analytics, notifications | missing | needs endpoints |
+| Reports/PDF, analytics | missing | needs endpoints |
+| Notifications | missing | needs an endpoint that applies audience, recipient and mission-level scoping SERVER-side (Super Admin: account/security only); the frontend filters defensively but is not the authority; per-user read state |
 | Recovery, SPHI activation, email verification, password change | missing | needs contracts |
 | Mission activity audit | held | held until released |
 

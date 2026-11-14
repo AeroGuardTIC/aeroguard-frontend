@@ -38,6 +38,10 @@ Branding rule: the product is **AeroGuard**. The references contain "Phase 2" in
 
 22 side-by-side comparisons were made (login through profile above). Notifications and the account directory/SPHI-management/audit pages have no dedicated reference in this set (the concept sheets cover them) and were built from the blueprint.
 
+## Notifications (no dedicated reference)
+
+Notifications were built from the blueprint. Evidence of the role-scoped behaviour: `shots/notifications-sa-desktop.jpg` (Super Admin: three account/security items, mock data labelled) and `shots/notifications-sa-open-account-status-desktop.jpg` (Open lands on the Account Status page). Cosmetic note: the Open links use the default link colour and are not yet themed.
+
 ## HELD references (4): inventoried, NOT active requirements
 
 01_Field_Inspection_Planned, 02_Corrective_Actions_Planned, 03_Reinspection_Planned, 04_Case_Closure_Planned. No routes, navigation, actions or API calls exist; `/held` lists them as "Planned, not enabled". Verified by E2E ("held workflows have no routes or actions").
