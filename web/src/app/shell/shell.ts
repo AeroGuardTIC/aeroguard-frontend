@@ -6,10 +6,12 @@ import { ROLE_LABEL, Role } from '../core/models';
 interface NavItem { label: string; link: string; roles: Role[] }
 const NAV: NavItem[] = [
   { label: 'Account Admin', link: '/admin', roles: ['SA'] },
+  { label: 'Account Audit', link: '/audit', roles: ['SA'] },
   { label: 'Dashboard', link: '/dashboard', roles: ['SPHI', 'PHI'] },
+  { label: 'PHI Accounts', link: '/sphi/phis', roles: ['SPHI'] },
   { label: 'Missions', link: '/missions', roles: ['SPHI', 'PHI'] },
-  { label: 'Evidence', link: '/flights/AG-FLT-034/images', roles: ['SPHI', 'PHI'] },
-  { label: 'AI Analysis', link: '/flights/AG-FLT-034/analysis', roles: ['SPHI', 'PHI'] },
+  { label: 'Evidence', link: '/evidence', roles: ['SPHI', 'PHI'] },
+  { label: 'AI Analysis', link: '/analysis', roles: ['SPHI', 'PHI'] },
   { label: 'Human Review', link: '/review', roles: ['SPHI', 'PHI'] },
   { label: 'Reports', link: '/reports', roles: ['SPHI', 'PHI'] },
   { label: 'Analytics', link: '/analytics', roles: ['SPHI', 'PHI'] },
