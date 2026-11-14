@@ -55,19 +55,41 @@ export class Icon { name = input.required<string>(); d = () => ICONS[this.name()
 @Component({
   selector: 'ag-kpi',
   imports: [Icon],
-  template: `<div class="kpi-card"><span class="tile"><ag-icon [name]="icon()" /></span><div><small>{{ label() }}</small><strong>{{ value() }}</strong><em>{{ note() }}</em></div></div>`,
-  styles: `.kpi-card { display: flex; gap: .9rem; align-items: center; background: #fff; border: 1px solid var(--ag-border); border-radius: 14px; padding: .9rem 1.1rem; box-shadow: var(--ag-shadow); height: 100%;
-      background-image: linear-gradient(180deg, #fff 60%, #f0f8f3); } .tile { background: linear-gradient(145deg, #2faa63, var(--ag-primary)); color: #fff; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; flex: none; }
-    small { display: block; font-weight: 600; font-size: 13px; } strong { display: block; font-size: 28px; line-height: 1.1; } em { font-style: normal; font-size: 12px; color: var(--ag-muted); }`,
+  template: `<div class="kpi-card"><span class="tile"><ag-icon [name]="icon()" /></span>
+    <div class="txt"><small [attr.title]="label()">{{ label() }}</small><strong [class.num]="isNum()" [attr.title]="shown()">{{ shown() }}</strong><em [attr.title]="note()">{{ note() }}</em></div></div>`,
+  styles: `:host { display: block; min-width: 0; }
+    .kpi-card { display: flex; gap: .95rem; align-items: center; min-width: 0; height: 100%; padding: 1rem 1.15rem; border-radius: 14px;
+      background: linear-gradient(180deg, #fff 55%, #f2f9f5); border: 1px solid var(--ag-line); box-shadow: var(--ag-shadow-1);
+      animation: kpi-rise var(--ag-t-base) var(--ag-ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
+    .tile { background: linear-gradient(145deg, #2faa63, var(--ag-primary)); color: #fff; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; flex: none;
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 28%), 0 2px 6px rgb(15 98 65 / 25%); }
+    .txt { min-width: 0; flex: 1; }
+    small, strong, em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* text values (for example "Not asserted") wrap in two lines instead of being cut off; numbers stay on one line */
+    strong:not(.num) { font-size: 22px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    small { font-weight: 600; font-size: 12.5px; color: var(--ag-muted); letter-spacing: .01em; }
+    strong { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; margin: .1rem 0; }
+    em { font-style: normal; font-size: 12px; color: var(--ag-muted); }
+    @keyframes kpi-rise { from { opacity: 0; transform: translateY(var(--ag-shift)); } }`,
 })
-export class Kpi { icon = input('dashboard'); label = input.required<string>(); value = input.required<string | number>(); note = input(''); }
+export class Kpi {
+  icon = input('dashboard'); label = input.required<string>(); value = input.required<string | number>(); note = input('');
+  /** Counts get thousands separators; strings are shown as given. */
+  isNum = () => { const v = this.value(); return typeof v === 'number' || /^[\d,]+$/.test(v) || v === '—'; };
+  shown = () => { const v = this.value(); return typeof v === 'number' ? v.toLocaleString('en-US') : v; };
+}
 
 /** White panel with title and a green tag on the right, as in the references. */
 @Component({
   selector: 'ag-panel',
   template: `<section class="panel"><header><h2>{{ title() }}</h2>@if (tag()) { <span class="ptag" [class.blue]="tone() === 'blue'">{{ tag() }}</span> }</header><div class="body"><ng-content /></div></section>`,
-  styles: `.panel { background: #fff; border: 1px solid var(--ag-border); border-radius: 14px; box-shadow: var(--ag-shadow); overflow: hidden; height: 100%; } header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .8rem 1.1rem; border-bottom: 1px solid var(--ag-border); }
-    h2 { margin: 0; font-size: 17px; } .body { padding: 1rem 1.1rem; } .ptag { font-size: 12px; font-weight: 700; color: var(--ag-primary-hover); text-align: right; } .ptag.blue { background: #e6f0fb; color: #1d4f91; border-radius: 999px; padding: .1rem .6rem; }`,
+  styles: `:host { display: block; min-width: 0; }
+    .panel { background: #fff; border: 1px solid var(--ag-line); border-radius: 14px; box-shadow: var(--ag-shadow-1); overflow: hidden; height: 100%; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .85rem 1.15rem; border-bottom: 1px solid var(--ag-line); background: linear-gradient(180deg, #fff, #fafcfa); }
+    h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: .005em; min-width: 0; overflow-wrap: anywhere; }
+    .body { padding: 1.05rem 1.15rem; min-width: 0; }
+    .ptag { font-size: 11.5px; font-weight: 700; letter-spacing: .02em; color: var(--ag-primary-hover); text-align: right; flex: none; max-width: 55%; }
+    .ptag.blue { background: #e6f0fb; color: #1d4f91; border-radius: 999px; padding: .12rem .65rem; }`,
 })
 export class Panel { title = input.required<string>(); tag = input(''); tone = input<'green' | 'blue'>('green'); }
 
@@ -83,7 +105,7 @@ export class Panel { title = input.required<string>(); tag = input(''); tone = i
     .hero::after { content: ''; position: absolute; right: 22%; top: 18%; width: 90px; height: 90px; border: 2px solid rgb(61 220 87 / 35%); border-radius: 50%; pointer-events: none; }
     .t { position: relative; z-index: 1; max-width: 62ch; } .eb { margin: 0 0 .3rem; font-size: 11px; letter-spacing: .22em; font-weight: 700; opacity: .9; text-transform: uppercase; } h1 { font-size: 28px; line-height: 1.15; margin: 0; } .sub { margin: .4rem 0 0; opacity: .92; font-size: 15px; }
     .r { display: flex; gap: .6rem; align-items: center; position: relative; z-index: 1; flex-wrap: wrap; } .tag { border: 1px solid rgb(255 255 255 / 45%); background: rgb(0 0 0 / 35%); border-radius: 8px; padding: .35rem .7rem; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-    .act { background: #fff; color: var(--ag-primary-hover); text-decoration: none; font-weight: 700; font-size: 13px; padding: .5rem .9rem; border-radius: 8px; } .act:hover { background: var(--ag-primary-soft); }
+    .act { background: #fff; color: var(--ag-primary-hover); text-decoration: none; font-weight: 700; font-size: 13px; padding: .5rem .9rem; border-radius: 8px; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); transition: transform var(--ag-t-press) var(--ag-ease-out), background-color var(--ag-t-fast) ease; } .act:active { transform: scale(var(--ag-press)); } @media (hover: hover) and (pointer: fine) { .act:hover { background: var(--ag-primary-soft); } }
     @media (max-width: 767px) { h1 { font-size: 22px; } .hero::after { display: none; } }`,
 })
 export class Hero {
@@ -97,7 +119,7 @@ import { DataApi } from '../../core/data.api';
 @Component({
   selector: 'ag-mock',
   template: `@if (api.isMock) { <p class="mockbar" role="note"><span class="badge mock">MOCK DATA</span> {{ text() || 'Synthetic development data. Nothing is saved to or sent to a server.' }}</p> }`,
-  styles: `.mockbar { margin: 0; font-size: 13px; color: #1d4f91; }`,
+  styles: `:host { display: block; } .mockbar { margin: 0; padding-inline: .25rem; font-size: 13px; color: #1d4f91; }`,
 })
 export class MockNote { api = inject(DataApi); text = input(''); }
 

@@ -47,6 +47,51 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; th { text-align
 .btn.sm { min-height: 36px; font-size: 13px; padding: 0 .8rem; } .btn.danger { background: var(--ag-danger); border-color: var(--ag-danger); }
 dialog { border: 1px solid var(--ag-border); border-radius: 14px; padding: 1.25rem 1.5rem; max-width: min(520px, 92vw); &::backdrop { background: rgb(0 0 0 / 45%); } }
 tbody tr:hover { background: #f4faf6; }
-ag-panel, ag-hero, ag-kpi, app-state, app-state > * { display: block; min-width: 0; }
+ag-panel, ag-hero, ag-kpi { display: block; min-width: 0; }
+app-state > * { min-width: 0; }
 .split2 > *, .split3 > *, .kpis > * { min-width: 0; }
 .table-wrap { max-width: 100%; }
+
+/* ===== UI polish pilot (feature/fe-ui-polish): tokens, motion, buttons, pills, focus ===== */
+:root {
+  --ag-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ag-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ag-t-press: 140ms; --ag-t-fast: 160ms; --ag-t-base: 200ms;
+  --ag-shift: 6px; --ag-press: .97; --ag-press-nav: .985;                                   /* entrance travel; 0 under reduced motion */
+  --ag-line: rgb(16 56 38 / 11%);                    /* semi-transparent hairline */
+  --ag-shadow-1: 0 1px 2px rgb(16 56 38 / 6%), 0 2px 8px rgb(16 56 38 / 5%);
+  --ag-shadow-2: 0 2px 4px rgb(16 56 38 / 8%), 0 8px 20px rgb(16 56 38 / 8%);
+  --ag-shadow: var(--ag-shadow-1);
+  --ag-s-1: .25rem; --ag-s-2: .5rem; --ag-s-3: .75rem; --ag-s-4: 1rem; --ag-s-5: 1.5rem; --ag-s-6: 2rem;
+  font-variant-numeric: lining-nums;
+}
+@media (prefers-reduced-motion: reduce) { :root { --ag-shift: 0px; --ag-press: 1; --ag-press-nav: 1; --ag-t-press: 0ms; } }   /* keep fades and colour changes, drop movement */
+
+/* buttons: specific properties only, press feedback, hover gated to real pointers */
+.btn { font-weight: 600; letter-spacing: .005em; box-shadow: 0 1px 2px rgb(15 98 65 / 30%), inset 0 1px 0 rgb(255 255 255 / 14%);
+  transition: transform var(--ag-t-press) var(--ag-ease-out), background-color var(--ag-t-fast) ease, border-color var(--ag-t-fast) ease, box-shadow var(--ag-t-fast) ease, color var(--ag-t-fast) ease;
+  &.outline { box-shadow: 0 1px 1px rgb(16 56 38 / 6%); }
+  &:disabled, &[aria-disabled='true'] { box-shadow: none; }
+  &:active:not(:disabled):not([aria-disabled='true']) { transform: scale(var(--ag-press)); } }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled):not([aria-disabled='true']) { box-shadow: 0 2px 8px rgb(15 98 65 / 28%), inset 0 1px 0 rgb(255 255 255 / 14%); }
+  .btn.outline:hover:not(:disabled) { box-shadow: 0 1px 4px rgb(16 56 38 / 12%); } }
+.chipbtn, .rowbtn { transition: background-color var(--ag-t-fast) ease, color var(--ag-t-fast) ease, border-color var(--ag-t-fast) ease; }
+.chipbtn:active { transform: scale(var(--ag-press)); transition: transform var(--ag-t-press) var(--ag-ease-out); }
+
+/* focus: visible ring plus soft halo on form controls */
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--ag-focus); outline-offset: 1px; box-shadow: 0 0 0 4px rgb(22 125 82 / 14%); }
+input, select, textarea { transition: border-color var(--ag-t-fast) ease, box-shadow var(--ag-t-fast) ease; }
+
+/* status badges: leading dot adds a non-colour cue; text is unchanged */
+.pill { display: inline-flex; align-items: center; gap: .35rem; padding: .12rem .65rem .12rem .5rem; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums;
+  &::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; flex: none; } }
+
+/* data readability */
+table { font-variant-numeric: tabular-nums; }
+th { font-size: 12px; letter-spacing: .03em; text-transform: uppercase; color: var(--ag-muted); }
+.kpis > ag-kpi:nth-child(2) { --i: 1; } .kpis > ag-kpi:nth-child(3) { --i: 2; } .kpis > ag-kpi:nth-child(4) { --i: 3; } .kpis > ag-kpi:nth-child(5) { --i: 4; }
+
+/* page rhythm: routed page hosts and app-state wrappers lay out their sections on one consistent 16px grid */
+main > :not(router-outlet) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ag-s-4); align-content: start; min-width: 0; }
+app-state { display: grid; gap: var(--ag-s-4); min-width: 0; }
