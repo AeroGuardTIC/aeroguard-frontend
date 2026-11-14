@@ -149,9 +149,9 @@ describe('mock vs real adapter selection', () => {
 
 describe('human review safety', () => {
   it('real mode shows BLOCKED and no review controls; mock mode labels verdicts as unsaved', () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DataApi, useClass: HttpDataApi }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: DataApi, useClass: HttpDataApi }] });
     let f = TestBed.createComponent(Review); f.detectChanges();
-    expect(f.nativeElement.textContent).toContain('BLOCKED'); expect(f.nativeElement.querySelector('input[type=radio]')).toBeNull();
+    expect(f.nativeElement.textContent).toContain('BACKEND INTEGRATION DEFERRED'); expect(f.nativeElement.querySelector('input[type=radio]')).toBeNull();
     TestBed.resetTestingModule(); setup(); f = TestBed.createComponent(Review); f.detectChanges();
     expect(f.nativeElement.textContent).toContain('NOT saved'); expect(f.nativeElement.textContent).toContain('MOCK');
   });
