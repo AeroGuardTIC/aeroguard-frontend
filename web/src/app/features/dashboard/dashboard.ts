@@ -12,7 +12,7 @@ import { stateTone } from '../missions/missions';
   selector: 'app-dashboard',
   imports: [Hero, Kpi, Panel, StateView, RouterLink, Icon, MockNote],
   template: `
-    <ag-hero eyebrow="AeroGuard · Phase 2" [title]="role() === 'SPHI' ? 'Supervisory Dashboard' : 'Drone-Assisted Mosquito Breeding-Risk Monitoring'" sub="Post-flight evidence analysis, AI detection and professional verification for public health action." [tag]="role() === 'SPHI' ? 'Unit scope' : 'Owned & shared missions'" link="/missions" linkLabel="Open missions" />
+    <ag-hero eyebrow="AeroGuard" [title]="role() === 'SPHI' ? 'Supervisory Dashboard' : 'Drone-Assisted Mosquito Breeding-Risk Monitoring'" sub="Post-flight evidence analysis, AI detection and professional verification for public health action." [tag]="role() === 'SPHI' ? 'Unit scope' : 'Owned & shared missions'" link="/missions" linkLabel="Open missions" />
     <ag-mock />
     <app-state [loading]="d.loading()" [error]="d.error()" (retry)="d.retry()">
       @if (d.data(); as x) {

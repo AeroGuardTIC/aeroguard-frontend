@@ -49,7 +49,7 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
     <a class="skip" href="#main">Skip to content</a>
     <div class="app">
       <aside class="side" [class.open]="open()" aria-label="Primary">
-        <div class="brand"><span class="logo"><ag-icon name="drone" /></span><span><b>AeroGuard<sup>™</sup></b><small>Phase 2</small></span></div>
+        <div class="brand"><span class="logo"><ag-icon name="drone" /></span><span><b>AeroGuard<sup>™</sup></b></span></div>
         <nav>
           @for (sec of sections(); track sec.name) {
             <p class="sec">{{ sec.name }}</p>

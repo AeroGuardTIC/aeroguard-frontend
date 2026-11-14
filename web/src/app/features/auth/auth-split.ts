@@ -10,13 +10,13 @@ import { Icon } from '../shared/ui';
     <header class="bar">
       <span class="brand"><ag-icon name="drone" /><b>AeroGuard<sup>™</sup></b></span>
       <span class="tags"><span>Drone</span><span>AI Detection</span><span>Public Health</span></span>
-      <span class="right"><span class="phase">Phase 2</span><span class="ver"><ag-icon name="info" /> v0.1</span><span class="ver"><ag-icon name="calendar" /> {{ now() }}</span></span>
+      <span class="right"><span class="ver"><ag-icon name="info" /> v0.1</span><span class="ver"><ag-icon name="calendar" /> {{ now() }}</span></span>
     </header>
     <div class="split">
-      <section class="hero" aria-label="AeroGuard Phase 2">
+      <section class="hero" aria-label="AeroGuard">
         <img class="art" src="assets/login-hero.jpg" alt="Drone scanning a water-holding tyre for mosquito breeding risk" />
         <div class="txt">
-          <p class="phase2">AeroGuard – Phase 2</p>
+          <p class="tagline">AeroGuard</p>
           <h1>Drone-Assisted Mosquito <em>Breeding-Risk Monitoring</em></h1>
           <p class="lead">AI-powered analysis of post-flight drone imagery to identify potential mosquito breeding environments and support public health inspections.</p>
           <ul class="feat">@for (f of features(); track f) { <li>{{ f }}</li> }</ul>
@@ -36,7 +36,7 @@ import { Icon } from '../shared/ui';
     .right { display: flex; gap: 1rem; align-items: center; } .phase { background: #0f7a45; border: 1px solid #3ddc57; border-radius: 999px; padding: .15rem .8rem; font-weight: 600; } .ver { display: inline-flex; gap: .35rem; align-items: center; }
     .split { display: grid; grid-template-columns: 1.1fr 1fr; min-height: calc(100vh - 56px); }
     .hero { color: #fff; padding: 3rem; position: relative; overflow: hidden; background: radial-gradient(circle at 30% 70%, #1c8a3e 0%, #0b4a30 45%, #052b1b 100%); }
-    .txt { position: relative; z-index: 1; max-width: 56%; } .phase2 { font-size: 20px; font-weight: 600; margin: 0 0 1rem; }
+    .txt { position: relative; z-index: 1; max-width: 56%; } .tagline { font-size: 20px; font-weight: 600; margin: 0 0 1rem; }
     h1 { font-size: clamp(30px, 3.6vw, 50px); line-height: 1.08; font-style: italic; margin: 0 0 1.5rem; } em { color: var(--ag-lime); }
     .lead { border-left: 4px solid var(--ag-lime); padding-left: 1rem; opacity: .95; }
     .feat { display: flex; gap: .6rem; list-style: none; padding: 0; margin-top: 1.75rem; flex-wrap: wrap; } .feat li { border: 1px solid #3a9b66; border-radius: 12px; padding: .5rem .8rem; font-size: 14px; background: rgb(0 0 0 / 18%); }
