@@ -81,7 +81,7 @@ export class MockDataApi extends DataApi {
     const next: DisputeRow = { ...cur, status: outcome === "KEEP_PENDING" ? "OPEN" : "RESOLVED", history: [...cur.history, { time: "now", actor: "SPHI-0001", event: "Outcome: " + outcome + " (mock, not saved)" }] };
     this.disputesDb = this.disputesDb.map(x => (x.id === id ? next : x)); return of(next);
   }
-  dashboard() { return of({ scope: 'MOCK', unitCode: 'DEMO', missionsByState: { Active: 1, Draft: 1, Completed: 1 }, flightsByState: { Planned: 1, Uploaded: 2, Analyzed: 1 }, images: 18, videos: 1, extractedFrames: 12, realDetections: 0, mockDetections: 5, notAvailable: ['reports', 'review'] }).pipe(delay(80)); }
+  dashboard() { return of({ scope: 'MOCK', unitCode: 'DEMO', missionsByState: { Active: 1, Draft: 1, Completed: 1 }, flightsByState: { Planned: 1 + this.flightsAdded.length, Uploaded: 2, Analyzed: 1 }, images: 18, videos: 1, extractedFrames: 12, realDetections: 0, mockDetections: 5, notAvailable: ['reports', 'review'] }).pipe(delay(80)); }
   missions(search = '', state = '') {
     const q = search.toLowerCase();
     const items = this.missionsDb.filter(m => (!q || (m.name + m.code + m.locationName).toLowerCase().includes(q)) && (!state || m.state === state));
@@ -106,13 +106,27 @@ export class MockDataApi extends DataApi {
     const next = { ...cur, state: target, version: 'v' + (parseInt(cur.version.slice(1), 10) + 1) };
     this.missionsDb = this.missionsDb.map(x => (x.code === code ? next : x)); return of(next);
   }
+  /** Session-local flight records created in the dev mock. Never persisted; lost on reload. */
+  private flightsAdded: FlightDto[] = [];
   flights(missionCode: string) {
     return of<FlightDto[]>([
       { code: 'AG-FLT-034', missionCode, flightNo: 1, state: 'Uploaded', notes: 'Morning pass', capturedAtUtc: '2026-11-12T09:14:00Z', version: 'v1' },
       { code: 'AG-FLT-035', missionCode, flightNo: 2, state: 'Planned', notes: null, capturedAtUtc: null, version: 'v1' },
+      ...this.flightsAdded.filter(f => f.missionCode === missionCode),
     ]).pipe(delay(60));
   }
-  createFlight(missionCode: string, notes: string) { return of<FlightDto>({ code: 'AG-FLT-MOCK', missionCode, flightNo: 3, state: 'Planned', notes, capturedAtUtc: null, version: 'v1' }); }
+  createFlight(missionCode: string, notes: string) {
+    const m = this.missionsDb.find(x => x.code === missionCode);
+    if (!m) return fail(404, 'NOT_FOUND');
+    if (!m.isOwner) return fail(403, 'FORBIDDEN');
+    if (notes.length > 200) return fail(400, 'VALIDATION_FAILED');
+    const taken = new Set(['AG-FLT-034', 'AG-FLT-035', ...this.flightsAdded.map(f => f.code)]);
+    let n = this.flightsAdded.length + 1; while (taken.has('AG-FLT-M' + String(n).padStart(3, '0'))) n++;   // identifiers are unique by construction
+    const f: FlightDto = { code: 'AG-FLT-M' + String(n).padStart(3, '0'), missionCode, flightNo: 2 + this.flightsAdded.filter(x => x.missionCode === missionCode).length + 1, state: 'Planned', notes: notes.trim() || null, capturedAtUtc: null, version: 'v1', synthetic: true };
+    this.flightsAdded = [...this.flightsAdded, f];
+    this.missionsDb = this.missionsDb.map(x => (x.code === missionCode ? { ...x, flightCount: x.flightCount + 1 } : x));
+    return of(f).pipe(delay(120));
+  }
   media(flightCode: string) {
     return of<MediaDto[]>([
       { id: 'm1', flightCode, missionCode: 'AG-2026-017', kind: 'Video', contentType: 'video/mp4', originalFileName: 'flight1.mp4', sizeBytes: 120_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Completed', frameIntervalMs: 5000, processingError: null, frameCount: 4, duplicateOfMediaId: null },

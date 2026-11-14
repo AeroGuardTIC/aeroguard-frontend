@@ -12,7 +12,7 @@ export interface AuthResponseDto { accessToken: string; accessTokenExpiresAtUtc:
 export interface MissionDto { code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string }
 export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string }
 export interface PagedResult<T> { items: T[]; page: number; pageSize: number; totalCount: number }
-export interface FlightDto { code: string; missionCode: string; flightNo: number; state: string; notes: string | null; capturedAtUtc: string | null; version: string }
+export interface FlightDto { code: string; missionCode: string; flightNo: number; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
 export interface MediaDto { id: string; flightCode: string; missionCode: string; kind: string; contentType: string; originalFileName: string; sizeBytes: number; evidenceSource: string; capturedAtUtc: string | null; processingState: string; frameIntervalMs: number | null; processingError: string | null; frameCount: number; duplicateOfMediaId: string | null }
 export interface FrameDto { id: string; mediaId: string; frameIndex: number; timestampMs: number; sizeBytes: number }
 export interface AnalysisJobDto { id: string; flightCode: string; missionCode: string; selectionMode: string; state: string; itemCount: number; currentAttemptStates: Record<string, number>; requestedByPublicUid: string; createdAtUtc: string }
