@@ -6,7 +6,9 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "start:real": "ng serve --configuration http-dev",
+    "check:prod": "ng build && node scripts-check-prod.mjs"
   },
   "private": true,
   "packageManager": "npm@11.6.0",

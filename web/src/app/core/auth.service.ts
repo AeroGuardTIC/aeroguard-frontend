@@ -9,6 +9,7 @@ export class AuthService {
   private api = inject(AuthApi);
   private router = inject(Router);
   private session = signal<Session | null>(null);
+  private inflight: Promise<boolean> | null = null;
   readonly user = computed<User | null>(() => this.session()?.user ?? null);
   readonly role = computed<Role | null>(() => this.user()?.role ?? null);
   readonly token = computed(() => this.session()?.accessToken ?? null);
@@ -17,8 +18,17 @@ export class AuthService {
   login(identifier: string, password: string) {
     return new Promise<void>((ok, fail) => this.api.login(identifier, password).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
   }
-  /** Restore a session from the HttpOnly refresh cookie (real API only). */
-  restore() { return new Promise<boolean>(res => this.api.refresh().subscribe({ next: s => { this.session.set(s); res(true); }, error: () => res(false) })); }
+  firstLogin(identifier: string, temp: string, next: string) {
+    return new Promise<void>((ok, fail) => this.api.firstLogin(identifier, temp, next).subscribe({ next: () => ok(), error: fail }));
+  }
+  /** Single-flight refresh from the HttpOnly cookie (concurrent callers share one request). */
+  restore(): Promise<boolean> {
+    this.inflight ??= new Promise<boolean>(res => this.api.refresh().subscribe({
+      next: s => { this.session.set(s); res(true); },
+      error: () => res(false),
+    })).finally(() => { this.inflight = null; });
+    return this.inflight;
+  }
   logout() { this.api.logout().subscribe({ error: () => undefined }); this.clear(); this.router.navigateByUrl('/login'); }
   clear() { this.session.set(null); }
 }

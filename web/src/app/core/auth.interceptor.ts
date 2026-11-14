@@ -1,14 +1,21 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { tap } from 'rxjs';
+import { catchError, from, switchMap, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 
-/** Adds the in-memory bearer token; a 401 clears the session and returns to /login. */
+/** Adds the in-memory bearer token. On a 401 it refreshes once (cookie) and retries; if that fails the session is cleared. */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  const t = auth.token();
-  const r = t && req.url.startsWith('/api/') ? req.clone({ setHeaders: { Authorization: `Bearer ${t}` } }) : req;
-  return next(r).pipe(tap({ error: e => { if (e?.status === 401 && !req.url.includes('/auth/')) { auth.clear(); router.navigateByUrl('/login'); } } }));
+  const api = req.url.startsWith('/api/');
+  const isAuthCall = req.url.includes('/auth/');
+  const withToken = (t: string | null) => (t && api && !isAuthCall ? req.clone({ setHeaders: { Authorization: `Bearer ${t}` } }) : req);
+  return next(withToken(auth.token())).pipe(catchError(e => {
+    if (e?.status !== 401 || !api || isAuthCall) return throwError(() => e);
+    return from(auth.restore()).pipe(switchMap(ok => {
+      if (!ok) { auth.clear(); router.navigateByUrl('/login'); return throwError(() => e); }
+      return next(withToken(auth.token()));
+    }));
+  }));
 };

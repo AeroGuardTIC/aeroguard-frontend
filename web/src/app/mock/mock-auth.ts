@@ -1,0 +1,23 @@
+import { Injectable } from '@angular/core';
+import { Observable, delay, of, throwError } from 'rxjs';
+import { AuthApi } from '../core/auth.api';
+import { Session, User } from '../core/models';
+
+/** DEV-ONLY. This folder is excluded from production bundles via the adapters file replacement. */
+export const MOCK_ACCOUNTS: Record<string, { password: string; user: User }> = {
+  'sa-0001': { password: 'Demo#12345-mock', user: { uid: 'SA-0001', displayName: 'Demo Super Admin', role: 'SA' } },
+  'sphi@demo.mock': { password: 'Demo#12345-mock', user: { uid: 'SPHI-0001', displayName: 'Demo SPHI', role: 'SPHI' } },
+  'phi-0001': { password: 'Demo#12345-mock', user: { uid: 'PHI-0001', displayName: 'Demo PHI', role: 'PHI' } },
+};
+
+@Injectable()
+export class MockAuthApi extends AuthApi {
+  login(identifier: string, password: string): Observable<Session> {
+    const a = MOCK_ACCOUNTS[identifier.trim().toLowerCase()];
+    if (!a || a.password !== password) return throwError(() => ({ status: 401, error: { code: 'LOGIN_INVALID' } }));
+    return of({ accessToken: 'mock-' + a.user.uid, user: a.user }).pipe(delay(200));
+  }
+  refresh() { return throwError(() => ({ status: 401 })); }
+  logout() { return of(void 0); }
+  firstLogin(_i: string, _t: string, n: string) { return n.length >= 15 ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
+}

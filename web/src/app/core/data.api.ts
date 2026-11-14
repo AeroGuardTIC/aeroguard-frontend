@@ -1,53 +1,66 @@
-import { Injectable } from '@angular/core';
-import { Observable, delay, of, throwError } from 'rxjs';
-import { AccountRow, AnalysisJob, AppNotification, FrameImage, Mission } from './models';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, throwError } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, MockNotification, PagedResult } from './models';
 
-/** Missions/media/AI/review/report contracts are NOT yet verified against a backend. */
+/** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
   readonly isMock: boolean = false;
-  abstract missions(): Observable<Mission[]>;
-  abstract frames(flightId: string): Observable<FrameImage[]>;
-  abstract jobs(flightId: string): Observable<AnalysisJob[]>;
-  abstract notifications(): Observable<AppNotification[]>;
-  abstract accounts(): Observable<AccountRow[]>;
+  abstract dashboard(): Observable<DashboardDto>;
+  abstract missions(search?: string, state?: string, page?: number, pageSize?: number): Observable<PagedResult<MissionDto>>;
+  abstract mission(code: string): Observable<MissionDto>;
+  abstract createMission(m: MissionInput): Observable<MissionDto>;
+  abstract updateMission(code: string, m: MissionInput, version: string): Observable<MissionDto>;
+  abstract transitionMission(code: string, target: string, reason: string, version: string): Observable<MissionDto>;
+  abstract flights(missionCode: string): Observable<FlightDto[]>;
+  abstract createFlight(missionCode: string, notes: string): Observable<FlightDto>;
+  abstract media(flightCode: string): Observable<MediaDto[]>;
+  abstract uploadMedia(flightCode: string, file: File): Observable<MediaDto>;
+  abstract frames(mediaId: string): Observable<FrameDto[]>;
+  abstract frameBlob(frameId: string): Observable<Blob>;
+  abstract jobs(flightCode: string): Observable<AnalysisJobDto[]>;
+  abstract createJob(flightCode: string, mode: 'ALL' | 'SINGLE' | 'SELECTED', mediaIds: string[], frameIds: string[]): Observable<AnalysisJobDto>;
+  abstract detections(jobId: string): Observable<DetectionDto[]>;
+  abstract createSphi(fullName: string, email: string, unit: string): Observable<CreatedAccountDto>;
+  abstract createPhi(fullName: string, email: string): Observable<CreatedAccountDto>;
+  abstract promote(uid: string, reason: string): Observable<AccountSummaryDto>;
+  /** No backend endpoint exists yet for the following; real mode reports BLOCKED. */
+  abstract notifications(): Observable<MockNotification[]>;
 }
 
-/** Real-mode placeholder: honest "unavailable" until endpoints are verified. Never falls back to mock. */
-@Injectable()
-export class UnavailableDataApi extends DataApi {
-  private no = () => throwError(() => ({ status: 501, message: 'Backend endpoint not yet available' }));
-  missions() { return this.no(); }
-  frames() { return this.no(); }
-  jobs() { return this.no(); }
-  notifications() { return this.no(); }
-  accounts() { return this.no(); }
-}
+export const blocked = () => throwError(() => ({ status: 501, code: 'BLOCKED', message: 'No backend endpoint exists for this feature yet.' }));
+const newKey = () => crypto.randomUUID();
 
-/** DEV-ONLY illustrative data; every screen using it shows a MOCK badge. */
 @Injectable()
-export class MockDataApi extends DataApi {
-  override readonly isMock = true;
-  missions() {
-    return of<Mission[]>([
-      { id: 'AG-2026-017', name: 'Canal bank survey', location: 'Demo location A', date: '2026-11-12', access: 'OWNED', status: 'ACTIVE', flights: 2 },
-      { id: 'AG-2026-016', name: 'Market drainage', location: 'Demo location B', date: '2026-11-08', access: 'SHARED · EDITOR', status: 'ACTIVE', flights: 1 },
-      { id: 'AG-2026-015', name: 'School perimeter', location: 'Demo location C', date: '2026-11-02', access: 'SHARED · VIEWER', status: 'ARCHIVED', flights: 1 },
-    ]).pipe(delay(150));
+export class HttpDataApi extends DataApi {
+  private http = inject(HttpClient);
+  private b = environment.apiBaseUrl;
+  private idem = () => ({ 'Idempotency-Key': newKey() });
+  /** Uncommitted backend work in progress (BE-6) at the time of inspection; 404 here means "not deployed yet". */
+  dashboard() { return this.http.get<DashboardDto>(`${this.b}/dashboard`); }
+  missions(search = '', state = '', page = 1, pageSize = 20) {
+    const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search) q.set('search', search); if (state) q.set('state', state);
+    return this.http.get<PagedResult<MissionDto>>(`${this.b}/missions?${q}`);
   }
-  frames() {
-    return of<FrameImage[]>([
-      { id: 'i3', name: 'IMG_00456.jpg', timestamp: '00:01:12', gps: null, detections: [
-        { id: 'd1', label: 'Tire', confidence: 0.92, box: [8, 40, 55, 50], verdict: 'PENDING' },
-        { id: 'd2', label: 'Container', confidence: 0.87, box: [62, 10, 30, 70], verdict: 'PENDING' }] },
-      { id: 'i4', name: 'IMG_00457.jpg', timestamp: '00:01:14', gps: null, detections: [] },
-    ]).pipe(delay(150));
+  mission(code: string) { return this.http.get<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}`); }
+  createMission(m: MissionInput) { return this.http.post<MissionDto>(`${this.b}/missions`, m, { headers: this.idem() }); }
+  updateMission(code: string, m: MissionInput, version: string) { return this.http.patch<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}`, { ...m, expectedVersion: version }); }
+  transitionMission(code: string, targetState: string, reason: string, version: string) { return this.http.post<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
+  flights(m: string) { return this.http.get<FlightDto[]>(`${this.b}/missions/${encodeURIComponent(m)}/flights`); }
+  createFlight(m: string, notes: string) { return this.http.post<FlightDto>(`${this.b}/missions/${encodeURIComponent(m)}/flights`, { notes }, { headers: this.idem() }); }
+  media(f: string) { return this.http.get<MediaDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/media`); }
+  uploadMedia(f: string, file: File) { const fd = new FormData(); fd.append('file', file, file.name); return this.http.post<MediaDto>(`${this.b}/flights/${encodeURIComponent(f)}/media`, fd, { headers: this.idem() }); }
+  frames(id: string) { return this.http.get<FrameDto[]>(`${this.b}/media/${id}/frames`); }
+  frameBlob(id: string) { return this.http.get(`${this.b}/frames/${id}/content`, { responseType: 'blob' }); }
+  jobs(f: string) { return this.http.get<AnalysisJobDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`); }
+  createJob(f: string, mode: 'ALL' | 'SINGLE' | 'SELECTED', mediaIds: string[], frameIds: string[]) {
+    return this.http.post<AnalysisJobDto>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`, { selectionMode: mode, mediaIds, frameIds }, { headers: this.idem() });
   }
-  jobs() { return of<AnalysisJob[]>([{ id: 'job-1', flightId: 'AG-FLT-034', scope: 'ALL', status: 'DONE', model: 'YOLO11', modelVersion: 'demo-mock' }]); }
-  notifications() { return of<AppNotification[]>([{ id: 'n1', text: 'Analysis job-1 finished (mock)', read: false }, { id: 'n2', text: 'Review pending on AG-FLT-034 (mock)', read: true }]); }
-  accounts() {
-    return of<AccountRow[]>([
-      { uid: 'SPHI-0001', name: 'Demo SPHI', role: 'SPHI', status: 'ACTIVE' },
-      { uid: 'PHI-0001', name: 'Demo PHI', role: 'PHI', status: 'ACTIVE' },
-      { uid: 'PHI-0002', name: 'Demo PHI 2', role: 'PHI', status: 'PENDING' }]);
-  }
+  detections(id: string) { return this.http.get<DetectionDto[]>(`${this.b}/ai-jobs/${id}/detections`); }
+  createSphi(fullName: string, email: string, organizationUnitCode: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/sphi`, { fullName, email, organizationUnitCode }); }
+  createPhi(fullName: string, email: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/phi`, { fullName, email: email || null }); }
+  promote(uid: string, reason: string) { return this.http.post<AccountSummaryDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/promote-to-sphi`, { reason }); }
+  notifications() { return blocked(); }
 }
