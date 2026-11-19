@@ -28,6 +28,7 @@ export const SCREENS: Screen[] = [
   { role: 'PHI', url: '/missions/AG-2026-017/activity', name: 'mission-activity' },
   { role: 'PHI', url: '/flights/AG-FLT-034/upload', name: 'upload' },
   { role: 'PHI', url: '/flights/AG-FLT-034/media', name: 'gallery' },
+  { role: 'PHI', url: '/flights/AG-FLT-034/media/m1/analysis', name: 'video analysis' },
   { role: 'PHI', url: '/flights/AG-FLT-034/analysis', name: 'analysis' },
   { role: 'PHI', url: '/flights/AG-FLT-034/review', name: 'review' },
   { role: 'PHI', url: '/reports', name: 'reports' },

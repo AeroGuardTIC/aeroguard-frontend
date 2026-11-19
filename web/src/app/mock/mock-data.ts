@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, delay, from, of, throwError } from 'rxjs';
+import { Observable, delay, from, map, of, throwError } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { DataApi, blocked } from '../core/data.api';
 import { isVisible } from '../core/notifications';
@@ -159,6 +159,10 @@ export class MockDataApi extends DataApi {
     const all = this.reviewDb.flatMap(f => f.detections.map(d => ({ ...d, jobId, sourceMediaId: null, sourceFrameId: f.id, coordinateFrame: 'IMAGE_PIXELS', engineName: 'mock', modelName: d.modelName, modelVersion: d.modelVersion } as DetectionDto)));
     return of(all);
   }
+  mediaJobs(mediaId: string) { return mediaId === 'm1' ? this.jobs('AG-FLT-001').pipe(delay(40)) : of<AnalysisJobDto[]>([]); }
+  /** No demonstration video file exists: the player shows its "no playable video" state and the frames still work. */
+  playbackUrl() { return of({ url: '', expiresAtUtc: now() }); }
+  retryFailed(jobId: string) { return this.jobs('AG-FLT-001').pipe(delay(60), map(j => ({ ...(j.find(x => x.id === jobId) ?? j[0]), state: 'Processing' }))); }
   createSphi(fullName: string) { this.accountsDb = [...this.accountsDb, { uid: 'SPHI-MOCK', name: fullName, email: 'new@example.invalid', role: 'SPHI', status: 'PENDING', lastLogin: null, unit: 'DEMO' }]; return of({ publicUid: 'SPHI-MOCK', roleKey: 'SPH', temporaryPassword: 'MOCK-not-a-real-secret' }); }
   createPhi(fullName: string, email: string) { this.accountsDb = [...this.accountsDb, { uid: 'PHI-MOCK', name: fullName, email: email || 'none', role: 'PHI', status: 'PENDING', lastLogin: null, unit: 'DEMO' }]; return of({ publicUid: 'PHI-MOCK', roleKey: 'PHI', temporaryPassword: 'MOCK-not-a-real-secret' }); }
   promote(uid: string) { return of({ publicUid: uid, fullName: 'Mock', roleKey: 'SPH', accountStatus: 'Active', organizationUnitCode: 'DEMO' }); }

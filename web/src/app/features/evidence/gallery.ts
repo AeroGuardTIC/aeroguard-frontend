@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
 import { FrameDto, MediaDto } from '../../core/models';
@@ -12,7 +12,7 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
 
 @Component({
   selector: 'app-gallery',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink],
   template: `
     <ag-hero eyebrow="Evidence · Media & extracted frames" [title]="'Evidence · ' + code" sub="Uploaded media and frames extracted from video, with timestamps. GPS is shown only when the server supplies it." tag="Private evidence" [link]="'/flights/' + code + '/upload'" linkLabel="Upload more" />
     <ag-mock />
@@ -34,6 +34,8 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
             <dl><dt>File</dt><dd>{{ m.originalFileName }}</dd><dt>Type</dt><dd>{{ m.kind }} · {{ m.contentType }}</dd><dt>Size</dt><dd>{{ (m.sizeBytes / 1000000).toFixed(1) }} MB</dd>
               <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill warn">UNVERIFIED</span> not established</dd><dt>Processing</dt><dd>{{ m.processingState }}</dd></dl>
             @if (m.processingError) { <p class="err" role="alert">{{ m.processingError }}</p> }
+            <p>@if (m.kind === 'Video') { <a class="btn" [routerLink]="['/flights', code, 'media', m.id, 'analysis']"><ag-icon name="ai" /> Open video analysis</a> }
+              @else { <a class="btn outline" [routerLink]="['/flights', code, 'analysis']"><ag-icon name="ai" /> AI analysis</a> }</p>
           } @else { <div class="empty-state"><span class="tile-ico"><ag-icon name="evidence" /></span><h2>No media selected</h2><p>Choose a file on the left to see its type, size, source and processing state.</p></div> }
         </ag-panel>
       </div>

@@ -44,6 +44,7 @@ export const routes: Routes = [
       { path: 'review', canActivate: ops, data: { ...d('Human Review'), to: 'review' }, loadComponent: () => import('./features/evidence/pick-flight').then(m => m.PickFlight) },
       { path: 'flights/:code/upload', canActivate: ops, data: d('Image & Video Upload', 'Flights', 'Upload'), loadComponent: () => import('./features/evidence/upload').then(m => m.Upload) },
       { path: 'flights/:code/media', canActivate: ops, data: d('Evidence Gallery', 'Flights', 'Evidence'), loadComponent: () => import('./features/evidence/gallery').then(m => m.Gallery) },
+      { path: 'flights/:code/media/:id/analysis', canActivate: ops, data: d('Video Analysis', 'Flights', 'Evidence', 'Video Analysis'), loadComponent: () => import('./features/evidence/video-analysis').then(m => m.VideoAnalysis) },
       { path: 'flights/:code/analysis', canActivate: ops, data: d('AI Analysis', 'Flights', 'AI Analysis'), loadComponent: () => import('./features/review/analysis').then(m => m.Analysis) },
       { path: 'flights/:code/review', canActivate: ops, data: d('Human Review', 'Flights', 'Human Review'), loadComponent: () => import('./features/review/review').then(m => m.Review) },
       { path: 'reports', canActivate: ops, data: d('Inspection Reports', 'Reports'), loadComponent: () => import('./features/reports/reports').then(m => m.Reports) },

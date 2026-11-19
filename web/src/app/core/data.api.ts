@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto, DisputeRow, DisputeOutcome } from './models';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto, DisputeRow, DisputeOutcome } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -22,6 +22,11 @@ export abstract class DataApi {
   abstract jobs(flightCode: string): Observable<AnalysisJobDto[]>;
   abstract createJob(flightCode: string, mode: 'ALL' | 'SINGLE' | 'SELECTED', mediaIds: string[], frameIds: string[]): Observable<AnalysisJobDto>;
   abstract detections(jobId: string): Observable<DetectionDto[]>;
+  /** Analysis runs that covered this image or any frame of this video, newest first. */
+  abstract mediaJobs(mediaId: string): Observable<AnalysisJobDto[]>;
+  abstract playbackUrl(mediaId: string): Observable<PlaybackUrlDto>;
+  /** New attempt for the failed/blocked items of a run only. */
+  abstract retryFailed(jobId: string): Observable<AnalysisJobDto>;
   abstract createSphi(fullName: string, email: string, unit: string): Observable<CreatedAccountDto>;
   abstract createPhi(fullName: string, email: string): Observable<CreatedAccountDto>;
   abstract promote(uid: string, reason: string): Observable<AccountSummaryDto>;
@@ -74,6 +79,9 @@ export class HttpDataApi extends DataApi {
     return this.http.post<AnalysisJobDto>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`, { selectionMode: mode, mediaIds, frameIds }, { headers: this.idem() });
   }
   detections(id: string) { return this.http.get<DetectionDto[]>(`${this.b}/ai-jobs/${id}/detections`); }
+  mediaJobs(id: string) { return this.http.get<AnalysisJobDto[]>(`${this.b}/media/${id}/ai-jobs`); }
+  playbackUrl(id: string) { return this.http.post<PlaybackUrlDto>(`${this.b}/media/${id}/playback-url`, {}); }
+  retryFailed(id: string) { return this.http.post<AnalysisJobDto>(`${this.b}/ai-jobs/${id}/retry-failed`, {}); }
   createSphi(fullName: string, email: string, organizationUnitCode: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/sphi`, { fullName, email, organizationUnitCode }); }
   createPhi(fullName: string, email: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/phi`, { fullName, email: email || null }); }
   promote(uid: string, reason: string) { return this.http.post<AccountSummaryDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/promote-to-sphi`, { reason }); }
