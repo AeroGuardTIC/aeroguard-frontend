@@ -14,12 +14,17 @@ export class AuthService {
   readonly role = computed<Role | null>(() => this.user()?.role ?? null);
   readonly token = computed(() => this.session()?.accessToken ?? null);
   readonly isAuthenticated = computed(() => this.session() !== null);
+  /** Signed in with a temporary password: every screen is replaced by the password-change dialog. */
+  readonly mustChangePassword = computed(() => this.user()?.mustChangePassword === true);
 
   login(identifier: string, password: string) {
     return new Promise<void>((ok, fail) => this.api.login(identifier, password).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
   }
   firstLogin(identifier: string, temp: string, next: string) {
     return new Promise<void>((ok, fail) => this.api.firstLogin(identifier, temp, next).subscribe({ next: () => ok(), error: fail }));
+  }
+  changePassword(current: string, next: string, email: string) {
+    return new Promise<void>((ok, fail) => this.api.changePassword(current, next, email).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
   }
   activateSphi(id: string, temp: string, gmail: string) { return new Promise<void>((ok, fail) => this.api.activateSphi(id, temp, gmail).subscribe({ next: () => ok(), error: fail })); }
   verifyEmail(code: string) { return new Promise<void>((ok, fail) => this.api.verifyEmail(code).subscribe({ next: () => ok(), error: fail })); }

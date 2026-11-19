@@ -5,6 +5,7 @@ import { AuthService } from '../core/auth.service';
 import { NotificationsService } from '../core/notifications';
 import { ROLE_LABEL, Role } from '../core/models';
 import { Icon } from '../features/shared/ui';
+import { ChangePasswordDialog } from '../features/auth/change-password-dialog';
 
 export interface NavItem { label: string; link: string; icon: string; roles: Role[]; section: 'MAIN' | 'ADMINISTRATION' | 'ACCOUNT' }
 /** Role-aware navigation. SA sees account administration only; mission/evidence/AI screens never appear for SA. */
@@ -44,7 +45,7 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, Icon],
+  imports: [RouterOutlet, RouterLink, Icon, ChangePasswordDialog],
   template: `
     <a class="skip" href="#main">Skip to content</a>
     <div class="app">
@@ -73,7 +74,8 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
             <span class="avatar" aria-hidden="true">{{ ini() }}</span><span class="nm"><b>{{ user()?.displayName }}</b><small>{{ label() }}</small></span><ag-icon name="chevron" /></button>
             @if (menu()) { <div class="drop" role="menu"><a role="menuitem" routerLink="/profile" (click)="menu.set(false)">Profile & Security</a><button role="menuitem" type="button" (click)="logout()">Sign out</button></div> }</div>
         </header>
-        <main id="main" tabindex="-1"><router-outlet /></main>
+        <!-- No page mounts while a temporary password is in use: its API calls would only be refused. -->
+        <main id="main" tabindex="-1">@if (mustChange()) { <ag-change-password /> } @else { <router-outlet /> }</main>
       </div>
     </div>`,
   styles: `
@@ -124,7 +126,7 @@ export class Shell {
   isActive = (link: string) => navActive(link, this.url());
   title = signal('AeroGuard'); crumbs = signal<string[]>([]);
   now = signal(this.stamp());
-  user = this.auth.user; role = this.auth.role;
+  user = this.auth.user; role = this.auth.role; mustChange = this.auth.mustChangePassword;
   ini = computed(() => initials(this.user()?.displayName ?? ''));
   label = computed(() => (this.role() ? ROLE_LABEL[this.role()!] : ''));
   sections = computed(() => {

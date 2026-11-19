@@ -25,18 +25,13 @@ import { Icon } from '../shared/ui';
         @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
         <a class="forgot" routerLink="/recovery">Forgot password?</a>
         <button class="btn signin" type="submit" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign In' }}</button>
-        <a class="first" routerLink="/first-login">First sign-in with a temporary password</a> <a class="first" routerLink="/activate">SPHI account activation</a>
       </form>
-      <p class="auth-only">Authorized Access Only</p>
-      <div class="roles"><div><b>SA</b><span>Super Admin</span></div><div><b>SPHI</b><span>Supervising PHI</span></div><div><b>PHI</b><span>Public Health Inspector</span></div></div>
     </app-auth-split>`,
   styles: `
     .welcome { font-size: 26px; margin: 0; span { display: block; font-size: 46px; font-style: italic; color: var(--ag-primary); } } .sub { color: var(--ag-muted); margin: 0 0 1.25rem; }
     .fld { position: relative; ag-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ag-primary); font-size: 20px; pointer-events: none; } input { padding-left: 42px; } } .pw { position: relative; } .eye { position: absolute; right: 8px; top: 6px; min-height: 32px; border: 0; background: none; color: var(--ag-primary); font-weight: 600; cursor: pointer; }
-    .forgot { display: block; text-align: right; margin: .5rem 0 1rem; color: var(--ag-primary); font-weight: 600; } .first { display: block; text-align: center; margin-top: .75rem; color: var(--ag-primary); font-size: 14px; }
+    .forgot { display: block; text-align: right; margin: .5rem 0 1rem; color: var(--ag-primary); font-weight: 600; }
     .signin { width: 100%; justify-content: center; font-size: 18px; border-radius: 999px; min-height: 52px; }
-    .auth-only { text-align: center; color: var(--ag-muted); font-size: 14px; margin: 1.25rem 0 .75rem; }
-    .roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; text-align: center; div { border: 1px solid var(--ag-border); border-radius: 10px; padding: .5rem; display: grid; } span { font-size: 12px; color: var(--ag-muted); } }
     .demo { margin-top: 1rem; white-space: normal; }`,
 })
 export class LoginPage {

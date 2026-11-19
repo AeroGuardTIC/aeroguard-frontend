@@ -4,9 +4,10 @@ export const ROLE_LABEL: Record<Role, string> = { SA: 'Super Admin', SPHI: 'SPHI
 /** Backend RoleKeys: SUPER_ADMIN, SPH, PHI. */
 export function roleFromKey(key: string): Role | null { return key === 'SUPER_ADMIN' ? 'SA' : key === 'SPH' ? 'SPHI' : key === 'PHI' ? 'PHI' : null; }
 
-export interface User { uid: string; displayName: string; role: Role }
+/** mustChangePassword: signed in with a temporary password; only the password-change dialog is available. */
+export interface User { uid: string; displayName: string; role: Role; mustChangePassword?: boolean; email?: string | null }
 export interface Session { accessToken: string; user: User }
-export interface UserProfileDto { publicUid: string; roleKey: string; displayName: string; accountStatus: string }
+export interface UserProfileDto { publicUid: string; roleKey: string; displayName: string; accountStatus: string; mustChangePassword?: boolean; email?: string | null }
 export interface AuthResponseDto { accessToken: string; accessTokenExpiresAtUtc: string; tokenType: string; user: UserProfileDto }
 
 export interface MissionDto { code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string }

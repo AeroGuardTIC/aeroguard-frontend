@@ -52,6 +52,64 @@ describe('shell and role navigation', () => {
   });
 });
 
+import { Observable, of } from 'rxjs';
+import { Session } from '../core/models';
+describe('temporary password: password-change dialog', () => {
+  const pending: Session = { accessToken: 'restricted', user: { uid: 'AG-000003', displayName: 'Test PHI', role: 'PHI', mustChangePassword: true, email: 'phi@aeroguard.test' } };
+  class PendingAuth extends MockAuthApi {
+    changed: string[] = [];
+    override login(): Observable<Session> { return of(pending); }
+    override refresh(): Observable<Session> { return of(pending); } // a reload restores the same restricted session
+    override changePassword(current: string, next: string, email: string): Observable<Session> { this.changed.push(`${current}>${next}>${email}`); return of({ accessToken: 'normal', user: { ...pending.user, mustChangePassword: false, email } }); }
+  }
+  async function start(how: 'login' | 'reload') {
+    const api = new PendingAuth();
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: AuthApi, useValue: api }, { provide: DataApi, useClass: MockDataApi }] });
+    const auth = TestBed.inject(AuthService);
+    if (how === 'login') await auth.login('AG-000003', 'temp'); else await auth.restore();
+    const f = TestBed.createComponent(App); f.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/dashboard'); await f.whenStable(); f.detectChanges();
+    return { f, api, el: f.nativeElement as HTMLElement };
+  }
+  const type = (el: HTMLElement, id: string, v: string) => { const i = el.querySelector<HTMLInputElement>('#' + id)!; i.value = v; i.dispatchEvent(new Event('input')); };
+
+  for (const how of ['login', 'reload'] as const) {
+    it(`after ${how}, the dialog replaces the page and no screen is mounted`, async () => {
+      const { el } = await start(how);
+      expect(el.querySelector('ag-change-password dialog')).not.toBeNull();
+      expect(el.querySelector('main router-outlet')).toBeNull();
+      expect(el.querySelector('main app-dashboard')).toBeNull();
+    });
+  }
+  const submit = async (f: { whenStable(): Promise<unknown>; detectChanges(): void }, el: HTMLElement) => {
+    el.querySelector<HTMLButtonElement>('ag-change-password button[type=submit]')!.click(); await f.whenStable(); f.detectChanges();
+    return Array.from(el.querySelectorAll('ag-change-password [role=alert]')).map(a => a.textContent).join(' | ');
+  };
+  it('prefills the Gmail field and flags a non-Gmail address at once', async () => {
+    const { f, el } = await start('login'); f.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('#cp-gmail')!.value).toBe('phi@aeroguard.test');
+    expect(el.querySelector('#cp-gmail')!.getAttribute('aria-invalid')).toBe('true');
+  });
+  it('enforces every password rule and the Gmail rule before sending, then continues after a valid change', async () => {
+    const { f, api, el } = await start('login');
+    type(el, 'cp-current', 'temp-password-xyz');
+    for (const [pw, why] of [['short-pw', 'under 15'], ['aaaaaaaaaaaaaab', '2 different characters'], ['temp-password-xyz', 'same as temporary'], ['x'.repeat(129) + 'abc', 'over 128']]) {
+      type(el, 'cp-next', pw); type(el, 'cp-confirm', pw);
+      expect(await submit(f, el), why).toContain('password requirements');
+    }
+    type(el, 'cp-next', 'my-own-long-password-1'); type(el, 'cp-confirm', 'my-own-long-password-2');
+    expect(await submit(f, el), 'mismatch').toContain('password requirements');
+    type(el, 'cp-confirm', 'my-own-long-password-1');
+    const gmailOnly = await submit(f, el);
+    expect(gmailOnly, 'non-Gmail').toContain('Gmail'); expect(gmailOnly).not.toContain('password requirements');
+    expect(el.querySelectorAll('ag-change-password [role=alert]').length, 'one message, not two').toBe(1);
+    type(el, 'cp-gmail', 'test.phi@gmail.com');
+    await submit(f, el);
+    expect(api.changed).toEqual(['temp-password-xyz>my-own-long-password-1>test.phi@gmail.com']);
+    expect(el.querySelector('ag-change-password')).toBeNull(); expect(el.querySelector('main router-outlet')).not.toBeNull();
+  });
+});
+
 import { navActive } from './shell';
 describe('sidebar active state', () => {
   it('assigns flight-scoped URLs to Evidence/AI/Review rather than Flights', () => {

@@ -177,6 +177,14 @@ describe('auth interceptor', () => {
     http.get('/api/v1/missions').subscribe(); expect(ctl.expectOne('/api/v1/missions').request.headers.get('Authorization')).toBe('Bearer fresh');
     http.get('/other').subscribe(); expect(ctl.expectOne('/other').request.headers.has('Authorization')).toBe(false);
   });
+  it('sends the token to change-password but not to the anonymous auth calls, and never retries change-password', async () => {
+    const { http, ctl, auth } = setup(true); await auth.restore();
+    http.post('/api/v1/auth/change-password', {}).subscribe({ error: () => undefined });
+    const cp = ctl.expectOne('/api/v1/auth/change-password'); expect(cp.request.headers.get('Authorization')).toBe('Bearer fresh');
+    cp.flush({}, { status: 401, statusText: 'x' }); await new Promise(r => setTimeout(r, 20));
+    ctl.expectNone('/api/v1/auth/change-password'); // no refresh-and-retry loop
+    http.post('/api/v1/auth/login', {}).subscribe(); expect(ctl.expectOne('/api/v1/auth/login').request.headers.has('Authorization')).toBe(false);
+  });
   it('on 401 refreshes once, retries the request, and keeps the session', async () => {
     const { http, ctl, auth } = setup(true); let got = '';
     http.get('/api/v1/missions').subscribe(v => (got = JSON.stringify(v)));

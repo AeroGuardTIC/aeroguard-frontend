@@ -108,6 +108,25 @@ describe('real HTTP adapters (contract from backend source)', () => {
     expect(readCsrf('x=1; __Secure-ag_csrf=abc123')).toBe('abc123');
     auth.logout().subscribe(); const r = ctl.expectOne('/api/v1/auth/logout'); expect(r.request.withCredentials).toBe(true); expect(r.request.headers.has('X-CSRF-Token')).toBe(true); r.flush(null);
   });
+  it('refresh makes no request when there is no CSRF cookie (signed out)', () => {
+    const { auth, ctl } = http(); document.cookie = '__Secure-ag_csrf=; Max-Age=0';
+    let status = 0; auth.refresh().subscribe({ error: e => (status = e.status) });
+    ctl.expectNone('/api/v1/auth/refresh'); expect(status).toBe(401);
+  });
+  it('change-password posts current/new password with credentials and maps the unrestricted session', () => {
+    const { auth, ctl } = http(); let pending: boolean | undefined = true;
+    auth.changePassword('temp', 'a-new-long-password', 'me@gmail.com').subscribe(s => (pending = s.user.mustChangePassword));
+    const r = ctl.expectOne('/api/v1/auth/change-password'); expect(r.request.method).toBe('POST'); expect(r.request.withCredentials).toBe(true);
+    expect(r.request.body).toEqual({ currentPassword: 'temp', newPassword: 'a-new-long-password', email: 'me@gmail.com' });
+    r.flush({ accessToken: 't2', accessTokenExpiresAtUtc: '', tokenType: 'Bearer', user: { publicUid: 'AG-000003', roleKey: 'PHI', displayName: 'n', accountStatus: 'ACTIVE', mustChangePassword: false } });
+    expect(pending).toBe(false);
+  });
+  it('a temporary-password login is mapped as mustChangePassword', () => {
+    const { auth, ctl } = http(); let pending: boolean | undefined;
+    auth.login('AG-000003', 'temp').subscribe(s => (pending = s.user.mustChangePassword));
+    ctl.expectOne('/api/v1/auth/login').flush({ accessToken: 't', accessTokenExpiresAtUtc: '', tokenType: 'Bearer', user: { publicUid: 'AG-000003', roleKey: 'PHI', displayName: 'n', accountStatus: 'ACTIVE', mustChangePassword: true } });
+    expect(pending).toBe(true);
+  });
   it('first-login uses temporaryPassword/newPassword fields', () => {
     const { auth, ctl } = http(); auth.firstLogin('U', 't', 'n').subscribe();
     expect(ctl.expectOne('/api/v1/auth/first-login').request.body).toEqual({ identifier: 'U', temporaryPassword: 't', newPassword: 'n' });

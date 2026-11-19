@@ -16,6 +16,7 @@ import { TempSecret } from './temp-secret';
   template: `
     <ag-hero eyebrow="SPHI · Supervised account administration" title="PHI Directory & Account Provisioning" sub="Manage individual PHI accounts only within your assigned group." tag="Supervisor scope" link="/sphi/work-center" linkLabel="View Work Center" />
     <ag-mock />
+    <!-- Only the directory depends on the list endpoint; provisioning must stay usable while that endpoint is missing. -->
     <app-state [loading]="d.loading()" [error]="d.error()" (retry)="d.retry()">
       <div class="kpis">
         <ag-kpi icon="users" label="Assigned PHIs" [value]="phis().length" note="Current group" />
@@ -23,13 +24,16 @@ import { TempSecret } from './temp-secret';
         <ag-kpi icon="clock" label="Onboarding pending" [value]="n('PENDING')" note="Initial credential" />
         <ag-kpi icon="lock" label="Disabled accounts" [value]="n('DISABLED')" note="Managed with audit record" />
       </div>
+    </app-state>
       <div class="split2">
         <ag-panel title="Assigned PHI accounts" [tag]="shown().length + ' scoped accounts'">
+          @if (!d.data()) { <p class="muted">The account list is not available.</p> } @else {
           <div class="toolbar"><div><label for="q">Search UID, name or email</label><div class="ico-input"><ag-icon name="search" /><input id="q" #q (input)="query.set(q.value)" placeholder="UID, name or email" /></div></div></div>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">PHI accounts</caption>
             <thead><tr><th>UID</th><th>Name</th><th>Email</th><th>Status</th><th>Last login</th><th>Action</th></tr></thead>
             <tbody>@for (r of shown(); track r.uid) { <tr><td><b>{{ r.uid }}</b></td><td>{{ r.name }}</td><td>{{ r.email }}</td><td><span [class]="'pill ' + tone(r.status)">{{ r.status }}</span></td><td>{{ r.lastLogin ?? 'Not yet' }}</td>
               <td><a [routerLink]="['/sphi/phis', r.uid, 'security']">Security</a></td></tr> }</tbody></table></div>
+          }
         </ag-panel>
         <div class="stack">
           <ag-panel title="Provision PHI" tag="SPHI only" tone="blue">
@@ -48,7 +52,6 @@ import { TempSecret } from './temp-secret';
           </ag-panel>
         </div>
       </div>
-    </app-state>
     @if (created(); as c) { <app-temp-secret [uid]="c.publicUid" [secret]="c.temporaryPassword" [mock]="api.isMock" (closed)="created.set(null)" /> }`,
   styles: `.stack { display: grid; gap: 1rem; }`,
 })
