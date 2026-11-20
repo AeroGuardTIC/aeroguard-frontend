@@ -46,7 +46,7 @@ export class BoxedFrame {
   selector: 'app-video-analysis',
   imports: [Hero, Panel, StateView, MockNote, Icon, BoxedFrame],
   template: `
-    <ag-hero eyebrow="Evidence · Video analysis" [title]="video()?.originalFileName ?? 'Video analysis'" [sub]="'Flight ' + code + '. Play the whole video with findings marked, or jump to a finding.'" tag="Post-flight video" [link]="'/flights/' + code + '/media'" linkLabel="Back to evidence" />
+    <ag-hero [subject]="(video()?.originalFileName ?? 'Video') + ' · Flight ' + code" eyebrow="Evidence · Video analysis" [title]="video()?.originalFileName ?? 'Video analysis'" [sub]="'Flight ' + code + '. Play the whole video with findings marked, or jump to a finding.'" tag="Post-flight video" [link]="'/flights/' + code + '/media'" linkLabel="Back to evidence" />
     <ag-mock text="Findings from the MOCK engine are synthetic boxes, not AI." />
     <p class="note-box warn" role="note"><ag-icon name="alert" /><span><b>Potential risks found by AI. Not confirmed.</b> A PHI must review every finding before it is treated as a breeding site.</span></p>
 

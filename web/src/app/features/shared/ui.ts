@@ -98,23 +98,23 @@ export class Kpi {
 })
 export class Panel { title = input.required<string>(); tag = input(''); tone = input<'green' | 'blue'>('green'); }
 
-/** Approved hero banner: eyebrow, title, sub, dark pill tag and white action link. */
+/**
+ * Page header row. The image banner was removed from every screen (Thikal, 2026-11-20): the top bar already names the
+ * page. What remains is the record the page is about (subject, e.g. a flight code) and the page's action link.
+ * title/sub/eyebrow/tag are still accepted so the 25 screens need no edit, but they are no longer shown.
+ */
 @Component({
   selector: 'ag-hero',
   imports: [RouterLink],
-  template: `<div class="hero">
-      <div class="t">@if (eyebrow()) { <p class="eb">{{ eyebrow() }}</p> }<h1>{{ title() }}</h1>@if (sub()) { <p class="sub">{{ sub() }}</p> }</div>
-      <div class="r">@if (tag()) { <span class="tag">{{ tag() }}</span> }@if (link()) { <a class="act" [routerLink]="link()">{{ linkLabel() }}</a> }</div></div>`,
-  styles: `.hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; color: #fff; border-radius: 14px; padding: 1.25rem 1.5rem; min-height: 132px; position: relative; overflow: hidden;
-      background: linear-gradient(90deg, #06311f 0%, rgb(8 58 38 / 92%) 45%, rgb(11 74 48 / 0%) 78%), url(/assets/login-hero.jpg) right 30px top -70px / 400px auto no-repeat, #0b4a30; }
-    .hero::after { content: ''; position: absolute; right: 22%; top: 18%; width: 90px; height: 90px; border: 2px solid rgb(61 220 87 / 35%); border-radius: 50%; pointer-events: none; }
-    .t { position: relative; z-index: 1; max-width: 62ch; } .eb { margin: 0 0 .3rem; font-size: 11px; letter-spacing: .22em; font-weight: 700; opacity: .9; text-transform: uppercase; } h1 { font-size: 28px; line-height: 1.15; margin: 0; } .sub { margin: .4rem 0 0; opacity: .92; font-size: 15px; }
-    .r { display: flex; gap: .6rem; align-items: center; position: relative; z-index: 1; flex-wrap: wrap; } .tag { border: 1px solid rgb(255 255 255 / 45%); background: rgb(0 0 0 / 35%); border-radius: 8px; padding: .35rem .7rem; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-    .act { background: #fff; color: var(--ag-primary-hover); text-decoration: none; font-weight: 700; font-size: 13px; padding: .5rem .9rem; border-radius: 8px; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); transition: transform var(--ag-t-press) var(--ag-ease-out), background-color var(--ag-t-fast) ease; } .act:active { transform: scale(var(--ag-press)); } @media (hover: hover) and (pointer: fine) { .act:hover { background: var(--ag-primary-soft); } }
-    @media (max-width: 767px) { h1 { font-size: 22px; } .hero::after { display: none; } }`,
+  template: `@if (subject() || link()) {
+      <div class="bar">@if (subject()) { <p class="subject">{{ subject() }}</p> }@if (link()) { <a class="btn outline" [routerLink]="link()">{{ linkLabel() }}</a> }</div> }`,
+  styles: `.bar { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; } .bar a { margin-left: auto; }
+    .subject { margin: 0; font-weight: 700; font-size: 18px; overflow-wrap: anywhere; min-width: 0; }`,
 })
 export class Hero {
   title = input.required<string>(); sub = input(''); eyebrow = input(''); tag = input(''); link = input(''); linkLabel = input('');
+  /** Which record this page shows (flight, mission, file). The only text the header still displays. */
+  subject = input('');
 }
 
 import { inject } from '@angular/core';

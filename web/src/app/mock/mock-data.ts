@@ -4,7 +4,7 @@ import { AuthService } from '../core/auth.service';
 import { DataApi, blocked } from '../core/data.api';
 import { isVisible } from '../core/notifications';
 
-import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportRow, Role, ReviewFrame, ReviewVersionDto, ShareRow, Verdict } from '../core/models';
+import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportRow, Role, ReviewFrame, ReviewVersionDto, ShareRow, Verdict } from '../core/models';
 
 const now = () => new Date().toISOString();
 const fail = (status: number, code: string) => throwError(() => ({ status, error: { code } }));
@@ -113,7 +113,22 @@ export class MockDataApi extends DataApi {
       history: [...cur.history, { action: 'Resolved', effectiveVerdict, reason: reason.trim(), actorPublicUid: this.auth.user()?.uid ?? 'SPHI-0001', occurredAtUtc: now() }] };
     this.disputesDb = this.disputesDb.map(x => (x.id === id ? next : x)); return of(next).pipe(delay(80));
   }
-  dashboard() { return of({ scope: 'MOCK', unitCode: 'DEMO', missionsByState: { Active: 1, Draft: 1, Completed: 1 }, flightsByState: { Planned: 1 + this.flightsAdded.length, Uploaded: 2, Analyzed: 1 }, images: 18, videos: 1, extractedFrames: 12, realDetections: 0, mockDetections: 5, notAvailable: ['reports', 'review'] }).pipe(delay(80)); }
+  /** Synthetic dashboard. The mission filter narrows the mission list; the counts are the same demo values for any selection. */
+  dashboard(filter: DashboardFilter = {}) {
+    const all = this.missionsDb.map(m => ({ code: m.code, name: m.name, state: m.state }));
+    const selected = all.filter(m => (!filter.missionCode || m.code === filter.missionCode) && (!filter.missionName || m.name.trim().toLowerCase() === filter.missionName.trim().toLowerCase()));
+    return of<DashboardDto>({
+      scope: 'MOCK', unitCode: 'DEMO', missionsByState: { Active: 1, Draft: 1, Completed: 1 }, flightsByState: { Planned: 1 + this.flightsAdded.length, Uploaded: 2, Analyzed: 1 },
+      images: 18, videos: 1, extractedFrames: 12, realDetections: 0, mockDetections: 5, notAvailable: ['reports'],
+      selectedMissions: selected, availableMissions: all,
+      reviewOutcomes: { findings: 5, notReviewed: 2, correct: 1, falsePositive: 0, wrongClass: 0, unsure: 0, disputed: 2 },
+      recentActivity: [
+        { action: 'MEDIA_UPLOADED', missionCode: 'AG-2026-017', missionName: 'Canal bank survey', flightCode: 'AG-FLT-034', actorPublicUid: 'PHI-0001', occurredAtUtc: new Date(Date.now() - 8 * 60_000).toISOString() },
+        { action: 'AI_JOB_CREATED', missionCode: 'AG-2026-017', missionName: 'Canal bank survey', flightCode: 'AG-FLT-034', actorPublicUid: 'PHI-0001', occurredAtUtc: new Date(Date.now() - 15 * 60_000).toISOString() },
+        { action: 'REVIEW_DISPUTE_OPENED', missionCode: 'AG-2026-017', missionName: 'Canal bank survey', flightCode: 'AG-FLT-034', actorPublicUid: 'PHI-0002', occurredAtUtc: new Date(Date.now() - 32 * 60_000).toISOString() },
+      ],
+    }).pipe(delay(80));
+  }
   missions(search = '', state = '') {
     const q = search.toLowerCase();
     const items = this.missionsDb.filter(m => (!q || (m.name + m.code + m.locationName).toLowerCase().includes(q)) && (!state || m.state === state));

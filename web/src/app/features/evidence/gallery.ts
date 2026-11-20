@@ -14,7 +14,7 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
   selector: 'app-gallery',
   imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink],
   template: `
-    <ag-hero eyebrow="Evidence · Media & extracted frames" [title]="'Evidence · ' + code" sub="Uploaded media and frames extracted from video, with timestamps. GPS is shown only when the server supplies it." tag="Private evidence" [link]="'/flights/' + code + '/upload'" linkLabel="Upload more" />
+    <ag-hero [subject]="'Flight ' + code" eyebrow="Evidence · Media & extracted frames" [title]="'Evidence · ' + code" sub="Uploaded media and frames extracted from video, with timestamps. GPS is shown only when the server supplies it." tag="Private evidence" [link]="'/flights/' + code + '/upload'" linkLabel="Upload more" />
     <ag-mock />
     <app-state [loading]="media.loading()" [error]="media.error()" [empty]="media.data()?.length === 0" (retry)="media.retry()">
       <div class="kpis">

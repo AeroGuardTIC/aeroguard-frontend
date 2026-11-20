@@ -2,12 +2,12 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
   readonly isMock: boolean = false;
-  abstract dashboard(): Observable<DashboardDto>;
+  abstract dashboard(filter?: DashboardFilter): Observable<DashboardDto>;
   abstract missions(search?: string, state?: string, page?: number, pageSize?: number): Observable<PagedResult<MissionDto>>;
   abstract mission(code: string): Observable<MissionDto>;
   abstract createMission(m: MissionInput): Observable<MissionDto>;
@@ -63,7 +63,12 @@ export class HttpDataApi extends DataApi {
   private b = environment.apiBaseUrl;
   private idem = () => ({ 'Idempotency-Key': newKey() });
   /** Uncommitted backend work in progress (BE-6) at the time of inspection; 404 here means "not deployed yet". */
-  dashboard() { return this.http.get<DashboardDto>(`${this.b}/dashboard`); }
+  dashboard(filter: DashboardFilter = {}) {
+    const q = new URLSearchParams();
+    if (filter.missionCode) q.set('missionCode', filter.missionCode);
+    if (filter.missionName) q.set('missionName', filter.missionName);
+    return this.http.get<DashboardDto>(`${this.b}/dashboard${q.size ? '?' + q : ''}`);
+  }
   missions(search = '', state = '', page = 1, pageSize = 20) {
     const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (search) q.set('search', search); if (state) q.set('state', state);

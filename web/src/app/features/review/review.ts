@@ -32,7 +32,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
   selector: 'app-review',
   imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink],
   template: `
-    <ag-hero eyebrow="Human verification · Flight-scoped" title="Review candidate evidence" sub="Compare the source frame with the AI annotation, then record a reviewer decision for every detection." [tag]="'Flight ' + code" />
+    <ag-hero [subject]="'Flight ' + code" eyebrow="Human verification · Flight-scoped" title="Review candidate evidence" sub="Compare the source frame with the AI annotation, then record a reviewer decision for every detection." [tag]="'Flight ' + code" />
     @if (!api.isMock) {
       <p class="note-box warn" role="status"><b>BACKEND INTEGRATION DEFERRED:</b> there is no review endpoint yet, so verdicts cannot be recorded and nothing is shown as reviewed.</p>
     } @else {

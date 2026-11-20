@@ -11,7 +11,7 @@ export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'F
   selector: 'app-upload',
   imports: [Hero, Kpi, Panel, RouterLink, MockNote, Icon],
   template: `
-    <ag-hero eyebrow="Post-flight · Evidence upload" [title]="'Upload evidence · ' + code" sub="Upload private drone video (MP4/MOV) and images (JPEG/PNG) to an authorized flight. Uploading never triggers AI." tag="MOV · MP4 · JPG · PNG" [link]="'/flights/' + code + '/media'" linkLabel="View evidence" />
+    <ag-hero [subject]="'Flight ' + code" eyebrow="Post-flight · Evidence upload" [title]="'Upload evidence · ' + code" sub="Upload private drone video (MP4/MOV) and images (JPEG/PNG) to an authorized flight. Uploading never triggers AI." tag="MOV · MP4 · JPG · PNG" [link]="'/flights/' + code + '/media'" linkLabel="View evidence" />
     <ag-mock text="Files are validated here but NOT transferred anywhere." />
     <div class="kpis">
       <ag-kpi icon="flights" label="Selected flight" [value]="code" note="Authorized flight" />

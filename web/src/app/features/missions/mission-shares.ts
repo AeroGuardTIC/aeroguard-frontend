@@ -10,7 +10,7 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
   selector: 'app-mission-shares',
   imports: [Hero, Kpi, Panel, StateView, ConfirmDialog, MockNote, Icon],
   template: `
-    <ag-hero eyebrow="Mission access · Group-scoped sharing" title="Mission Sharing & Access Controls" sub="Grant access to authorized PHIs within the original group. Every grant is mission-specific." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
+    <ag-hero [subject]="'Mission ' + code" eyebrow="Mission access · Group-scoped sharing" title="Mission Sharing & Access Controls" sub="Grant access to authorized PHIs within the original group. Every grant is mission-specific." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
     <ag-mock text="Grants are simulated and give no real permission to anyone." />
     <app-state [loading]="s.loading()" [error]="s.error()" (retry)="s.retry()">
       <div class="kpis">

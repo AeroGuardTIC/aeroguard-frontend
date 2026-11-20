@@ -22,7 +22,19 @@ export interface AnalysisJobDto { id: string; flightCode: string; missionCode: s
 /** One frozen source of a job (GET /ai-jobs/{id} only; lists omit items). */
 export interface AnalysisItemDto { id: string; ordinal: number; mediaId: string | null; frameId: string | null }
 export interface DetectionDto { id: number; jobId: string; sourceMediaId: string | null; sourceFrameId: string | null; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; coordinateFrame: string; provenance: string; engineName: string | null; modelName: string | null; modelVersion: string | null }
-export interface DashboardDto { scope: string; unitCode: string; missionsByState: Record<string, number>; flightsByState: Record<string, number>; images: number; videos: number; extractedFrames: number; realDetections: number; mockDetections: number; notAvailable: string[] }
+export interface DashboardDto {
+  scope: string; unitCode: string; missionsByState: Record<string, number>; flightsByState: Record<string, number>; images: number; videos: number; extractedFrames: number;
+  /** Current findings only: per image/frame the newest run that analysed it. */
+  realDetections: number; mockDetections: number; notAvailable: string[];
+  /** Missions the counts cover, and every mission the picker can offer (whole scope). */
+  selectedMissions: DashboardMissionDto[]; availableMissions: DashboardMissionDto[];
+  reviewOutcomes: ReviewOutcomesDto; recentActivity: ActivityDto[];
+}
+export interface DashboardMissionDto { code: string; name: string; state: string }
+export interface ReviewOutcomesDto { findings: number; notReviewed: number; correct: number; falsePositive: number; wrongClass: number; unsure: number; disputed: number }
+export interface ActivityDto { action: string; missionCode: string; missionName: string; flightCode: string | null; actorPublicUid: string; occurredAtUtc: string }
+/** Dashboard scope: nothing = all missions; one mission by code; or every mission sharing a name. */
+export interface DashboardFilter { missionCode?: string; missionName?: string }
 export interface CreatedAccountDto { publicUid: string; roleKey: string; temporaryPassword: string }
 export interface AccountSummaryDto { publicUid: string; fullName: string; roleKey: string; accountStatus: string; organizationUnitCode: string | null }
 

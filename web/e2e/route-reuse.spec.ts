@@ -33,8 +33,8 @@ test.describe('in-place route parameter changes', () => {
     await go(page, '/flights/AG-FLT-034/upload'); await expect(page.locator('.kpi-card strong').first()).toHaveText('AG-FLT-034');
     await page.getByRole('button', { name: 'Select files' }).waitFor();
     await go(page, '/flights/AG-FLT-035/upload'); await expect(page.locator('.kpi-card strong').first()).toHaveText('AG-FLT-035'); await expect(page.locator('h1, .top h1').first()).toBeVisible();
-    await go(page, '/flights/AG-FLT-034/analysis'); await expect(page.getByText('AI analysis · AG-FLT-034')).toBeVisible();
-    await go(page, '/flights/AG-FLT-035/analysis'); await expect(page.getByText('AI analysis · AG-FLT-035')).toBeVisible();
+    await go(page, '/flights/AG-FLT-034/analysis'); await expect(page.locator('.subject')).toHaveText('Flight AG-FLT-034');
+    await go(page, '/flights/AG-FLT-035/analysis'); await expect(page.locator('.subject')).toHaveText('Flight AG-FLT-035');
   });
 
   test('query-only changes (mission search) keep the screen instead of recreating it', async ({ page }) => {

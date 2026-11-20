@@ -8,7 +8,7 @@ import { Hero, MockNote, Panel } from '../shared/ui';
   selector: 'app-mission-activity',
   imports: [Hero, Panel, MockNote],
   template: `
-    <ag-hero eyebrow="Mission activity · Redacted audit" title="Mission Activity" sub="Redacted mission activity for authorized readers." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
+    <ag-hero [subject]="'Mission ' + code" eyebrow="Mission activity · Redacted audit" title="Mission Activity" sub="Redacted mission activity for authorized readers." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
     <ag-mock text="Presentation-only sample. The mission audit endpoint is HELD." />
     <ag-panel title="Mission-scoped audit timeline" tag="Redacted · read-only">
       @if (api.isMock) {

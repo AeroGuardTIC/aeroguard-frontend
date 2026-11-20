@@ -12,7 +12,7 @@ export const FLIGHT_NOTE_MAX = 200;
   selector: 'app-mission-flights',
   imports: [Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon],
   template: `
-    <ag-hero eyebrow="Flight records · Post-flight capture" title="Mission Flight Records" sub="Mission-scoped flight history. This screen never controls or launches the drone." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
+    <ag-hero [subject]="'Mission ' + code" eyebrow="Flight records · Post-flight capture" title="Mission Flight Records" sub="Mission-scoped flight history. This screen never controls or launches the drone." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
     <ag-mock />
     <app-state [loading]="f.loading()" [error]="f.error()" (retry)="f.retry()">
       <div class="kpis">

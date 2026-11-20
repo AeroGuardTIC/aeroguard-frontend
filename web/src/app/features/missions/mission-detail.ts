@@ -12,7 +12,7 @@ import { stateTone } from './missions';
   selector: 'app-mission-detail',
   imports: [ReactiveFormsModule, Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog],
   template: `
-    <ag-hero eyebrow="Mission overview · Post-flight evidence" [title]="'Mission ' + code" sub="Trace mission flights, captured imagery and authorized sharing in one workspace." [tag]="m.data()?.isOwner ? 'PHI owner' : 'Unit access'" link="/missions" linkLabel="View all missions" />
+    <ag-hero [subject]="'Mission ' + code" eyebrow="Mission overview · Post-flight evidence" [title]="'Mission ' + code" sub="Trace mission flights, captured imagery and authorized sharing in one workspace." [tag]="m.data()?.isOwner ? 'PHI owner' : 'Unit access'" link="/missions" linkLabel="View all missions" />
     <ag-mock />
     <app-state [loading]="m.loading()" [error]="m.error()" (retry)="m.retry()">
       @if (m.data(); as x) {

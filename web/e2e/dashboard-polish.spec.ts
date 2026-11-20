@@ -61,8 +61,10 @@ test.describe('dashboard polish pilot', () => {
     await login(page, 'PHI');
     const pill = page.locator('.pill').first();
     expect(await pill.evaluate(e => getComputedStyle(e, '::before').content)).toBe('""');
-    const heroBottom = await page.locator('ag-hero').boundingBox(); const note = await page.locator('.mockbar').first().boundingBox(); const kpi = await page.locator('.kpi-card').first().boundingBox();
-    expect(note!.y - (heroBottom!.y + heroBottom!.height)).toBeGreaterThanOrEqual(10);
-    expect(kpi!.y - (note!.y + note!.height)).toBeGreaterThanOrEqual(10);
+    // The dashboard has no banner (Thikal, 2026-11-20): MOCK note, then the scope picker, then the KPIs.
+    const note = await page.locator('.mockbar').first().boundingBox(); const bar = await page.locator('.scopebar').boundingBox(); const kpi = await page.locator('.kpi-card').first().boundingBox();
+    expect(await page.locator('ag-hero').count()).toBe(0);
+    expect(bar!.y - (note!.y + note!.height)).toBeGreaterThanOrEqual(10);
+    expect(kpi!.y - (bar!.y + bar!.height)).toBeGreaterThanOrEqual(10);
   });
 });
