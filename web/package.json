@@ -11,7 +11,9 @@
     "check:prod": "ng build && node scripts-check-prod.mjs && node scripts-check-brand.mjs",
     "check:brand": "node scripts-check-brand.mjs",
     "e2e:build": "ng build --configuration development --output-path dist-e2e",
-    "e2e": "npm run e2e:build && playwright test"
+    "e2e": "npm run e2e:build && playwright test",
+    "e2e:real:build": "ng build --configuration http-dev --output-path dist-e2e-real",
+    "e2e:real": "npm run e2e:real:build && playwright test -c playwright.real.config.ts"
   },
   "private": true,
   "packageManager": "npm@11.6.0",

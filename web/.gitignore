@@ -45,3 +45,8 @@ Thumbs.db
 /dist-e2e/
 /test-results/
 /playwright-report/
+# Real-stack E2E: build, reports and per-run synthetic credentials/media
+/dist-e2e-real/
+/test-results-real/
+/playwright-report-real/
+/e2e-real/.auth/
