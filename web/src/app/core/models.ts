@@ -18,7 +18,9 @@ export interface MediaDto { id: string; flightCode: string; missionCode: string;
 export interface FrameDto { id: string; mediaId: string; frameIndex: number; timestampMs: number; sizeBytes: number }
 /** Short-lived same-origin URL a &lt;video&gt; element can load without the Bearer header. */
 export interface PlaybackUrlDto { url: string; expiresAtUtc: string }
-export interface AnalysisJobDto { id: string; flightCode: string; missionCode: string; selectionMode: string; state: string; itemCount: number; currentAttemptStates: Record<string, number>; requestedByPublicUid: string; createdAtUtc: string }
+export interface AnalysisJobDto { id: string; flightCode: string; missionCode: string; selectionMode: string; state: string; itemCount: number; currentAttemptStates: Record<string, number>; requestedByPublicUid: string; createdAtUtc: string; items?: AnalysisItemDto[] | null }
+/** One frozen source of a job (GET /ai-jobs/{id} only; lists omit items). */
+export interface AnalysisItemDto { id: string; ordinal: number; mediaId: string | null; frameId: string | null }
 export interface DetectionDto { id: number; jobId: string; sourceMediaId: string | null; sourceFrameId: string | null; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; coordinateFrame: string; provenance: string; engineName: string | null; modelName: string | null; modelVersion: string | null }
 export interface DashboardDto { scope: string; unitCode: string; missionsByState: Record<string, number>; flightsByState: Record<string, number>; images: number; videos: number; extractedFrames: number; realDetections: number; mockDetections: number; notAvailable: string[] }
 export interface CreatedAccountDto { publicUid: string; roleKey: string; temporaryPassword: string }
@@ -30,7 +32,9 @@ export interface AccountSummaryDto { publicUid: string; fullName: string; roleKe
 export type AccountStatus = 'ACTIVE' | 'PENDING' | 'DISABLED';
 export interface AccountRow { uid: string; name: string; email: string; role: Role; status: AccountStatus; lastLogin: string | null; unit: string | null }
 export interface ShareRow { uid: string; name: string; grant: 'OWNER' | 'EDITOR' | 'VIEWER'; status: 'ACTIVE' }
-export type Decision = 'CONFIRM' | 'NOT_BREEDING' | 'UNCERTAIN' | 'ESCALATE';
+/** S09 detection verdict (Thikal, 2026-11-19): a human judgement of the AI box, never a confirmed breeding site. */
+export type Verdict = 'CORRECT' | 'FALSE_POSITIVE' | 'WRONG_CLASS' | 'UNSURE';
+export type Decision = Verdict;
 export interface ReviewDetection { id: number; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; provenance: string; modelName: string; modelVersion: string }
 export type GpsState = "ABSENT" | "UNVERIFIED" | "CAMERA_ONLY";
 export interface ReviewFrame { id: string; name: string; timestampMs: number; gps: GpsState; detections: ReviewDetection[] }
@@ -41,5 +45,17 @@ export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MIS
 export interface NotificationRow { id: string; text: string; read: boolean; link: string; category: NotificationCategory; audience: Role[]; recipients?: string[]; missionCode?: string }
 export interface AnalyticsDto { byClass: Record<string, number>; byFlight: Record<string, number>; reviewed: number; pending: number }
 
-export type DisputeOutcome = "CONFIRM_RISK" | "NO_SUPPORTED_CANDIDATE" | "KEEP_PENDING";
-export interface DisputeRow { id: string; claim: string; confidence: number; status: "OPEN" | "RESOLVED"; frameId: string; detectionId: number; reviews: { phi: string; version: string; note: string }[]; history: { time: string; actor: string; event: string }[] }
+// ---- S09 human review (backend ReviewController) ----
+export interface ReviewVersionDto { reviewerPublicUid: string; versionNo: number; verdict: Verdict; comment: string | null; createdAtUtc: string; isCurrent: boolean; isMine: boolean }
+export interface DisputeSummaryDto { id: string; state: 'Open' | 'Resolved'; effectiveVerdict: Verdict | null; openedAtUtc: string; updatedAtUtc: string; version: string }
+/** All review evidence for one detection; myCurrentVersion is the expectedVersion for the caller's next save. */
+export interface DetectionReviewsDto { detectionId: number; myCurrentVersion: number; versions: ReviewVersionDto[]; dispute: DisputeSummaryDto | null }
+export interface DisputeEventDto { action: 'Opened' | 'Resolved' | 'Reopened'; effectiveVerdict: Verdict | null; reason: string | null; actorPublicUid: string; occurredAtUtc: string }
+export interface DisputeDto {
+  id: string; state: 'Open' | 'Resolved'; effectiveVerdict: Verdict | null; version: string; openedAtUtc: string; updatedAtUtc: string;
+  detectionId: number; jobId: string; missionCode: string; flightCode: string; className: string; confidence: number; provenance: string;
+  /** videoMediaId: the video a frame belongs to, so the dispute can open that video's analysis page. */
+  sourceMediaId: string | null; sourceFrameId: string | null; videoMediaId: string | null; timestampMs: number | null;
+  xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number;
+  currentVerdicts: ReviewVersionDto[]; history: DisputeEventDto[]; callerReviewed: boolean;
+}

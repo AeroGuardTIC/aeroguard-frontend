@@ -1,5 +1,5 @@
 import { DetectionDto, FrameDto } from '../../core/models';
-import { groupFindings, iou, isMockProvenance, timed, visibleAt } from './findings';
+import { chunk, groupFindings, iou, isMockProvenance, latestPerFrame, timed, visibleAt } from './findings';
 
 const frames: FrameDto[] = [0, 2000, 4000, 6000, 8000, 20000].map((t, i) => ({ id: 'f' + i, mediaId: 'v', frameIndex: i, timestampMs: t, sizeBytes: 1 }));
 let n = 0;
@@ -43,6 +43,23 @@ describe('video findings', () => {
     expect(visibleAt(items, 2400, 2000).length).toBe(2);
     expect(visibleAt(items, 3100, 2000).length).toBe(0);
     expect(visibleAt([], 0, 2000)).toEqual([]);
+  });
+
+  it('keeps, per frame, only the newest run that analysed it', () => {
+    const d = (id: number, frame: string, jobId: string) => ({ ...det(frame, 'tire', 0.5, 0), id, jobId });
+    const jobs = [
+      { id: 'old', createdAtUtc: '2026-11-19T10:00:00Z', frameIds: ['f0', 'f1', 'f2'] },
+      { id: 'new', createdAtUtc: '2026-11-19T11:00:00Z', frameIds: ['f1'] },   // re-analysed f1 only, found nothing
+      { id: 'batch2', createdAtUtc: '2026-11-19T10:00:01Z', frameIds: ['f3'] },
+    ];
+    const kept = latestPerFrame(jobs, [d(1, 'f0', 'old'), d(2, 'f1', 'old'), d(3, 'f3', 'batch2'), d(4, 'f2', 'old')]);
+    expect(kept.map(x => x.id)).toEqual([1, 3, 4]); // the old box on f1 is dropped: the newer run saw no risk there
+  });
+
+  it('splits frame ids into batches of at most the run limit', () => {
+    expect(chunk([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+    expect(chunk(Array.from({ length: 1200 }, (_, i) => i), 600).map(b => b.length)).toEqual([600, 600]);
+    expect(chunk([], 600)).toEqual([]);
   });
 
   it('computes IoU and reads provenance case-insensitively', () => {

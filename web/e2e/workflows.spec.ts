@@ -151,7 +151,7 @@ test.describe('PHI operations', () => {
     await page.getByRole('button', { name: 'Next frame' }).click(); await expect(page.getByText('2 / 4')).toBeVisible();
     await page.getByRole('button', { name: 'Previous frame' }).click(); await expect(page.getByText('1 / 4')).toBeVisible();
     const submit = page.getByRole('button', { name: /Submit review/ }); await expect(submit).toBeDisabled();
-    for (const group of await page.locator('fieldset').all()) await group.getByLabel('Confirm: breeding risk').check();
+    for (const group of await page.locator('fieldset').all()) await group.getByLabel('Correct detection').check();
     await expect(submit).toBeDisabled(); await page.getByLabel('Reviewer note (required)').fill('Water-holding tire needs a field check'); await expect(submit).toBeEnabled();
     await submit.click(); await expect(page.getByText('Recorded in this tab only (mock). Not saved to a server.')).toBeVisible();
     await page.getByRole('button', { name: 'Compare side by side' }).click(); await expect(page.getByText('Original source (immutable)')).toBeVisible();
@@ -181,15 +181,16 @@ test.describe('responsive navigation', () => {
 });
 
 test.describe('SPHI dispute resolution and report preview', () => {
-  test('dispute resolution needs an outcome and reason and is never persisted', async ({ page }) => {
+  test('dispute resolution needs an outcome and reason and records it in the history (mock)', async ({ page }) => {
     await login(page, 'SPHI'); await page.locator('aside nav a', { hasText: 'Work Center' }).click();
     await expect(page.locator('.top h1')).toHaveText('Work Center');
-    await expect(page.locator('.mockbar')).toContainText('NOT saved anywhere');
+    await expect(page.locator('.mockbar')).toContainText('kept in this tab only');
     const save = page.getByRole('button', { name: /Save resolution/ }); await expect(save).toBeDisabled();
-    await page.getByLabel('Confirm candidate risk').check(); await expect(save).toBeDisabled();
-    await page.getByLabel('Resolution reason (required)').fill('Documented reasoning from both reviews'); await expect(save).toBeEnabled();
-    await save.click(); await page.getByRole('dialog').getByRole('button', { name: 'Save (mock)' }).click();
-    await expect(page.getByText('Resolution recorded in this tab only (mock). Not saved.')).toBeVisible();
+    await page.getByRole('group', { name: 'Outcome' }).getByLabel('Correct detection').check(); await expect(save).toBeDisabled();
+    await page.getByLabel(/Reason \(required/).fill('Documented reasoning from both reviews'); await expect(save).toBeEnabled();
+    await save.click(); await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Resolution saved.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Scrollable table' })).toContainText('Documented reasoning from both reviews');
   });
   test('report page shows readiness criteria and an AeroGuard-branded sample PDF preview', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/reports'); await page.locator('#ms').selectOption('AG-2026-017');

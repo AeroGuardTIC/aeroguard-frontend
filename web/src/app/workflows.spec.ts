@@ -31,10 +31,10 @@ const text = (f: { nativeElement: HTMLElement }) => f.nativeElement.textContent!
 describe('multi-frame human review (mock)', () => {
   it('canSubmit needs a decision for every detection and a note within 500 characters', () => {
     const fr = { id: 'f', name: 'x', timestampMs: 0, detections: [{ id: 1 }, { id: 2 }] } as never;
-    expect(canSubmit(fr, { 1: 'CONFIRM' }, 'note')).toBe(false);
-    expect(canSubmit(fr, { 1: 'CONFIRM', 2: 'ESCALATE' }, '  ')).toBe(false);
-    expect(canSubmit(fr, { 1: 'CONFIRM', 2: 'ESCALATE' }, 'a'.repeat(501))).toBe(false);
-    expect(canSubmit(fr, { 1: 'CONFIRM', 2: 'ESCALATE' }, 'ok')).toBe(true);
+    expect(canSubmit(fr, { 1: 'CORRECT' }, 'note')).toBe(false);
+    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'UNSURE' }, '  ')).toBe(false);
+    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'UNSURE' }, 'a'.repeat(501))).toBe(false);
+    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'UNSURE' }, 'ok')).toBe(true);
   });
   it('navigates across several frames, tracks per-frame status and labels results as unsaved', async () => {
     TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ code: 'AG-FLT-034' })] });
@@ -44,7 +44,7 @@ describe('multi-frame human review (mock)', () => {
     c.go(1); await settle(f); expect(c.idx()).toBe(1); expect(text(f)).toContain('2 / 4');
     c.go(-1); await settle(f);
     const fr = c.cur()!; expect(c.ready()).toBe(false);
-    for (const d of fr.detections) c.pick(fr.id, d.id, 'CONFIRM');
+    for (const d of fr.detections) c.pick(fr.id, d.id, 'CORRECT');
     expect(c.status(fr)).toBe('IN_REVIEW'); expect(c.ready()).toBe(false); // note still missing
     c.setNote(fr.id, 'Water-holding tire, needs field check'); expect(c.ready()).toBe(true);
     c.submit(fr); await settle(f);
@@ -54,8 +54,8 @@ describe('multi-frame human review (mock)', () => {
   it('changing a decision after submit returns the frame to in-review', async () => {
     TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ code: 'F' })] });
     const f = TestBed.createComponent(Review); await settle(f); const c = f.componentInstance; const fr = c.cur()!;
-    for (const d of fr.detections) c.pick(fr.id, d.id, 'NOT_BREEDING'); c.setNote(fr.id, 'n'); c.submit(fr); await settle(f);
-    c.pick(fr.id, fr.detections[0].id, 'UNCERTAIN'); expect(c.status(fr)).toBe('IN_REVIEW');
+    for (const d of fr.detections) c.pick(fr.id, d.id, 'FALSE_POSITIVE'); c.setNote(fr.id, 'n'); c.submit(fr); await settle(f);
+    c.pick(fr.id, fr.detections[0].id, 'UNSURE'); expect(c.status(fr)).toBe('IN_REVIEW');
   });
 });
 
@@ -237,17 +237,32 @@ describe('GPS availability states', () => {
   });
 });
 
-describe('SPHI dispute resolution (mock)', () => {
-  it('requires an outcome and a reason, and keeps the result unsaved', async () => {
+describe('SPHI dispute resolution', () => {
+  it('requires a definite outcome and a reason, keeps reviewer verdicts and records history (mock)', async () => {
     TestBed.configureTestingModule({ providers: mockProviders() });
     const f = TestBed.createComponent(WorkCenter); await settle(f); const c = f.componentInstance;
-    expect(c.count('OPEN')).toBe(2); expect(text(f)).toContain('NOT saved anywhere');
-    c.outcome.set('CONFIRM_RISK'); c.reason.set(''); c.save(); await settle(f); expect(c.count('RESOLVED')).toBe(0);
-    c.reason.set('Documented reasoning'); c.save(); await settle(f); expect(c.count('RESOLVED')).toBe(1); expect(text(f)).toContain('Not saved');
+    expect(c.count('Open')).toBe(2); expect(text(f)).toContain('Correct detection'); expect(text(f)).toContain('False positive');
+    const open = [...f.nativeElement.querySelectorAll('a.btn')].find((a: Element) => a.textContent!.includes('Open video analysis')) as HTMLAnchorElement;
+    expect(open.getAttribute('href')).toBe('/flights/AG-FLT-034/media/m1/analysis');
+    expect(c.outcomes).not.toContain('UNSURE');
+    c.outcome.set('CORRECT'); c.reason.set('  '); expect(c.canSave()).toBe(false); c.save(); await settle(f); expect(c.count('Resolved')).toBe(0);
+    c.reason.set('Water visible in the frame'); c.save(); await settle(f);
+    expect(c.count('Resolved')).toBe(1); expect(text(f)).toContain('Resolution saved');
+    expect(c.sel()!.history.map(h => h.action)).toEqual(['Opened', 'Resolved']);
+    expect(c.sel()!.currentVerdicts.map(v => v.verdict)).toEqual(['CORRECT', 'FALSE_POSITIVE']);
   });
-  it('real mode shows a deferred state, not disputes', async () => {
+  it('hides the resolve form from an SPHI who reviewed the detection', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const f = TestBed.createComponent(WorkCenter); await settle(f); const c = f.componentInstance;
+    c.d.data.update(l => l!.map((x, i) => (i === 0 ? { ...x, callerReviewed: true } : x))); await settle(f);
+    expect(text(f)).toContain('another SPHI must resolve it'); expect(f.nativeElement.querySelector('#rr')).toBeNull();
+  });
+  it('real mode calls the review-disputes endpoint', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting(), { provide: DataApi, useClass: HttpDataApi }] });
-    const f = TestBed.createComponent(WorkCenter); await settle(f); expect(text(f)).toContain('BLOCKED'); expect(f.nativeElement.querySelector('.chipbtn')).toBeNull();
+    const f = TestBed.createComponent(WorkCenter); f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/v1/review-disputes').flush([]); await settle(f);
+    expect(f.nativeElement.querySelector('.chipbtn')).toBeNull();
   });
 });
 

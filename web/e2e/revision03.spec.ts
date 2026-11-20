@@ -102,7 +102,7 @@ test.describe('multi-frame review', () => {
 
   test('a decision on one frame never carries to another frame', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/flights/AG-FLT-034/review');
-    await page.locator('fieldset').first().getByLabel('Confirm: breeding risk').check();
+    await page.locator('fieldset').first().getByLabel('Correct detection').check();
     await page.locator('#note').fill('note for frame 1');
     await page.locator('.th').nth(1).click(); await expect(page.getByText('2 / 4')).toBeVisible();
     await expect(page.locator('fieldset input:checked')).toHaveCount(0); await expect(page.locator('#note')).toHaveValue('');

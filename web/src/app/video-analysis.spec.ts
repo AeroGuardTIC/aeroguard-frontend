@@ -20,7 +20,8 @@ const setup = (id = 'm1') => {
 describe('video analysis page (mock)', () => {
   it('lists findings on the timeline, labels them unconfirmed and MOCK, and opens one on click', async () => {
     const f = setup(); await settle(f); const c = f.componentInstance;
-    expect(c.run()?.state).toBe('Complete');
+    expect(c.runId()).toBe(''); // default: latest result per frame across both mock runs
+    expect(c.jobs().length).toBe(2);
     expect(c.findings().length).toBe(5);
     expect(f.nativeElement.querySelectorAll('.mark').length).toBe(5);
     expect(text(f)).toContain('Not confirmed');
@@ -38,12 +39,49 @@ describe('video analysis page (mock)', () => {
 
   it('offers retry only for a partial or failed run and keeps completed frames', async () => {
     const f = setup(); await settle(f); const c = f.componentInstance;
-    expect(text(f)).not.toContain('Retry failed frames'); // newest run is Complete
+    c.pickRun('a1111111-0000-0000-0000-000000000001'); await settle(f);
+    expect(c.summary().state).toBe('Complete');
+    expect(text(f)).not.toContain('Retry failed frames');
     c.pickRun('a2222222-0000-0000-0000-000000000002'); await settle(f);
-    expect(c.run()?.state).toBe('Partial');
+    expect(c.summary().state).toBe('Partial');
     expect(text(f)).toContain('Retry failed frames');
     c.retry(); await settle(f);
     expect(c.msg()).toContain('already finished are kept');
+  });
+
+  it('splits a long video into runs of at most 600 frames', async () => {
+    const f = setup(); await settle(f); const c = f.componentInstance; const api = TestBed.inject(DataApi);
+    c.frames.data.set(Array.from({ length: 1300 }, (_, i) => ({ id: 'x' + i, mediaId: 'm1', frameIndex: i, timestampMs: i * 2000, sizeBytes: 1 })));
+    const sizes: number[] = [];
+    api.createJob = ((_c: string, _m: string, _i: string[], frameIds: string[]) => { sizes.push(frameIds.length); return of({ id: 'b' + sizes.length, state: 'Queued' } as AnalysisJobDto); }) as never;
+    c.analyze(); await settle(f);
+    expect(sizes).toEqual([600, 600, 100]);
+    expect(c.msg()).toContain('3 runs of up to 600 frames');
+
+    sizes.length = 0; let n = 0;
+    api.createJob = (() => (++n === 2 ? throwError(() => ({ status: 409, error: { detail: 'busy' } })) : of({ id: 'c', state: 'Queued' } as AnalysisJobDto))) as never;
+    c.analyze(); await settle(f);
+    expect(c.ok()).toBe(false); expect(c.msg()).toContain('1 of 3 runs started');
+  });
+
+  it('records a review as a new version on the strongest detection and shows disputes', async () => {
+    const f = setup(); await settle(f); const c = f.componentInstance;
+    const tire = c.findings().find(x => x.className === 'Tire' && x.best.id === 1)!;
+    expect(c.status(tire).text).toBe('Disputed'); // seeded mock dispute on detection 1
+    const pot = c.findings().find(x => x.className === 'Drain-Inlet')!;
+    expect(c.status(pot).text).toBe('Not reviewed');
+
+    c.select(pot); await settle(f);
+    c.verdict.set('WRONG_CLASS'); expect(c.canReview()).toBe(false); // needs the suggested class
+    c.comment.set('Looks like a gutter'); expect(c.canReview()).toBe(true);
+    c.saveReview(pot); await settle(f);
+    expect(c.reviewMsg()).toBe('Review saved.');
+    expect(c.status(pot).text).toBe('You: Wrong class');
+    expect(c.reviewOf(pot)!.myCurrentVersion).toBe(1);
+
+    c.verdict.set('CORRECT'); c.saveReview(pot); await settle(f);
+    expect(c.reviewOf(pot)!.versions.map(v => [v.versionNo, v.isCurrent])).toEqual([[1, false], [2, true]]);
+    expect(text(f)).toContain('Save new version');
   });
 
   it('filters by class and minimum confidence', async () => {

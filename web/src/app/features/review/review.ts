@@ -10,8 +10,8 @@ import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { boxStyle } from './analysis';
 
 export const DECISIONS: { v: Decision; label: string }[] = [
-  { v: 'CONFIRM', label: 'Confirm: breeding risk' }, { v: 'NOT_BREEDING', label: 'Not a breeding risk' },
-  { v: 'UNCERTAIN', label: 'Uncertain: needs recheck' }, { v: 'ESCALATE', label: 'Escalate to SPHI' }];
+  { v: 'CORRECT', label: 'Correct detection' }, { v: 'FALSE_POSITIVE', label: 'False positive' },
+  { v: 'WRONG_CLASS', label: 'Wrong class' }, { v: 'UNSURE', label: 'Unsure' }];
 export const NOTE_MAX = 500;
 /** GPS availability is never presented as a confirmed ground location. */
 export function gpsLabel(g: GpsState): { text: string; tone: string } {

@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto, DisputeRow, DisputeOutcome } from './models';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -24,6 +24,8 @@ export abstract class DataApi {
   abstract detections(jobId: string): Observable<DetectionDto[]>;
   /** Analysis runs that covered this image or any frame of this video, newest first. */
   abstract mediaJobs(mediaId: string): Observable<AnalysisJobDto[]>;
+  /** One job with its frozen items (which images/frames it covers). */
+  abstract job(jobId: string): Observable<AnalysisJobDto>;
   abstract playbackUrl(mediaId: string): Observable<PlaybackUrlDto>;
   /** New attempt for the failed/blocked items of a run only. */
   abstract retryFailed(jobId: string): Observable<AnalysisJobDto>;
@@ -45,8 +47,11 @@ export abstract class DataApi {
   abstract generateReport(missionCode: string, type: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
   abstract analytics(): Observable<AnalyticsDto>;
   abstract accountAudit(): Observable<AuditRow[]>;
-  abstract disputes(): Observable<DisputeRow[]>;
-  abstract resolveDispute(id: string, outcome: DisputeOutcome, reason: string): Observable<DisputeRow>;
+  /** S09 human review (real endpoints). */
+  abstract jobReviews(jobId: string): Observable<DetectionReviewsDto[]>;
+  abstract submitDetectionReview(detectionId: number, verdict: Verdict, comment: string, expectedVersion: number): Observable<DetectionReviewsDto>;
+  abstract disputes(state?: 'Open' | 'Resolved'): Observable<DisputeDto[]>;
+  abstract resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string): Observable<DisputeDto>;
 }
 
 export const blocked = () => throwError(() => ({ status: 501, code: 'BLOCKED', message: 'No backend endpoint exists for this feature yet.' }));
@@ -80,6 +85,7 @@ export class HttpDataApi extends DataApi {
   }
   detections(id: string) { return this.http.get<DetectionDto[]>(`${this.b}/ai-jobs/${id}/detections`); }
   mediaJobs(id: string) { return this.http.get<AnalysisJobDto[]>(`${this.b}/media/${id}/ai-jobs`); }
+  job(id: string) { return this.http.get<AnalysisJobDto>(`${this.b}/ai-jobs/${id}`); }
   playbackUrl(id: string) { return this.http.post<PlaybackUrlDto>(`${this.b}/media/${id}/playback-url`, {}); }
   retryFailed(id: string) { return this.http.post<AnalysisJobDto>(`${this.b}/ai-jobs/${id}/retry-failed`, {}); }
   createSphi(fullName: string, email: string, organizationUnitCode: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/sphi`, { fullName, email, organizationUnitCode }); }
@@ -99,6 +105,12 @@ export class HttpDataApi extends DataApi {
   generateReport() { return blocked(); }
   analytics() { return blocked(); }
   accountAudit() { return blocked(); }
-  disputes() { return blocked(); }
-  resolveDispute() { return blocked(); }
+  jobReviews(id: string) { return this.http.get<DetectionReviewsDto[]>(`${this.b}/ai-jobs/${id}/reviews`); }
+  submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number) {
+    return this.http.post<DetectionReviewsDto>(`${this.b}/detections/${id}/reviews`, { verdict, comment: comment.trim() || null, expectedVersion });
+  }
+  disputes(state?: 'Open' | 'Resolved') { return this.http.get<DisputeDto[]>(`${this.b}/review-disputes${state ? '?state=' + state : ''}`); }
+  resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string) {
+    return this.http.post<DisputeDto>(`${this.b}/review-disputes/${id}/resolution`, { effectiveVerdict, reason, expectedVersion });
+  }
 }

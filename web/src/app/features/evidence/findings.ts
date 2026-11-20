@@ -1,4 +1,4 @@
-import { DetectionDto, FrameDto } from '../../core/models';
+import { DetectionDto, FrameDto, Verdict } from '../../core/models';
 
 /** A detection placed on the video timeline through its source frame. */
 export interface TimedDetection extends DetectionDto { timestampMs: number; frameIndex: number }
@@ -59,6 +59,22 @@ export function groupFindings(items: TimedDetection[], intervalMs: number, minIo
   return findings;
 }
 
+/**
+ * "Latest per frame" across runs: each frame is owned by the newest run that analysed it, and only that run's
+ * detections are kept for it. Batches of one long video and partial re-analyses therefore combine correctly,
+ * and an older run never shows boxes for a frame a newer run found empty.
+ */
+export function latestPerFrame(jobs: { id: string; createdAtUtc: string; frameIds: string[] }[], detections: DetectionDto[]): DetectionDto[] {
+  const owner = new Map<string, string>();
+  for (const j of [...jobs].sort((a, b) => b.createdAtUtc.localeCompare(a.createdAtUtc)))
+    for (const f of j.frameIds) if (!owner.has(f)) owner.set(f, j.id);
+  return detections.filter(d => d.sourceFrameId !== null && owner.get(d.sourceFrameId) === d.jobId);
+}
+
+/** Splits ids into consecutive batches of at most `size` (one long video → several runs). */
+export const chunk = <T>(ids: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(ids.length / size) }, (_, i) => ids.slice(i * size, (i + 1) * size));
+
 /** Detections to draw at playback time t: the sampled frame nearest to t, if it is within half a step. */
 export function visibleAt(items: TimedDetection[], tMs: number, intervalMs: number): TimedDetection[] {
   let best = -1, dist = Infinity;
@@ -74,3 +90,8 @@ export function classColor(name: string): string {
 }
 
 export const isMockProvenance = (p: string | null | undefined) => (p ?? '').toUpperCase() === 'MOCK';
+
+/** S09 verdict labels shown to reviewers (a judgement of the AI box, not a field confirmation). */
+export const VERDICT_LABEL: Record<Verdict, string> = {
+  CORRECT: 'Correct detection', FALSE_POSITIVE: 'False positive', WRONG_CLASS: 'Wrong class', UNSURE: 'Unsure',
+};

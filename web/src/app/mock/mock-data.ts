@@ -4,12 +4,25 @@ import { AuthService } from '../core/auth.service';
 import { DataApi, blocked } from '../core/data.api';
 import { isVisible } from '../core/notifications';
 
-import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, Decision, DisputeOutcome, DisputeRow, DetectionDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportRow, Role, ReviewFrame, ShareRow } from '../core/models';
+import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportRow, Role, ReviewFrame, ReviewVersionDto, ShareRow, Verdict } from '../core/models';
 
 const now = () => new Date().toISOString();
 const fail = (status: number, code: string) => throwError(() => ({ status, error: { code } }));
 const det = (id: number, className: string, confidence: number, b: [number, number, number, number]) =>
   ({ id, className, confidence, xMin: b[0], yMin: b[1], xMax: b[2], yMax: b[3], imageWidth: 1280, imageHeight: 720, provenance: 'Mock', modelName: 'YOLO11', modelVersion: 'demo-mock' });
+
+const mockDispute = (id: string, detectionId: number, frame: string, className: string, confidence: number, b: [number, number, number, number],
+  timestampMs: number, against: Verdict, note: string): DisputeDto => ({
+  id, state: 'Open', effectiveVerdict: null, version: 'v1', openedAtUtc: '2026-11-18T09:00:00Z', updatedAtUtc: '2026-11-18T09:00:00Z',
+  detectionId, jobId: 'a1111111-0000-0000-0000-000000000001', missionCode: 'AG-2026-017', flightCode: 'AG-FLT-034', className, confidence, provenance: 'MOCK',
+  sourceMediaId: null, sourceFrameId: frame, videoMediaId: 'm1', timestampMs, xMin: b[0], yMin: b[1], xMax: b[2], yMax: b[3], imageWidth: 1280, imageHeight: 720,
+  currentVerdicts: [
+    { reviewerPublicUid: 'PHI-0001', versionNo: 1, verdict: 'CORRECT', comment: 'Standing water visible', createdAtUtc: '2026-11-18T08:40:00Z', isCurrent: true, isMine: false },
+    { reviewerPublicUid: 'PHI-0002', versionNo: 2, verdict: against, comment: note, createdAtUtc: '2026-11-18T09:00:00Z', isCurrent: true, isMine: false },
+  ],
+  history: [{ action: 'Opened', effectiveVerdict: null, reason: null, actorPublicUid: 'PHI-0002', occurredAtUtc: '2026-11-18T09:00:00Z' }],
+  callerReviewed: false,
+});
 
 /**
  * DEV-ONLY deterministic mock data. Every value is synthetic: nothing here is real evidence, real AI output,
@@ -70,16 +83,35 @@ export class MockDataApi extends DataApi {
     { id: 'f4', name: 'IMG_00459.jpg', timestampMs: 15000, gps: 'UNVERIFIED', detections: [det(4, 'Drain-Inlet', 0.84, [900, 380, 1200, 650]), det(5, 'Tire', 0.77, [100, 100, 420, 330])] },
   ];
 
-  private disputesDb: DisputeRow[] = [
-    { id: "DSP-MOCK-006", claim: "Tire candidate", confidence: 0.92, status: "OPEN", frameId: "f1", detectionId: 1, reviews: [{ phi: "PHI-0001", version: "v2", note: "Potential risk indicator" }, { phi: "PHI-0002", version: "v1", note: "Insufficient visual evidence" }], history: [{ time: "28 Oct 14:40", actor: "PHI-0001", event: "Submitted candidate review" }, { time: "28 Oct 15:12", actor: "PHI-0002", event: "Submitted conflicting review" }] },
-    { id: "DSP-MOCK-005", claim: "Container candidate", confidence: 0.87, status: "OPEN", frameId: "f2", detectionId: 3, reviews: [{ phi: "PHI-0002", version: "v1", note: "Needs recheck" }], history: [{ time: "27 Oct 09:05", actor: "PHI-0002", event: "Escalated to SPHI" }] },
+  /** Synthetic disputes on demo frames f1/f2: two mock reviewers disagree. Nothing is persisted. */
+  private disputesDb: DisputeDto[] = [
+    mockDispute('dsp-mock-1', 1, 'f1', 'Tire', 0.92, [150, 330, 700, 690], 0, 'FALSE_POSITIVE', 'Looks like a shadow'),
+    mockDispute('dsp-mock-2', 3, 'f2', 'Container', 0.91, [380, 260, 820, 640], 5000, 'WRONG_CLASS', 'A bucket, not a container'),
   ];
-  disputes() { return of(this.disputesDb).pipe(delay(60)); }
-  resolveDispute(id: string, outcome: DisputeOutcome, reason: string) {
-    if (!reason.trim()) return fail(400, "VALIDATION_FAILED");
-    const cur = this.disputesDb.find(x => x.id === id); if (!cur) return fail(404, "NOT_FOUND");
-    const next: DisputeRow = { ...cur, status: outcome === "KEEP_PENDING" ? "OPEN" : "RESOLVED", history: [...cur.history, { time: "now", actor: "SPHI-0001", event: "Outcome: " + outcome + " (mock, not saved)" }] };
-    this.disputesDb = this.disputesDb.map(x => (x.id === id ? next : x)); return of(next);
+  private reviewsDb: Record<number, ReviewVersionDto[]> = {};
+  private reviewSummary(id: number): DetectionReviewsDto {
+    const versions = this.reviewsDb[id] ?? []; const mine = versions.filter(v => v.isMine).map(v => v.versionNo);
+    const d = this.disputesDb.find(x => x.detectionId === id);
+    return { detectionId: id, myCurrentVersion: mine.length ? Math.max(...mine) : 0, versions, dispute: d ? { id: d.id, state: d.state, effectiveVerdict: d.effectiveVerdict, openedAtUtc: d.openedAtUtc, updatedAtUtc: d.updatedAtUtc, version: d.version } : null };
+  }
+  jobReviews() { return of(this.reviewDb.flatMap(f => f.detections.map(d => this.reviewSummary(d.id)))).pipe(delay(40)); }
+  submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number) {
+    if (verdict === 'WRONG_CLASS' && !comment.trim()) return fail(400, 'VALIDATION_FAILED');
+    const cur = this.reviewSummary(id).myCurrentVersion; if (cur !== expectedVersion) return fail(409, 'VERSION_CONFLICT');
+    const uid = this.auth.user()?.uid ?? 'PHI-0001';
+    this.reviewsDb[id] = [...(this.reviewsDb[id] ?? []).map(v => (v.isMine ? { ...v, isCurrent: false } : v)),
+      { reviewerPublicUid: uid, versionNo: cur + 1, verdict, comment: comment.trim() || null, createdAtUtc: now(), isCurrent: true, isMine: true }];
+    return of(this.reviewSummary(id)).pipe(delay(80));
+  }
+  disputes(state?: 'Open' | 'Resolved') { return of(this.disputesDb.filter(d => !state || d.state === state)).pipe(delay(60)); }
+  resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string) {
+    if (effectiveVerdict === 'UNSURE' || reason.trim().length < 3) return fail(400, 'VALIDATION_FAILED');
+    const cur = this.disputesDb.find(x => x.id === id); if (!cur) return fail(404, 'NOT_FOUND');
+    if (cur.state !== 'Open') return fail(409, 'INVALID_STATE');
+    if (cur.version !== expectedVersion) return fail(409, 'VERSION_CONFLICT');
+    const next: DisputeDto = { ...cur, state: 'Resolved', effectiveVerdict, version: cur.version + 'r', updatedAtUtc: now(),
+      history: [...cur.history, { action: 'Resolved', effectiveVerdict, reason: reason.trim(), actorPublicUid: this.auth.user()?.uid ?? 'SPHI-0001', occurredAtUtc: now() }] };
+    this.disputesDb = this.disputesDb.map(x => (x.id === id ? next : x)); return of(next).pipe(delay(80));
   }
   dashboard() { return of({ scope: 'MOCK', unitCode: 'DEMO', missionsByState: { Active: 1, Draft: 1, Completed: 1 }, flightsByState: { Planned: 1 + this.flightsAdded.length, Uploaded: 2, Analyzed: 1 }, images: 18, videos: 1, extractedFrames: 12, realDetections: 0, mockDetections: 5, notAvailable: ['reports', 'review'] }).pipe(delay(80)); }
   missions(search = '', state = '') {
@@ -158,6 +190,14 @@ export class MockDataApi extends DataApi {
   detections(jobId: string) {
     const all = this.reviewDb.flatMap(f => f.detections.map(d => ({ ...d, jobId, sourceMediaId: null, sourceFrameId: f.id, coordinateFrame: 'IMAGE_PIXELS', engineName: 'mock', modelName: d.modelName, modelVersion: d.modelVersion } as DetectionDto)));
     return of(all);
+  }
+  /** Synthetic coverage: the Partial run covered f1–f3, every other run all four demo frames. */
+  job(jobId: string) {
+    return this.jobs('AG-FLT-001').pipe(map(list => {
+      const j = list.find(x => x.id === jobId) ?? { ...list[0], id: jobId };
+      const frames = jobId.startsWith('a222') ? ['f1', 'f2', 'f3'] : ['f1', 'f2', 'f3', 'f4'];
+      return { ...j, items: frames.map((f, i) => ({ id: `${jobId}-${i}`, ordinal: i + 1, mediaId: null, frameId: f })) };
+    }));
   }
   mediaJobs(mediaId: string) { return mediaId === 'm1' ? this.jobs('AG-FLT-001').pipe(delay(40)) : of<AnalysisJobDto[]>([]); }
   /** No demonstration video file exists: the player shows its "no playable video" state and the frames still work. */
