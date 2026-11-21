@@ -145,15 +145,17 @@ test.describe('PHI operations', () => {
     await page.getByRole('button', { name: 'Detections' }).first().click();
     await expect(page.getByText('synthetic').first()).toBeVisible(); await expect(page.locator('tbody').last()).toContainText('MOCK');
   });
-  test('multi-frame human review: navigate frames, decide per detection, note required, submit is mock-only', async ({ page }) => {
+  test('multi-frame human review: navigate frames, decide per detection, Wrong class needs a note, saves versions (mock)', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/flights/AG-FLT-034/review');
     await expect(page.getByText('1 / 4')).toBeVisible();
     await page.getByRole('button', { name: 'Next frame' }).click(); await expect(page.getByText('2 / 4')).toBeVisible();
     await page.getByRole('button', { name: 'Previous frame' }).click(); await expect(page.getByText('1 / 4')).toBeVisible();
-    const submit = page.getByRole('button', { name: /Submit review/ }); await expect(submit).toBeDisabled();
-    for (const group of await page.locator('fieldset').all()) await group.getByLabel('Correct detection').check();
-    await expect(submit).toBeDisabled(); await page.getByLabel('Reviewer note (required)').fill('Water-holding tire needs a field check'); await expect(submit).toBeEnabled();
-    await submit.click(); await expect(page.getByText('Recorded in this tab only (mock). Not saved to a server.')).toBeVisible();
+    const save = page.getByRole('button', { name: 'Save review' }); await expect(save).toBeDisabled();
+    const groups = await page.locator('fieldset').all();
+    await groups[0].getByLabel('Wrong class').check(); for (const g of groups.slice(1)) await g.getByLabel('Correct detection').check();
+    await expect(save).toBeDisabled(); await page.getByLabel(/Reviewer note \(required for Wrong class/).fill('A bucket, not a tire'); await expect(save).toBeEnabled();
+    await save.click(); await expect(page.getByText(/^Saved\. Another reviewer disagrees|^Review saved\./)).toBeVisible();
+    await expect(page.locator('fieldset').first()).toContainText(/Saved: Wrong class|Disputed/);
     await page.getByRole('button', { name: 'Compare side by side' }).click(); await expect(page.getByText('Original source (immutable)')).toBeVisible();
     await expect(page.locator('.mockbar')).toContainText('NOT saved to any server');
   });

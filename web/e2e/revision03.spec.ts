@@ -106,7 +106,7 @@ test.describe('multi-frame review', () => {
     await page.locator('#note').fill('note for frame 1');
     await page.locator('.th').nth(1).click(); await expect(page.getByText('2 / 4')).toBeVisible();
     await expect(page.locator('fieldset input:checked')).toHaveCount(0); await expect(page.locator('#note')).toHaveValue('');
-    await expect(page.getByRole('button', { name: /Submit review/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Save review' })).toBeDisabled();
     await page.locator('.th').nth(0).click(); await expect(page.locator('fieldset input:checked')).toHaveCount(1); await expect(page.locator('#note')).toHaveValue('note for frame 1');
     await expect(page.locator('.th').nth(0)).toContainText('IN_REVIEW'); await expect(page.locator('.th').nth(1)).toContainText('PENDING');
   });

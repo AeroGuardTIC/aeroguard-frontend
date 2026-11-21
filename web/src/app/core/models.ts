@@ -47,9 +47,14 @@ export interface ShareRow { uid: string; name: string; grant: 'OWNER' | 'EDITOR'
 /** S09 detection verdict (Thikal, 2026-11-19): a human judgement of the AI box, never a confirmed breeding site. */
 export type Verdict = 'CORRECT' | 'FALSE_POSITIVE' | 'WRONG_CLASS' | 'UNSURE';
 export type Decision = Verdict;
-export interface ReviewDetection { id: number; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; provenance: string; modelName: string; modelVersion: string }
+export interface ReviewDetection {
+  id: number; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; provenance: string; modelName: string; modelVersion: string;
+  /** The caller's own review state from the server (absent in old mock data = not reviewed). */
+  myCurrentVersion?: number; myVerdict?: Verdict | null; dispute?: 'Open' | 'Resolved' | null;
+}
 export type GpsState = "ABSENT" | "UNVERIFIED" | "CAMERA_ONLY";
-export interface ReviewFrame { id: string; name: string; timestampMs: number; gps: GpsState; detections: ReviewDetection[] }
+/** One review target: a video frame (id = frame id) or a still image (id = media id). */
+export interface ReviewFrame { id: string; name: string; timestampMs: number; gps: GpsState; detections: ReviewDetection[]; kind?: 'frame' | 'image'; sortKey?: string }
 export interface ReportRow { id: string; type: 'DRAFT' | 'FINAL'; status: 'SUCCEEDED' | 'HISTORICAL' | 'FAILED'; created: string; version: number }
 export interface AuditRow { time: string; actor: string; target: string; action: string; status: string }
 export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MISSION' | 'FLIGHT' | 'AI' | 'REVIEW' | 'REPORT';

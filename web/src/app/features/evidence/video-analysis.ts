@@ -70,7 +70,7 @@ export class BoxedFrame {
         @if (v.processingError) { <p class="err" role="alert">{{ v.processingError }}</p> }
 
         <div class="layout">
-          <ag-panel title="Player" [tag]="overlay().length ? overlay().length + ' boxes on screen' : 'Boxes appear at sampled frames'">
+          <ag-panel title="Player" [tag]="overlay().length ? overlay().length + (overlay().length === 1 ? ' box' : ' boxes') + ' on screen' : 'Boxes appear at sampled frames'">
             <div class="player">
               @if (src()) {
                 <video #vid controls preload="metadata" [src]="src()" (timeupdate)="onTime()" (seeked)="onTime()" (loadedmetadata)="onMeta()" (error)="onVideoError()"></video>
@@ -179,7 +179,7 @@ export class BoxedFrame {
     .filters { display: grid; gap: .3rem; margin-bottom: .6rem; } .filters input[type=range] { min-height: 0; padding: 0; }
     .list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; max-height: 62vh; overflow: auto; }
     .row { display: grid; grid-template-columns: 96px 1fr; gap: .6rem; width: 100%; text-align: left; background: #fff; border: 1px solid var(--ag-border); border-radius: 10px; padding: .45rem; cursor: pointer; font: inherit; }
-    .row.on { border-color: var(--ag-primary); background: var(--ag-primary-soft); } .row small { display: block; color: var(--ag-muted); } .row > span { display: grid; gap: .2rem; align-content: start; }
+    .row.on { border-color: var(--ag-primary); background: var(--ag-primary-soft); } .row small { display: block; color: var(--ag-muted); } .row > span { display: grid; gap: .2rem; align-content: start; justify-items: start; }
     .dot { display: inline-block; width: .65em; height: .65em; border-radius: 50%; margin-right: .35rem; }
     .detail { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; } @media (max-width: 760px) { .detail { grid-template-columns: 1fr; } }
     dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: 0; align-content: start; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }

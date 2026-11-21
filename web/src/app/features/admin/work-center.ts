@@ -25,7 +25,10 @@ export const OUTCOMES: Verdict[] = ['CORRECT', 'FALSE_POSITIVE', 'WRONG_CLASS'];
         <ag-kpi icon="check" label="Resolved" [value]="count('Resolved')" note="Shown in this list" />
         <ag-kpi icon="review" label="You reviewed" [value]="(d.data() ?? []).filter(x => x.callerReviewed).length" note="Another SPHI must resolve" />
       </div>
-      <div class="chips" role="group" aria-label="Disputes">@for (x of d.data(); track x.id) {
+      <div class="chips" role="group" aria-label="Show disputes">
+        @for (v of views; track v.v) { <button class="chipbtn" type="button" [attr.aria-pressed]="view() === v.v" (click)="view.set(v.v)">{{ v.label }} ({{ v.v ? count(v.v) : (d.data()?.length ?? 0) }})</button> }</div>
+      @if (!shown().length) { <p class="note-box">{{ view() === 'Open' ? 'No open disputes. Nothing waits for an SPHI decision.' : 'Nothing to show for this filter.' }}</p> }
+      <div class="chips" role="group" aria-label="Disputes">@for (x of shown(); track x.id) {
         <button class="chipbtn" type="button" [attr.aria-pressed]="x.id === sel()?.id" (click)="pick(x.id)">{{ x.flightCode }} · {{ x.className }} · {{ x.state }}</button> }</div>
       @if (sel(); as s) {
         <div class="split2">
@@ -75,7 +78,11 @@ export class WorkCenter {
   api = inject(DataApi); outcomes = OUTCOMES; fmt = fmtMs; mock = (s: DisputeDto) => isMockProvenance(s.provenance);
   d = loader(() => this.api.disputes());
   selId = signal(''); outcome = signal<Verdict | ''>(''); reason = signal(''); ask = signal(false); msg = signal(''); ok = signal(true);
-  sel = computed(() => this.d.data()?.find(x => x.id === this.selId()) ?? this.d.data()?.[0] ?? null);
+  views: { v: 'Open' | 'Resolved' | ''; label: string }[] = [{ v: 'Open', label: 'Open' }, { v: 'Resolved', label: 'Resolved' }, { v: '', label: 'All' }];
+  /** Open first: that is the SPHI's queue. A just-resolved dispute stays on screen until another is picked. */
+  view = signal<'Open' | 'Resolved' | ''>('Open');
+  shown = computed(() => (this.d.data() ?? []).filter(x => !this.view() || x.state === this.view()));
+  sel = computed(() => this.d.data()?.find(x => x.id === this.selId()) ?? this.shown().at(0) ?? null);
   canSave = computed(() => !!this.outcome() && this.reason().trim().length >= 3);
   count = (s: string) => (this.d.data() ?? []).filter(x => x.state === s).length;
   label = (v: Verdict | null) => (v ? VERDICT_LABEL[v] : '—');
@@ -84,7 +91,8 @@ export class WorkCenter {
   save() {
     this.ask.set(false); const s = this.sel(); if (!s || !this.canSave()) return;
     this.api.resolveDispute(s.id, this.outcome() as Verdict, this.reason().trim(), s.version).subscribe({
-      next: r => { this.d.data.update(l => (l ?? []).map(x => (x.id === r.id ? r : x))); this.msg.set('Resolution saved.'); this.ok.set(true); this.outcome.set(''); this.reason.set(''); },
+      // Pin the resolved dispute: it leaves the Open filter, but the SPHI should still see what was recorded.
+      next: r => { this.selId.set(r.id); this.d.data.update(l => (l ?? []).map(x => (x.id === r.id ? r : x))); this.msg.set('Resolution saved.'); this.ok.set(true); this.outcome.set(''); this.reason.set(''); },
       error: e => { this.msg.set(e?.status === 409 ? 'This dispute changed meanwhile. The list was reloaded; check it again.' : problemText(e)); this.ok.set(false); if (e?.status === 409) this.d.retry(); },
     });
   }

@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, throwError } from 'rxjs';
+import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { buildReviewQueue } from './review-queue';
 import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
@@ -19,6 +20,8 @@ export abstract class DataApi {
   abstract uploadMedia(flightCode: string, file: File): Observable<MediaDto>;
   abstract frames(mediaId: string): Observable<FrameDto[]>;
   abstract frameBlob(frameId: string): Observable<Blob>;
+  /** A still image's protected original (Bearer-authenticated), for the review viewer. */
+  abstract mediaBlob(mediaId: string): Observable<Blob>;
   abstract jobs(flightCode: string): Observable<AnalysisJobDto[]>;
   abstract createJob(flightCode: string, mode: 'ALL' | 'SINGLE' | 'SELECTED', mediaIds: string[], frameIds: string[]): Observable<AnalysisJobDto>;
   abstract detections(jobId: string): Observable<DetectionDto[]>;
@@ -41,8 +44,10 @@ export abstract class DataApi {
   abstract shares(missionCode: string): Observable<ShareRow[]>;
   abstract grantShare(missionCode: string, uid: string, grant: 'EDITOR' | 'VIEWER'): Observable<ShareRow>;
   abstract revokeShare(missionCode: string, uid: string): Observable<void>;
+  /** The flight's review queue: images/frames with current AI findings and the caller's own review state. */
   abstract reviewFrames(flightCode: string): Observable<ReviewFrame[]>;
-  abstract submitReview(frameId: string, decisions: Record<number, Decision>, note: string): Observable<void>;
+  /** Saves a new review version for every detection of the frame whose decision changed (or was never saved). */
+  abstract submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string): Observable<DetectionReviewsDto[]>;
   abstract reports(missionCode: string): Observable<ReportRow[]>;
   abstract generateReport(missionCode: string, type: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
   abstract analytics(): Observable<AnalyticsDto>;
@@ -84,6 +89,7 @@ export class HttpDataApi extends DataApi {
   uploadMedia(f: string, file: File) { const fd = new FormData(); fd.append('file', file, file.name); return this.http.post<MediaDto>(`${this.b}/flights/${encodeURIComponent(f)}/media`, fd, { headers: this.idem() }); }
   frames(id: string) { return this.http.get<FrameDto[]>(`${this.b}/media/${id}/frames`); }
   frameBlob(id: string) { return this.http.get(`${this.b}/frames/${id}/content`, { responseType: 'blob' }); }
+  mediaBlob(id: string) { return this.http.get(`${this.b}/media/${id}/content`, { responseType: 'blob' }); }
   jobs(f: string) { return this.http.get<AnalysisJobDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`); }
   createJob(f: string, mode: 'ALL' | 'SINGLE' | 'SELECTED', mediaIds: string[], frameIds: string[]) {
     return this.http.post<AnalysisJobDto>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`, { selectionMode: mode, mediaIds, frameIds }, { headers: this.idem() });
@@ -104,8 +110,29 @@ export class HttpDataApi extends DataApi {
   shares() { return blocked(); }
   grantShare() { return blocked(); }
   revokeShare() { return blocked(); }
-  reviewFrames() { return blocked(); }
-  submitReview() { return blocked(); }
+  /**
+   * Composed from existing endpoints (no review-queue route exists): media + runs of the flight, then each run's items,
+   * detections and reviews, and the frames of its videos. shortcut: 3 requests per run + 1 per video; fine for the few
+   * runs a flight has, add a server-side queue endpoint if flights grow large.
+   */
+  reviewFrames(flight: string): Observable<ReviewFrame[]> {
+    return forkJoin([this.media(flight), this.jobs(flight)]).pipe(switchMap(([media, jobs]) => {
+      if (!jobs.length) return of<ReviewFrame[]>([]);
+      const videos = media.filter(m => m.kind === 'Video' && m.processingState === 'Completed');
+      return forkJoin([
+        forkJoin(jobs.map(j => this.job(j.id))),
+        forkJoin(jobs.map(j => this.detections(j.id))),
+        forkJoin(jobs.map(j => this.jobReviews(j.id))),
+        videos.length ? forkJoin(videos.map(v => this.frames(v.id))) : of<FrameDto[][]>([]),
+      ]).pipe(map(([details, dets, reviews, frames]) => buildReviewQueue(media, details, dets.flat(), reviews.flat(), frames.flat())));
+    }));
+  }
+  submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string): Observable<DetectionReviewsDto[]> {
+    const changed = frame.detections.filter(d => decisions[d.id] && (decisions[d.id] !== d.myVerdict || !d.myCurrentVersion || note.trim()));
+    if (!changed.length) return of([]);
+    // One at a time: each save is its own version; a 409 stops the rest so nothing is saved against a stale view.
+    return concat(...changed.map(d => this.submitDetectionReview(d.id, decisions[d.id], note, d.myCurrentVersion ?? 0))).pipe(toArray());
+  }
   reports() { return blocked(); }
   generateReport() { return blocked(); }
   analytics() { return blocked(); }

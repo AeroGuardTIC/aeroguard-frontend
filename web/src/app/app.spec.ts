@@ -167,10 +167,14 @@ describe('mock vs real adapter selection', () => {
 });
 
 describe('human review safety', () => {
-  it('real mode shows BLOCKED and no review controls; mock mode labels verdicts as unsaved', () => {
+  it('real mode loads the review queue from the server (empty flight → empty state); mock mode labels data as unsaved', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: DataApi, useClass: HttpDataApi }] });
     let f = TestBed.createComponent(Review); f.detectChanges();
-    expect(f.nativeElement.textContent).toContain('BACKEND INTEGRATION DEFERRED'); expect(f.nativeElement.querySelector('input[type=radio]')).toBeNull();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(r => r.url.endsWith('/media')).flush([]); http.expectOne(r => r.url.endsWith('/ai-jobs')).flush([]);
+    await new Promise(r => setTimeout(r, 0)); f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('No AI findings to review'); expect(f.nativeElement.querySelector('input[type=radio]')).toBeNull();
+    expect(f.nativeElement.textContent).not.toContain('BLOCKED');
     TestBed.resetTestingModule(); setup(); f = TestBed.createComponent(Review); f.detectChanges();
     expect(f.nativeElement.textContent).toContain('NOT saved'); expect(f.nativeElement.textContent).toContain('MOCK');
   });

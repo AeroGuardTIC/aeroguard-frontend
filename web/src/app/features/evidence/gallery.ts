@@ -8,6 +8,8 @@ import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { FrameImg } from './frame-img';
 
 export const fmtMs = (ms: number) => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+/** Server enum to plain words: a still image needs no frame extraction, so it is simply ready. */
+export const procLabel = (s: string) => (s === 'NotRequired' ? 'Ready' : s.replace(/([a-z])([A-Z])/g, '$1 $2'));
 export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired' ? '' : s === 'Failed' || s === 'Blocked' ? 'bad' : 'warn');
 
 @Component({
@@ -27,12 +29,12 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
         <ag-panel title="Media" tag="Select to view details">
           <div class="grid3">@for (m of media.data(); track m.id) {
             <button type="button" class="mc" [class.sel]="sel()?.id === m.id" (click)="select(m)"><ag-icon [name]="m.kind === 'Video' ? 'drone' : 'evidence'" /><b>{{ m.originalFileName }}</b>
-              <span class="pill" [class]="'pill ' + tone(m.processingState)">{{ m.processingState }}</span></button> }</div>
+              <span class="pill" [class]="'pill ' + tone(m.processingState)">{{ procLabel(m.processingState) }}</span></button> }</div>
         </ag-panel>
         <ag-panel title="Media details" tag="Evidence / provenance">
           @if (sel(); as m) {
             <dl><dt>File</dt><dd>{{ m.originalFileName }}</dd><dt>Type</dt><dd>{{ m.kind }} · {{ m.contentType }}</dd><dt>Size</dt><dd>{{ (m.sizeBytes / 1000000).toFixed(1) }} MB</dd>
-              <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill warn">UNVERIFIED</span> not established</dd><dt>Processing</dt><dd>{{ m.processingState }}</dd></dl>
+              <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill warn">UNVERIFIED</span> not established</dd><dt>Processing</dt><dd>{{ m.processingState === 'NotRequired' ? 'Not needed (still image)' : procLabel(m.processingState) }}</dd></dl>
             @if (m.processingError) { <p class="err" role="alert">{{ m.processingError }}</p> }
             <p>@if (m.kind === 'Video') { <a class="btn" [routerLink]="['/flights', code, 'media', m.id, 'analysis']"><ag-icon name="ai" /> Open video analysis</a> }
               @else { <a class="btn outline" [routerLink]="['/flights', code, 'analysis']"><ag-icon name="ai" /> AI analysis</a> }</p>
@@ -51,7 +53,7 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
     dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .4rem 1rem; margin: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }`,
 })
 export class Gallery {
-  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; fmt = fmtMs; tone = procTone;
+  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; fmt = fmtMs; tone = procTone; procLabel = procLabel;
   media = loader(() => this.api.media(this.code));
   sel = signal<MediaDto | null>(null); frames = signal<FrameDto[]>([]);
   count = (k: string) => (this.media.data() ?? []).filter(m => m.kind === k).length;

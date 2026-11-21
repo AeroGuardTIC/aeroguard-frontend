@@ -17,7 +17,6 @@ export const FLIGHT_NOTE_MAX = 200;
     <app-state [loading]="f.loading()" [error]="f.error()" (retry)="f.retry()">
       <div class="kpis">
         <ag-kpi icon="flights" label="Flight records" [value]="f.data()?.length ?? 0" note="Selected authorized mission" />
-        <ag-kpi icon="evidence" label="Uploaded" [value]="count('Uploaded')" note="Flights with evidence" />
         <ag-kpi icon="ai" label="AI inference" value="MANUAL" note="No automatic start on upload" />
         <ag-kpi icon="pin" label="GPS accuracy" value="UNKNOWN" note="Drone position ≠ ground target" />
       </div>
@@ -36,7 +35,7 @@ export const FLIGHT_NOTE_MAX = 200;
         </ag-panel>
         <ag-panel title="Selected flight context" tag="Evidence / provenance">
           @if (sel(); as s) {
-            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>GPS source</dt><dd>Not established</dd><dt>AI result source</dt><dd>Not analysed / no claimed real run</dd></dl></div>
+            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>GPS source</dt><dd>Not established</dd></dl></div>
             <p class="acts"><a class="btn sm outline" [routerLink]="['/flights', s.code, 'media']">View evidence</a><a class="btn sm" [routerLink]="['/flights', s.code, 'upload']">Upload</a><a class="btn sm outline" [routerLink]="['/flights', s.code, 'analysis']">AI analysis</a></p>
           } @else { <div class="empty-state"><span class="tile-ico"><ag-icon name="flights" /></span><h2>No flight selected</h2><p>Select a flight in the table to see its context.</p></div> }
         </ag-panel>
@@ -75,7 +74,6 @@ export class MissionFlights {
   private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
   denied = () => this.mis.data()?.isOwner === false;
   shown = () => (this.f.data() ?? []).filter(x => x.code.toLowerCase().includes(this.query().toLowerCase()));
-  count = (s: string) => (this.f.data() ?? []).filter(x => x.state === s).length;
   openAdd() { this.derr.set(''); this.cnt.set(0); const d = this.dlg().nativeElement; (d.querySelector('textarea') as HTMLTextAreaElement).value = ''; d.showModal ? d.showModal() : d.setAttribute('open', ''); }
   close() { const d = this.dlg().nativeElement; d.close ? d.close() : d.removeAttribute('open'); }
   create(notes: string) {

@@ -121,8 +121,9 @@ test.describe.serial('UI · PHI video journey and SPHI dispute', () => {
     await expect(page).toHaveURL(/\/missions\/AG-M-\d+$/);
     state.mission = page.url().split('/').pop();
 
-    await page.locator('#target').selectOption('Active');
-    await page.getByRole('button', { name: 'Apply transition…' }).click();
+    // Only the allowed next step is offered for a Draft mission.
+    await expect(page.getByRole('button', { name: 'Mark mission completed' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Activate mission' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
     await expect(page.getByText('State updated.')).toBeVisible();
 
@@ -164,6 +165,27 @@ test.describe.serial('UI · PHI video journey and SPHI dispute', () => {
     await expect(page.locator('.list .row').first()).toContainText('You: Correct detection');
   });
 
+  test('PHI reviews a whole frame on the Human Review page; it stays reviewed after reload', async ({ page }) => {
+    const r = run();
+    await uiLogin(page, r.phiUi);
+    await page.goto(`/flights/${state.flight}/review`);
+    await expect(page.getByText(/\d+ \/ \d+/).first()).toBeVisible({ timeout: 30_000 });
+    // Move to the first frame with no saved review at all (the video page already reviewed one finding as CORRECT).
+    for (let i = 0; i < 6 && (await page.locator('.film .th.cur .pill').innerText()).trim() !== 'PENDING'; i++)
+      await page.getByRole('button', { name: 'Next frame' }).click();
+    await expect(page.locator('.film .th.cur .pill')).toHaveText('PENDING');
+    const groups = await page.locator('fieldset').all();
+    expect(groups.length).toBeGreaterThan(0);
+    for (const g of groups) await g.getByLabel('False positive').check();
+    await page.getByRole('button', { name: 'Save review' }).click();
+    await expect(page.getByText(/Review saved\.|Saved\. Another reviewer/)).toBeVisible();
+    const current = page.locator('.film .th.cur');
+    await expect(current.locator('.pill')).toHaveText('REVIEWED');
+    const label = await current.getAttribute('aria-label');
+    await page.reload(); // server truth, not tab memory
+    await expect(page.locator('.film .th').filter({ has: page.locator(`.tn[title="${label!.split(', ')[1]}"]`) }).first().locator('.pill')).toHaveText('REVIEWED', { timeout: 30_000 });
+  });
+
   test('a conflicting SPHI review opens a dispute; the involved SPHI cannot resolve; another SPHI does', async ({ page }) => {
     const r = run(); const ctx = await api();
     // Owner's first finding = detection the PHI reviewed in the UI.
@@ -171,7 +193,8 @@ test.describe.serial('UI · PHI video journey and SPHI dispute', () => {
     const media = await (await ctx.get(`/api/v1/flights/${state.flight}/media`, { headers: bearer(owner) })).json();
     const jobs = await (await ctx.get(`/api/v1/media/${media[0].id}/ai-jobs`, { headers: bearer(owner) })).json();
     const reviews = await (await ctx.get(`/api/v1/ai-jobs/${jobs[0].id}/reviews`, { headers: bearer(owner) })).json();
-    const reviewed = reviews.find((x: { myCurrentVersion: number }) => x.myCurrentVersion === 1);
+    const reviewed = reviews.find((x: { versions: { isMine: boolean; isCurrent: boolean; verdict: string }[] }) =>
+      x.versions.some(v => v.isMine && v.isCurrent && v.verdict === 'CORRECT'));
     expect(reviewed, 'the UI review was persisted').toBeTruthy();
 
     await uiLogin(page, r.sphi);

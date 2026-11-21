@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, delay, from, map, of, throwError } from 'rxjs';
+import { Observable, delay, forkJoin, from, map, of, throwError } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { DataApi, blocked } from '../core/data.api';
 import { isVisible } from '../core/notifications';
@@ -243,9 +243,18 @@ export class MockDataApi extends DataApi {
     this.sharesDb[code] = [...(this.sharesDb[code] ?? []).filter(s => s.uid !== uid), row]; return of(row);
   }
   revokeShare(code: string, uid: string) { this.sharesDb[code] = (this.sharesDb[code] ?? []).filter(s => s.uid !== uid || s.grant === 'OWNER'); return of(void 0); }
-  reviewFrames() { return of(this.reviewDb).pipe(delay(60)); }
-  /** Simulated: the verdict is NOT persisted anywhere (not even across reloads). */
-  submitReview(_f: string, decisions: Record<number, Decision>, note: string) { return Object.keys(decisions).length && note.trim() ? of(void 0).pipe(delay(120)) : fail(400, 'VALIDATION_FAILED'); }
+  /** Demo frames with the in-tab review state (shared with the video page's mock reviews). Nothing is persisted. */
+  reviewFrames() {
+    return of<ReviewFrame[]>(this.reviewDb.map(f => ({ ...f, kind: 'frame' as const, detections: f.detections.map(d => {
+      const r = this.reviewSummary(d.id);
+      return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? null, dispute: r.dispute?.state ?? null };
+    }) }))).pipe(delay(60));
+  }
+  submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string) {
+    const changed = frame.detections.filter(d => decisions[d.id] && (decisions[d.id] !== d.myVerdict || !d.myCurrentVersion || note.trim()));
+    return changed.length ? forkJoin(changed.map(d => this.submitDetectionReview(d.id, decisions[d.id], note, d.myCurrentVersion ?? 0))) : of([]);
+  }
+  mediaBlob() { return of(new Blob([])); }
   reports() { return of(this.reportsDb); }
   generateReport(_m: string, type: 'DRAFT' | 'FINAL') {
     if (type === 'FINAL') return fail(409, 'INVALID_STATE');

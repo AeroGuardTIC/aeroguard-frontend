@@ -28,15 +28,16 @@ const withRoute = (params: Record<string, string>) => ({ provide: ActivatedRoute
 const settle = async (f: { detectChanges(): void }) => { f.detectChanges(); await new Promise(r => setTimeout(r, 450)); f.detectChanges(); };
 const text = (f: { nativeElement: HTMLElement }) => f.nativeElement.textContent!.replace(/\s+/g, ' ');
 
-describe('multi-frame human review (mock)', () => {
-  it('canSubmit needs a decision for every detection and a note within 500 characters', () => {
+describe('multi-frame human review', () => {
+  it('canSubmit needs a decision for every detection; the note is optional except for Wrong class', () => {
     const fr = { id: 'f', name: 'x', timestampMs: 0, detections: [{ id: 1 }, { id: 2 }] } as never;
     expect(canSubmit(fr, { 1: 'CORRECT' }, 'note')).toBe(false);
-    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'UNSURE' }, '  ')).toBe(false);
+    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'UNSURE' }, '')).toBe(true);
+    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'WRONG_CLASS' }, '  ')).toBe(false);
+    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'WRONG_CLASS' }, 'a bucket')).toBe(true);
     expect(canSubmit(fr, { 1: 'CORRECT', 2: 'UNSURE' }, 'a'.repeat(501))).toBe(false);
-    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'UNSURE' }, 'ok')).toBe(true);
   });
-  it('navigates across several frames, tracks per-frame status and labels results as unsaved', async () => {
+  it('navigates frames, saves a review as versions and shows the saved state (mock)', async () => {
     TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ code: 'AG-FLT-034' })] });
     const f = TestBed.createComponent(Review); await settle(f); const c = f.componentInstance;
     expect(c.frames().length).toBeGreaterThan(1); expect(c.idx()).toBe(0);
@@ -45,17 +46,23 @@ describe('multi-frame human review (mock)', () => {
     c.go(-1); await settle(f);
     const fr = c.cur()!; expect(c.ready()).toBe(false);
     for (const d of fr.detections) c.pick(fr.id, d.id, 'CORRECT');
-    expect(c.status(fr)).toBe('IN_REVIEW'); expect(c.ready()).toBe(false); // note still missing
-    c.setNote(fr.id, 'Water-holding tire, needs field check'); expect(c.ready()).toBe(true);
+    expect(c.status(fr)).toBe('IN_REVIEW'); expect(c.ready()).toBe(true);
     c.submit(fr); await settle(f);
-    expect(c.status(fr)).toBe('REVIEWED'); expect(text(f)).toContain('NOT saved to any server'); expect(text(f)).toContain('Not persisted');
+    const saved = c.cur()!;
+    // Detection 1 carries a seeded mock dispute, so the save message mentions the SPHI.
+    expect(c.status(saved)).toBe('REVIEWED'); expect(c.msg()).toContain('Saved. Another reviewer disagrees'); expect(text(f)).toContain('Saved: Correct detection');
+    expect(saved.detections.every(d => d.myCurrentVersion === 1)).toBe(true);
     expect(c.count('REVIEWED')).toBe(1);
+    c.submit(saved); await settle(f); expect(c.msg()).toBe('No changes to save.');
   });
-  it('changing a decision after submit returns the frame to in-review', async () => {
+  it('changing a saved decision returns the frame to in-review and saves a new version', async () => {
     TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ code: 'F' })] });
     const f = TestBed.createComponent(Review); await settle(f); const c = f.componentInstance; const fr = c.cur()!;
-    for (const d of fr.detections) c.pick(fr.id, d.id, 'FALSE_POSITIVE'); c.setNote(fr.id, 'n'); c.submit(fr); await settle(f);
-    c.pick(fr.id, fr.detections[0].id, 'UNSURE'); expect(c.status(fr)).toBe('IN_REVIEW');
+    for (const d of fr.detections) c.pick(fr.id, d.id, 'FALSE_POSITIVE'); c.submit(fr); await settle(f);
+    const after = c.cur()!;
+    c.pick(after.id, after.detections[0].id, 'UNSURE'); expect(c.status(after)).toBe('IN_REVIEW');
+    c.submit(after); await settle(f);
+    expect(c.cur()!.detections[0].myCurrentVersion).toBe(2);
   });
 });
 
@@ -154,7 +161,7 @@ describe('real mode (no mock): honest deferred states', () => {
   }
   it('every frontend-only endpoint reports BLOCKED, never fake data', async () => {
     real(); const api = TestBed.inject(DataApi);
-    const calls: Observable<unknown>[] = [api.notifications(), api.markRead('x'), api.accountDirectory(), api.setAccountStatus('u', 'ACTIVE', 'r'), api.resetAccount('u'), api.shares('m'), api.grantShare('m', 'u', 'VIEWER'), api.revokeShare('m', 'u'), api.reviewFrames('f'), api.submitReview('f', {}, 'n'), api.reports('m'), api.generateReport('m', 'DRAFT'), api.analytics(), api.accountAudit()];
+    const calls: Observable<unknown>[] = [api.notifications(), api.markRead('x'), api.accountDirectory(), api.setAccountStatus('u', 'ACTIVE', 'r'), api.resetAccount('u'), api.shares('m'), api.grantShare('m', 'u', 'VIEWER'), api.revokeShare('m', 'u'), api.reports('m'), api.generateReport('m', 'DRAFT'), api.analytics(), api.accountAudit()];
     for (const c of calls) await expect(firstValueFrom(c)).rejects.toMatchObject({ status: 501, code: 'BLOCKED' });
     const auth = TestBed.inject(HttpAuthApi);
     await expect(firstValueFrom(auth.activateSphi())).rejects.toMatchObject({ status: 501 }); await expect(firstValueFrom(auth.verifyEmail())).rejects.toMatchObject({ status: 501 });
