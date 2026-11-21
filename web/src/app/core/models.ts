@@ -55,7 +55,16 @@ export interface ReviewDetection {
 export type GpsState = "ABSENT" | "UNVERIFIED" | "CAMERA_ONLY";
 /** One review target: a video frame (id = frame id) or a still image (id = media id). */
 export interface ReviewFrame { id: string; name: string; timestampMs: number; gps: GpsState; detections: ReviewDetection[]; kind?: 'frame' | 'image'; sortKey?: string }
-export interface ReportRow { id: string; type: 'DRAFT' | 'FINAL'; status: 'SUCCEEDED' | 'HISTORICAL' | 'FAILED'; created: string; version: number }
+/** One immutable Inspection report version (S10 V1). The PDF itself is fetched with the Bearer token. */
+export interface ReportRow { id: string; code: string; missionCode: string; versionNo: number; kind: 'DRAFT' | 'FINAL'; createdAtUtc: string; createdByPublicUid: string; sizeBytes: number; sha256: string; containsMock: boolean }
+export interface ReadinessItem { code: string; text: string }
+export interface ReadinessCounts {
+  flights: number; flightsWithoutEvidence: number; sources: number; sourcesAnalysed: number; sourcesFailed: number; sourcesInProgress: number; sourcesNotAnalysed: number; sourcesWithoutBoxes: number;
+  videosExtracting: number; videosExtractionFailed: number; detections: number; detectionsResolved: number; detectionsNotReviewed: number; detectionsUnsure: number; openDisputes: number;
+  mockDetections: number; realDetections: number; mockSources: number;
+}
+/** Server-computed readiness: Angular never decides FINAL eligibility itself. */
+export interface ReportReadiness { missionCode: string; missionState: string; canGenerate: boolean; canGenerateDraft: boolean; canGenerateFinal: boolean; blockers: ReadinessItem[]; disclosures: ReadinessItem[]; counts: ReadinessCounts }
 export interface AuditRow { time: string; actor: string; target: string; action: string; status: string }
 export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MISSION' | 'FLIGHT' | 'AI' | 'REVIEW' | 'REPORT';
 /** A notification as delivered to the signed-in user (the server decides audience; the frontend re-checks defensively). */

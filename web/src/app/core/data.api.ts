@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { buildReviewQueue } from './review-queue';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, AuditRow, NotificationRow, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, NotificationRow, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -16,6 +16,8 @@ export abstract class DataApi {
   abstract transitionMission(code: string, target: string, reason: string, version: string): Observable<MissionDto>;
   abstract flights(missionCode: string): Observable<FlightDto[]>;
   abstract createFlight(missionCode: string, notes: string): Observable<FlightDto>;
+  /** Manual flight steps only (Reviewed → Completed, Completed → Reviewed with a reason); the other states are system-derived. */
+  abstract transitionFlight(code: string, target: string, reason: string, version: string): Observable<FlightDto>;
   abstract media(flightCode: string): Observable<MediaDto[]>;
   abstract uploadMedia(flightCode: string, file: File): Observable<MediaDto>;
   abstract frames(mediaId: string): Observable<FrameDto[]>;
@@ -48,8 +50,11 @@ export abstract class DataApi {
   abstract reviewFrames(flightCode: string): Observable<ReviewFrame[]>;
   /** Saves a new review version for every detection of the frame whose decision changed (or was never saved). */
   abstract submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string): Observable<DetectionReviewsDto[]>;
+  /** S10 Inspection reports V1 (real endpoints). */
   abstract reports(missionCode: string): Observable<ReportRow[]>;
-  abstract generateReport(missionCode: string, type: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
+  abstract reportReadiness(missionCode: string): Observable<ReportReadiness>;
+  abstract generateReport(missionCode: string, kind: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
+  abstract reportPdf(id: string): Observable<Blob>;
   abstract analytics(): Observable<AnalyticsDto>;
   abstract accountAudit(): Observable<AuditRow[]>;
   /** S09 human review (real endpoints). */
@@ -84,6 +89,7 @@ export class HttpDataApi extends DataApi {
   updateMission(code: string, m: MissionInput, version: string) { return this.http.patch<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}`, { ...m, expectedVersion: version }); }
   transitionMission(code: string, targetState: string, reason: string, version: string) { return this.http.post<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
   flights(m: string) { return this.http.get<FlightDto[]>(`${this.b}/missions/${encodeURIComponent(m)}/flights`); }
+  transitionFlight(code: string, targetState: string, reason: string, version: string) { return this.http.post<FlightDto>(`${this.b}/flights/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
   createFlight(m: string, notes: string) { return this.http.post<FlightDto>(`${this.b}/missions/${encodeURIComponent(m)}/flights`, { notes }, { headers: this.idem() }); }
   media(f: string) { return this.http.get<MediaDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/media`); }
   uploadMedia(f: string, file: File) { const fd = new FormData(); fd.append('file', file, file.name); return this.http.post<MediaDto>(`${this.b}/flights/${encodeURIComponent(f)}/media`, fd, { headers: this.idem() }); }
@@ -133,8 +139,10 @@ export class HttpDataApi extends DataApi {
     // One at a time: each save is its own version; a 409 stops the rest so nothing is saved against a stale view.
     return concat(...changed.map(d => this.submitDetectionReview(d.id, decisions[d.id], note, d.myCurrentVersion ?? 0))).pipe(toArray());
   }
-  reports() { return blocked(); }
-  generateReport() { return blocked(); }
+  reports(m: string) { return this.http.get<ReportRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/reports`); }
+  reportReadiness(m: string) { return this.http.get<ReportReadiness>(`${this.b}/missions/${encodeURIComponent(m)}/reports/readiness`); }
+  generateReport(m: string, kind: 'DRAFT' | 'FINAL') { return this.http.post<ReportRow>(`${this.b}/missions/${encodeURIComponent(m)}/reports`, { kind }); }
+  reportPdf(id: string) { return this.http.get(`${this.b}/reports/${encodeURIComponent(id)}/pdf`, { responseType: 'blob' }); }
   analytics() { return blocked(); }
   accountAudit() { return blocked(); }
   jobReviews(id: string) { return this.http.get<DetectionReviewsDto[]>(`${this.b}/ai-jobs/${id}/reviews`); }

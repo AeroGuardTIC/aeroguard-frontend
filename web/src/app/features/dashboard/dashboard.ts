@@ -17,6 +17,7 @@ export const ACTIVITY_META: Record<string, { label: string; icon: string; tone: 
   FLIGHT_CREATED: { label: 'Flight added', icon: 'drone', tone: 'mission' },
   FLIGHT_UPDATED: { label: 'Flight updated', icon: 'drone', tone: 'mission' },
   FLIGHT_STATE_CHANGED: { label: 'Flight state changed', icon: 'drone', tone: 'mission' },
+  FLIGHT_STATE_DERIVED: { label: 'Flight progressed (from evidence)', icon: 'drone', tone: 'mission' },
   MEDIA_UPLOADED: { label: 'Evidence uploaded', icon: 'upload', tone: 'evidence' },
   FRAME_EXTRACTION_REQUESTED: { label: 'Frame extraction requested', icon: 'frame', tone: 'evidence' },
   FRAME_EXTRACTION_COMPLETED: { label: 'Video frames extracted', icon: 'frame', tone: 'evidence' },
@@ -29,6 +30,7 @@ export const ACTIVITY_META: Record<string, { label: string; icon: string; tone: 
   REVIEW_DISPUTE_OPENED: { label: 'Review dispute opened', icon: 'alert', tone: 'alert' },
   REVIEW_DISPUTE_REOPENED: { label: 'Review dispute reopened', icon: 'alert', tone: 'alert' },
   REVIEW_DISPUTE_RESOLVED: { label: 'Review dispute resolved', icon: 'check', tone: 'done' },
+  INSPECTION_REPORT_GENERATED: { label: 'Inspection report generated', icon: 'reports', tone: 'done' },
 };
 
 /** Unknown future codes still read as words ("SOME_NEW_EVENT" → "Some new event"), never as a raw constant. */

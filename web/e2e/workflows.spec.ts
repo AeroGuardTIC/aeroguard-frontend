@@ -194,9 +194,10 @@ test.describe('SPHI dispute resolution and report preview', () => {
     await expect(page.getByText('Resolution saved.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Scrollable table' })).toContainText('Documented reasoning from both reviews');
   });
-  test('report page shows readiness criteria and an AeroGuard-branded sample PDF preview', async ({ page }) => {
+  test('report page shows server readiness: what blocks FINAL and what every report discloses', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/reports'); await page.locator('#ms').selectOption('AG-2026-017');
-    await expect(page.getByText('Image + detection review coverage')).toBeVisible();
-    const pdf = page.locator('.pdf'); await expect(pdf).toContainText('AeroGuard'); await expect(pdf).toContainText('not a health-authority sign-off'); await expect(pdf).not.toContainText(/phase\s*2/i);
+    await expect(page.getByText('3 AI finding(s) have no human review.')).toBeVisible();
+    await expect(page.getByText(/SYNTHETIC MOCK output, not AI inference/)).toBeVisible();
+    await expect(page.getByText('not an official field sign-off')).toBeVisible();
   });
 });

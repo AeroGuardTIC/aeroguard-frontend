@@ -15,7 +15,7 @@ import { PhiDirectory } from './features/admin/phi-directory';
 import { Upload } from './features/evidence/upload';
 import { Missions } from './features/missions/missions';
 import { MissionShares } from './features/missions/mission-shares';
-import { Reports, mockReportBlob } from './features/reports/reports';
+import { Reports } from './features/reports/reports';
 import { Analytics, pct } from './features/reports/analytics';
 import { Analysis, selectionError } from './features/review/analysis';
 import { Review, canSubmit } from './features/review/review';
@@ -106,8 +106,8 @@ describe('reports and analytics', () => {
     const f = TestBed.createComponent(Reports); await settle(f); const c = f.componentInstance; c.choose('AG-2026-017'); await settle(f);
     const finalBtn = Array.from(f.nativeElement.querySelectorAll('button')).find((b: any) => b.textContent.includes('Generate FINAL')) as HTMLButtonElement;
     expect(finalBtn.disabled).toBe(true); expect(text(f)).toContain('FINAL is not ready');
-    expect(await mockReportBlob(c.rows()[0]).text()).toContain('MOCK PLACEHOLDER - NOT A REAL INSPECTION REPORT');
-    const before = c.rows().length; c.gen(); await settle(f); expect(c.rows().length).toBe(before + 1);
+    expect(await (await firstValueFrom(c.api.reportPdf(c.rows()[0].id))).text()).toContain('MOCK PLACEHOLDER - NOT A REAL INSPECTION REPORT');
+    const before = c.rows().length; c.ask.set('DRAFT'); c.gen(); await settle(f); expect(c.rows().length).toBe(before + 1);
   });
   it('percentage helper is safe for zero', () => { expect(pct(1, 0)).toBe(0); expect(pct(1, 4)).toBe(25); });
   it('analytics renders figures from the adapter with a MOCK label', async () => {
@@ -161,7 +161,7 @@ describe('real mode (no mock): honest deferred states', () => {
   }
   it('every frontend-only endpoint reports BLOCKED, never fake data', async () => {
     real(); const api = TestBed.inject(DataApi);
-    const calls: Observable<unknown>[] = [api.notifications(), api.markRead('x'), api.accountDirectory(), api.setAccountStatus('u', 'ACTIVE', 'r'), api.resetAccount('u'), api.shares('m'), api.grantShare('m', 'u', 'VIEWER'), api.revokeShare('m', 'u'), api.reports('m'), api.generateReport('m', 'DRAFT'), api.analytics(), api.accountAudit()];
+    const calls: Observable<unknown>[] = [api.notifications(), api.markRead('x'), api.accountDirectory(), api.setAccountStatus('u', 'ACTIVE', 'r'), api.resetAccount('u'), api.shares('m'), api.grantShare('m', 'u', 'VIEWER'), api.revokeShare('m', 'u'), api.analytics(), api.accountAudit()];
     for (const c of calls) await expect(firstValueFrom(c)).rejects.toMatchObject({ status: 501, code: 'BLOCKED' });
     const auth = TestBed.inject(HttpAuthApi);
     await expect(firstValueFrom(auth.activateSphi())).rejects.toMatchObject({ status: 501 }); await expect(firstValueFrom(auth.verifyEmail())).rejects.toMatchObject({ status: 501 });

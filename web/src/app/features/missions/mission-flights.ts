@@ -1,16 +1,26 @@
 import { Component, ElementRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
 import { FlightDto } from '../../core/models';
 import { StateView } from '../shared/state';
-import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
+import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 
 export const FLIGHT_NOTE_MAX = 200;
 
+/** The server derives Planned → Uploaded → Analyzed → Reviewed from the evidence (OPS-G19); this says what moves it next. */
+export const FLIGHT_NEXT: Record<string, string> = {
+  Planned: 'Upload the images or video of this flight.',
+  Uploaded: 'Run AI on every image and video frame. A failed item must be retried before the flight counts as analysed. A video that could not be split into frames keeps the flight here (open decision).',
+  Analyzed: 'Review every AI finding. UNSURE verdicts and open disputes keep the flight here.',
+  Reviewed: 'Every finding has a human review. The owner or an SPHI can now mark the flight completed. New uploads are refused.',
+  Completed: 'Closed. The mission can be completed once every flight is Completed.',
+};
+
 @Component({
   selector: 'app-mission-flights',
-  imports: [Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon],
+  imports: [Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog],
   template: `
     <ag-hero [subject]="'Mission ' + code" eyebrow="Flight records · Post-flight capture" title="Mission Flight Records" sub="Mission-scoped flight history. This screen never controls or launches the drone." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
     <ag-mock />
@@ -36,10 +46,14 @@ export const FLIGHT_NOTE_MAX = 200;
         <ag-panel title="Selected flight context" tag="Evidence / provenance">
           @if (sel(); as s) {
             <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>GPS source</dt><dd>Not established</dd></dl></div>
+            <p class="note-box info"><ag-icon name="info" /><span><b>Next:</b> {{ next(s.state) }}</span></p>
+            @if (s.state === 'Reviewed' && canClose()) { <p class="acts"><button class="btn sm" type="button" (click)="ask.set(true)"><ag-icon name="check" /> Mark flight completed</button></p> }
+            @if (fmsg()) { <p [class]="fok() ? 'pill' : 'err'" role="status">{{ fmsg() }}</p> }
             <p class="acts"><a class="btn sm outline" [routerLink]="['/flights', s.code, 'media']">View evidence</a><a class="btn sm" [routerLink]="['/flights', s.code, 'upload']">Upload</a><a class="btn sm outline" [routerLink]="['/flights', s.code, 'analysis']">AI analysis</a></p>
           } @else { <div class="empty-state"><span class="tile-ico"><ag-icon name="flights" /></span><h2>No flight selected</h2><p>Select a flight in the table to see its context.</p></div> }
         </ag-panel>
       </div>
+      <ag-confirm [open]="ask()" title="Mark this flight completed?" [message]="'Flight ' + (sel()?.code ?? '') + ' will be closed. Completing it is a manual decision; the server checks it is still Reviewed.'" confirmLabel="Complete flight" (confirmed)="complete()" (cancelled)="ask.set(false)" />
       <ag-panel title="GPS / audit QA" tag="QA pending"><div class="note-box warn"><ag-icon name="alert" /><span><b>Ground coordinates are not established.</b> Camera position must never be presented as the detected breeding target.</span></div></ag-panel>
     </app-state>
     <dialog #dlg aria-labelledby="af-t" (cancel)="$event.preventDefault(); close()">
@@ -73,6 +87,17 @@ export class MissionFlights {
   query = signal(''); sel = signal<FlightDto | null>(null); done = signal(''); derr = signal(''); busy = signal(false); cnt = signal(0);
   private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
   denied = () => this.mis.data()?.isOwner === false;
+  private isSphi = inject(AuthService).role() === 'SPHI';
+  ask = signal(false); fmsg = signal(''); fok = signal(true);
+  canClose = () => this.mis.data()?.isOwner === true || this.isSphi;
+  next = (state: string) => FLIGHT_NEXT[state] ?? '—';
+  complete() {
+    this.ask.set(false); const s = this.sel(); if (!s) return;
+    this.api.transitionFlight(s.code, 'Completed', '', s.version).subscribe({
+      next: r => { this.sel.set(r); this.f.data.update(l => (l ?? []).map(x => (x.code === r.code ? r : x))); this.fmsg.set(`Flight ${r.code} completed.`); this.fok.set(true); },
+      error: e => { this.fmsg.set(e?.status === 409 ? 'The flight changed meanwhile (a new review or dispute). The list was reloaded.' : problemText(e)); this.fok.set(false); this.f.retry(); },
+    });
+  }
   shown = () => (this.f.data() ?? []).filter(x => x.code.toLowerCase().includes(this.query().toLowerCase()));
   openAdd() { this.derr.set(''); this.cnt.set(0); const d = this.dlg().nativeElement; (d.querySelector('textarea') as HTMLTextAreaElement).value = ''; d.showModal ? d.showModal() : d.setAttribute('open', ''); }
   close() { const d = this.dlg().nativeElement; d.close ? d.close() : d.removeAttribute('open'); }
