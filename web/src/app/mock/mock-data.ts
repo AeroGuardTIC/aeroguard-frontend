@@ -4,7 +4,7 @@ import { AuthService } from '../core/auth.service';
 import { DataApi, blocked } from '../core/data.api';
 import { isVisible } from '../core/notifications';
 
-import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportReadiness, ReportRow, Role, ReviewFrame, ReviewVersionDto, ShareRow, Verdict } from '../core/models';
+import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportReadiness, ReportRow, Role, ActivityRow, ReviewFrame, ReviewVersionDto, ShareRow, Verdict } from '../core/models';
 
 const now = () => new Date().toISOString();
 const fail = (status: number, code: string) => throwError(() => ({ status, error: { code } }));
@@ -32,9 +32,9 @@ const mockDispute = (id: string, detectionId: number, frame: string, className: 
 export class MockDataApi extends DataApi {
   override readonly isMock = true;
   private missionsDb: MissionDto[] = [
-    { code: 'AG-2026-017', name: 'Canal bank survey', locationName: 'Demo location A', missionDate: '2026-11-12', notes: 'Synthetic sample', state: 'Active', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 2, version: 'v1' },
-    { code: 'AG-2026-016', name: 'Market drainage', locationName: 'Demo location B', missionDate: '2026-11-08', notes: null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0002', isOwner: false, flightCount: 1, version: 'v1' },
-    { code: 'AG-2026-015', name: 'School perimeter', locationName: 'Demo location C', missionDate: '2026-11-02', notes: null, state: 'Completed', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 1, version: 'v1' },
+    { code: 'AG-2026-017', name: 'Canal bank survey', locationName: 'Demo location A', missionDate: '2026-11-12', notes: 'Synthetic sample', state: 'Active', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 2, version: 'v1', access: 'OWNER' },
+    { code: 'AG-2026-016', name: 'Market drainage', locationName: 'Demo location B', missionDate: '2026-11-08', notes: null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0002', isOwner: false, flightCount: 1, version: 'v1', access: 'VIEWER' },
+    { code: 'AG-2026-015', name: 'School perimeter', locationName: 'Demo location C', missionDate: '2026-11-02', notes: null, state: 'Completed', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 1, version: 'v1', access: 'OWNER' },
   ];
   private accountsDb: AccountRow[] = [
     { uid: 'SPHI-0001', name: 'Demo SPHI One', email: 'sphi1@example.invalid', role: 'SPHI', status: 'ACTIVE', lastLogin: '2026-11-12', unit: 'DEMO' },
@@ -136,7 +136,7 @@ export class MockDataApi extends DataApi {
   }
   mission(code: string) { const m = this.missionsDb.find(x => x.code === code); return m ? of(m) : fail(404, 'NOT_FOUND'); }
   createMission(m: MissionInput) {
-    const x: MissionDto = { code: 'AG-MOCK-' + String(this.missionsDb.length + 1).padStart(3, '0'), name: m.name, locationName: m.locationName, missionDate: m.missionDate, notes: m.notes ?? null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 0, version: 'v1' };
+    const x: MissionDto = { code: 'AG-MOCK-' + String(this.missionsDb.length + 1).padStart(3, '0'), name: m.name, locationName: m.locationName, missionDate: m.missionDate, notes: m.notes ?? null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 0, version: 'v1', access: 'OWNER' };
     this.missionsDb = [x, ...this.missionsDb]; return of(x).pipe(delay(120));
   }
   updateMission(code: string, m: MissionInput, version: string) {
@@ -244,6 +244,14 @@ export class MockDataApi extends DataApi {
     const row: ShareRow = { uid, name: acc.name, grant, status: 'ACTIVE' };
     this.sharesDb[code] = [...(this.sharesDb[code] ?? []).filter(s => s.uid !== uid), row]; return of(row);
   }
+  shareCandidates(code: string) { return of(this.accountsDb.filter(a => a.role === 'PHI' && a.status === 'ACTIVE' && !(this.sharesDb[code] ?? []).some(s => s.uid === a.uid && s.grant === 'OWNER')).map(a => ({ uid: a.uid, name: a.name }))); }
+  /** Mock: illustrative rows only, clearly marked in the page; the real list comes from the redacted audit endpoint. */
+  missionActivity(_code: string) {
+    return of<ActivityRow[]>([
+      { occurredAtUtc: '2026-11-12T08:14:00Z', action: 'MEDIA_UPLOADED', actorUid: 'PHI-0001', flightCode: 'AG-FLT-034', summary: null },
+      { occurredAtUtc: '2026-11-12T08:02:00Z', action: 'MISSION_STATE_CHANGED', actorUid: 'PHI-0001', flightCode: null, summary: 'Draft->Active' },
+    ]);
+  }
   revokeShare(code: string, uid: string) { this.sharesDb[code] = (this.sharesDb[code] ?? []).filter(s => s.uid !== uid || s.grant === 'OWNER'); return of(void 0); }
   /** Demo frames with the in-tab review state (shared with the video page's mock reviews). Nothing is persisted. */
   reviewFrames() {
@@ -277,7 +285,7 @@ export class MockDataApi extends DataApi {
 ${id}
 Generated by the development mock adapter.
 `], { type: 'text/plain' })); }
-  analytics() { return of({ byClass: { Tire: 2, Container: 2, 'Drain-Inlet': 1 }, byFlight: { 'AG-FLT-034': 5 }, reviewed: 2, pending: 3 }); }
+  analytics(m: string) { return of({ missionCode: m, findings: 5, reviewed: 2, pending: 3, disputed: 0, mockFindings: 5, realFindings: 0, sourcesAnalysed: 4, sourcesFailed: 0, byClass: { Tire: 2, Container: 2, 'Drain-Inlet': 1 }, byFlight: { 'AG-FLT-034': 5 } }); }
   accountAudit() { return of(this.audit); }
 }
 

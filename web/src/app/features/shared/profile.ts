@@ -1,12 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
+import { problemText } from '../../core/load';
 import { ROLE_LABEL } from '../../core/models';
 import { PW_MAX, PW_MIN, passwordsMatch } from '../auth/first-login';
 import { initials } from '../../shell/shell';
 import { Hero, Icon, Panel } from './ui';
 
-/** Profile & security. Identity comes from the signed-in session. Password change has no backend endpoint yet. */
+/** Profile & security. Identity comes from the signed-in session; the password change goes to POST /auth/password. */
 @Component({
   selector: 'app-profile',
   imports: [ReactiveFormsModule, Hero, Panel, Icon],
@@ -26,8 +27,8 @@ import { Hero, Icon, Panel } from './ui';
           <button type="button" class="rowbtn" (click)="show.set(!show())" [attr.aria-pressed]="show()">{{ show() ? 'Hide' : 'Show' }} passwords</button>
           <p class="hint">{{ min }}–{{ max }} characters. Never share credentials or tokens.</p>
           @if (err()) { <p class="err" role="alert">{{ err() }}</p> }
-          @if (info()) { <p class="note-box warn" role="status">{{ info() }}</p> }
-          <p><button class="btn" type="submit"><ag-icon name="key" /> Update password</button></p>
+          @if (info()) { <p class="note-box" role="status">{{ info() }}</p> }
+          <p><button class="btn" type="submit" [disabled]="busy()"><ag-icon name="key" /> {{ busy() ? 'Updating…' : 'Update password' }}</button></p>
         </form>
       </ag-panel>
       <ag-panel title="Sessions & preferences" tag="Sign-in activity">
@@ -46,9 +47,15 @@ export class Profile {
   ini = computed(() => initials(this.auth.user()?.displayName ?? ''));
   show = signal(false); err = signal(''); info = signal('');
   f = this.fb.nonNullable.group({ cur: ['', Validators.required], next: ['', [Validators.required, Validators.minLength(PW_MIN), Validators.maxLength(PW_MAX)]], confirm: ['', Validators.required] }, { validators: passwordsMatch });
-  submit() {
+  busy = signal(false);
+  async submit() {
     this.err.set(''); this.info.set('');
     if (this.f.invalid) { this.f.markAllAsTouched(); this.err.set(this.f.hasError('mismatch') ? 'New password and confirmation do not match.' : `Use ${PW_MIN}–${PW_MAX} characters and fill every field.`); return; }
-    this.info.set('BACKEND INTEGRATION DEFERRED: there is no password-change endpoint yet, so nothing was changed.');
+    const v = this.f.getRawValue(); this.busy.set(true);
+    try {
+      await this.auth.changeOwnPassword(v.cur, v.next);
+      this.f.reset(); this.info.set('Password changed. Other signed-in sessions of this account have ended.');
+    } catch (e) { this.err.set(problemText(e)); }
+    finally { this.busy.set(false); }
   }
 }

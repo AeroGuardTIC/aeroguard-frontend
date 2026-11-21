@@ -10,7 +10,12 @@ export interface Session { accessToken: string; user: User }
 export interface UserProfileDto { publicUid: string; roleKey: string; displayName: string; accountStatus: string; mustChangePassword?: boolean; email?: string | null }
 export interface AuthResponseDto { accessToken: string; accessTokenExpiresAtUtc: string; tokenType: string; user: UserProfileDto }
 
-export interface MissionDto { code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string }
+export interface MissionDto { code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string; /** S06 relation of the caller */ access: MissionAccess }
+export type MissionAccess = 'OWNER' | 'SUPERVISOR' | 'EDITOR' | 'VIEWER';
+/** Editor writes evidence (S06); Viewer reads only. */
+export const canEditMission = (m: { access: MissionAccess } | null | undefined) => !!m && m.access !== 'VIEWER';
+/** Share, change states, generate Inspection reports: Owner or supervising SPHI only. */
+export const canManageMission = (m: { access: MissionAccess } | null | undefined) => !!m && (m.access === 'OWNER' || m.access === 'SUPERVISOR');
 export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string }
 export interface PagedResult<T> { items: T[]; page: number; pageSize: number; totalCount: number }
 export interface FlightDto { code: string; missionCode: string; flightNo: number; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
@@ -69,7 +74,11 @@ export interface AuditRow { time: string; actor: string; target: string; action:
 export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MISSION' | 'FLIGHT' | 'AI' | 'REVIEW' | 'REPORT';
 /** A notification as delivered to the signed-in user (the server decides audience; the frontend re-checks defensively). */
 export interface NotificationRow { id: string; text: string; read: boolean; link: string; category: NotificationCategory; audience: Role[]; recipients?: string[]; missionCode?: string }
-export interface AnalyticsDto { byClass: Record<string, number>; byFlight: Record<string, number>; reviewed: number; pending: number }
+/** D66 one-mission analytics from the current run per image/frame (server). */
+export interface AnalyticsDto { missionCode: string; findings: number; reviewed: number; pending: number; disputed: number; mockFindings: number; realFindings: number; sourcesAnalysed: number; sourcesFailed: number; byClass: Record<string, number>; byFlight: Record<string, number> }
+/** CR-AUDIT-01 redacted mission activity row. */
+export interface ActivityRow { occurredAtUtc: string; action: string; actorUid: string; flightCode: string | null; summary: string | null }
+export interface ShareCandidate { uid: string; name: string }
 
 // ---- S09 human review (backend ReviewController) ----
 export interface ReviewVersionDto { reviewerPublicUid: string; versionNo: number; verdict: Verdict; comment: string | null; createdAtUtc: string; isCurrent: boolean; isMine: boolean }

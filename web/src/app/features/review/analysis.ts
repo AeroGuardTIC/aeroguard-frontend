@@ -69,7 +69,7 @@ export function selectionError(mode: 'ALL' | 'SINGLE' | 'SELECTED', ids: string[
       </ag-panel>
     }`,
   styles: `.mini { position: relative; width: 96px; aspect-ratio: 16/9; background: #cfe5d6; border-radius: 4px; span { position: absolute; border: 2px solid #c62820; } } progress { width: 110px; accent-color: var(--ag-primary); }
-    fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: 0 0 .7rem; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; }`,
+    fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: 0 0 .7rem; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: 24px; height: 24px; min-height: 0; flex: none; }`,
 })
 export class Analysis {
   api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; tone = jobTone; box = boxStyle;

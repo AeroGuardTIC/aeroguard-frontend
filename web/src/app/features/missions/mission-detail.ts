@@ -5,7 +5,7 @@ import { tap } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
-import { FlightDto, MissionDto } from '../../core/models';
+import { FlightDto, MissionDto, canEditMission } from '../../core/models';
 import { StateView } from '../shared/state';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { stateTone } from './missions';
@@ -46,14 +46,14 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
         <div class="kpis">
           <ag-kpi icon="flights" label="Flight records" [value]="x.flightCount" note="Post-flight capture context" />
           <ag-kpi icon="review" label="Mission state" [value]="x.state" note="Lifecycle" />
-          <ag-kpi icon="user" label="Ownership" [value]="x.isOwner ? 'Owner' : 'Unit'" [note]="x.createdByPublicUid" />
+          <ag-kpi icon="user" label="Your access" [value]="x.access" [note]="'Owner ' + x.createdByPublicUid" />
           <ag-kpi icon="pin" label="GPS provenance" value="Not asserted" note="Never shown as confirmed" />
         </div>
         <div class="split2">
           <ag-panel title="Mission summary" tag="Authorized mission data">
             <form [formGroup]="f" (ngSubmit)="ask.set(f.valid)" novalidate>
-              <p><span [class]="'pill ' + tone(x.state)">{{ x.state }}</span> <span class="pill info">{{ x.isOwner ? 'OWNER' : 'READ ONLY' }}</span></p>
-              <fieldset [disabled]="!x.isOwner" class="fs">
+              <p><span [class]="'pill ' + tone(x.state)">{{ x.state }}</span> <span class="pill info">{{ edit(x) ? x.access : 'READ ONLY' }}</span></p>
+              <fieldset [disabled]="!edit(x)" class="fs">
                 <label for="name">Mission name</label><input id="name" formControlName="name" />
                 <label for="loc">Site description</label><input id="loc" formControlName="locationName" />
                 <label for="date">Mission date</label><input id="date" type="date" formControlName="missionDate" />
@@ -61,7 +61,7 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
               </fieldset>
               <p class="muted">Mission ID <b>{{ x.code }}</b> · Unit {{ x.organizationUnitCode }}</p>
               @if (msg()) { <p [class]="ok() ? 'pill' : 'err'" role="status">{{ msg() }}</p> }
-              @if (x.isOwner) { <p><button class="btn" type="submit" [disabled]="f.invalid || f.pristine">Save changes</button></p> }
+              @if (edit(x)) { <p><button class="btn" type="submit" [disabled]="f.invalid || f.pristine">Save changes</button></p> }
             </form>
           </ag-panel>
           <div class="stack">
@@ -109,6 +109,7 @@ export class MissionDetail {
   m = loader(() => this.api.mission(this.code).pipe(tap(x => this.patch(x))));
   flights = loader(() => this.api.flights(this.code));
   actions = (x: MissionDto) => lifecycleActions(x, this.isSphi, this.flights.data());
+  edit = (x: MissionDto) => canEditMission(x) && (x.state === 'Draft' || x.state === 'Active');
   private patch(x: MissionDto) { this.f.setValue({ name: x.name, locationName: x.locationName, missionDate: x.missionDate, notes: x.notes ?? '' }); this.f.markAsPristine(); }
   private done(x: MissionDto, text: string) { this.m.data.set(x); this.patch(x); this.msg.set(text); this.ok.set(true); }
   private fail(e: unknown) { this.msg.set(problemText(e)); this.ok.set(false); }

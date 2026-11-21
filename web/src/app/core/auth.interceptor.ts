@@ -10,9 +10,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const api = req.url.startsWith('/api/');
   const isAuthCall = req.url.includes('/auth/');
-  // change-password is the one auth call made from inside a (temporary-password) session, so it carries the token.
-  // It stays out of the refresh-and-retry branch below, like every other /auth/ call.
-  const sessionAuthCall = req.url.endsWith('/auth/change-password');
+  // change-password (temporary-password popup) and password (Profile & Security) are made from inside a session, so they
+  // carry the token. They stay out of the refresh-and-retry branch below, like every other /auth/ call.
+  const sessionAuthCall = req.url.endsWith('/auth/change-password') || req.url.endsWith('/auth/password');
   const withToken = (t: string | null) => (t && api && (!isAuthCall || sessionAuthCall) ? req.clone({ setHeaders: { Authorization: `Bearer ${t}` } }) : req);
   return next(withToken(auth.token())).pipe(catchError(e => {
     if (e?.status !== 401 || !api || isAuthCall) return throwError(() => e);

@@ -37,9 +37,17 @@ test.describe('UI · responsive + accessibility on real data', () => {
       { who: r.phi, url: `/flights/${flight.code}/upload`, name: 'upload' },
       { who: r.phi, url: `/flights/${flight.code}/media`, name: 'evidence' },
       { who: r.phi, url: `/flights/${flight.code}/media/${video.id}/analysis`, name: 'video analysis' },
+      { who: r.phi, url: `/missions/${mission.code}/shares`, name: 'sharing' },
+      { who: r.phi, url: `/missions/${mission.code}/activity`, name: 'activity' },
+      { who: r.phi, url: '/analytics', name: 'analytics' },
+      { who: r.phi, url: '/reports', name: 'reports' },
+      { who: r.phi, url: '/notifications', name: 'notifications' },
+      { who: r.phi, url: '/profile', name: 'profile' },
       { who: r.sphi, url: '/sphi/work-center', name: 'work center' },
       { who: r.sphi, url: '/sphi/phis', name: 'PHI directory' },
       { who: r.sa, url: '/admin/sphi', name: 'SPHI management' },
+      { who: r.sa, url: '/admin/accounts', name: 'account directory' },
+      { who: r.sa, url: '/admin/audit', name: 'account audit' },
     ];
   });
 

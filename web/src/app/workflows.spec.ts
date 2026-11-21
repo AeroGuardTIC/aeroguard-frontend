@@ -112,7 +112,7 @@ describe('reports and analytics', () => {
   it('percentage helper is safe for zero', () => { expect(pct(1, 0)).toBe(0); expect(pct(1, 4)).toBe(25); });
   it('analytics renders figures from the adapter with a MOCK label', async () => {
     TestBed.configureTestingModule({ providers: mockProviders() });
-    const f = TestBed.createComponent(Analytics); await settle(f); expect(text(f)).toContain('MOCK DATA'); expect(text(f)).toContain('Candidates by class');
+    const f = TestBed.createComponent(Analytics); await settle(f); expect(text(f)).toContain('MOCK DATA'); expect(text(f)).toContain('Findings by class');
   });
 });
 
@@ -155,21 +155,26 @@ describe('XSS-safe rendering', () => {
   });
 });
 
-describe('real mode (no mock): honest deferred states', () => {
+describe('real mode (no mock): server-backed screens and honest deferred states', () => {
   function real() {
     TestBed.configureTestingModule({ providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting(), HttpAuthApi, { provide: AuthApi, useExisting: HttpAuthApi }, { provide: DataApi, useClass: HttpDataApi }] });
   }
-  it('every frontend-only endpoint reports BLOCKED, never fake data', async () => {
-    real(); const api = TestBed.inject(DataApi);
-    const calls: Observable<unknown>[] = [api.notifications(), api.markRead('x'), api.accountDirectory(), api.setAccountStatus('u', 'ACTIVE', 'r'), api.resetAccount('u'), api.shares('m'), api.grantShare('m', 'u', 'VIEWER'), api.revokeShare('m', 'u'), api.analytics(), api.accountAudit()];
-    for (const c of calls) await expect(firstValueFrom(c)).rejects.toMatchObject({ status: 501, code: 'BLOCKED' });
-    const auth = TestBed.inject(HttpAuthApi);
+  it('only the e-mail-dependent auth flows still report BLOCKED (no e-mail channel)', async () => {
+    real(); const auth = TestBed.inject(HttpAuthApi);
     await expect(firstValueFrom(auth.activateSphi())).rejects.toMatchObject({ status: 501 }); await expect(firstValueFrom(auth.verifyEmail())).rejects.toMatchObject({ status: 501 });
   });
-  it('mock-only screens show a deferred message and no data in real mode', async () => {
-    real(); const f = TestBed.createComponent(Directory); await settle(f);
-    expect(text(f)).toContain('BLOCKED'); expect(f.nativeElement.querySelector('tbody tr')).toBeNull(); expect(f.nativeElement.querySelector('.mockbar')).toBeNull();
-    const g = TestBed.createComponent(Analytics); await settle(g); expect(text(g)).toContain('BLOCKED'); expect(g.nativeElement.querySelector('.mockbar')).toBeNull();
+  it('maps server account rows, audit events and notifications to the screen models', async () => {
+    real(); const api = TestBed.inject(DataApi); const ctl = TestBed.inject(HttpTestingController);
+    const dir = firstValueFrom(api.accountDirectory());
+    ctl.expectOne('/api/v1/accounts').flush([{ uid: 'AG-000003', name: 'P', email: null, roleKey: 'SPH', status: 'PENDING', lastLoginUtc: '2026-11-21T08:15:30Z', unit: 'MOH-1' }]);
+    expect(await dir).toEqual([{ uid: 'AG-000003', name: 'P', email: '—', role: 'SPHI', status: 'PENDING', lastLogin: '2026-11-21 08:15', unit: 'MOH-1' }]);
+    const audit = firstValueFrom(api.accountAudit());
+    ctl.expectOne('/api/v1/account-audit').flush([{ occurredAtUtc: '2026-11-21T08:15:30Z', actorUid: null, targetUid: 'AG-000003', eventType: 'ACCOUNT_RESET', detail: null }]);
+    expect(await audit).toEqual([{ time: '2026-11-21 08:15', actor: 'system', target: 'AG-000003', action: 'ACCOUNT_RESET', status: 'RECORDED' }]);
+    const notes = firstValueFrom(api.notifications());
+    ctl.expectOne('/api/v1/notifications').flush([{ id: 'n1', category: 'REVIEW', text: 't', link: '/sphi/work-center', missionCode: null, read: false }]);
+    expect((await notes)[0]).toMatchObject({ id: 'n1', category: 'REVIEW', read: false, missionCode: undefined });
+    ctl.verify();
   });
 });
 
@@ -191,6 +196,7 @@ describe('auth interceptor', () => {
     cp.flush({}, { status: 401, statusText: 'x' }); await new Promise(r => setTimeout(r, 20));
     ctl.expectNone('/api/v1/auth/change-password'); // no refresh-and-retry loop
     http.post('/api/v1/auth/login', {}).subscribe(); expect(ctl.expectOne('/api/v1/auth/login').request.headers.has('Authorization')).toBe(false);
+    http.post('/api/v1/auth/password', {}).subscribe(); expect(ctl.expectOne('/api/v1/auth/password').request.headers.get('Authorization')).toBe('Bearer fresh');
   });
   it('on 401 refreshes once, retries the request, and keeps the session', async () => {
     const { http, ctl, auth } = setup(true); let got = '';

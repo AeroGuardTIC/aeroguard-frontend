@@ -147,8 +147,7 @@ describe('real HTTP adapters (contract from backend source)', () => {
     data.createJob('F1', 'ALL', [], []).subscribe(); expect(ctl.expectOne('/api/v1/flights/F1/ai-jobs').request.body.selectionMode).toBe('ALL');
     data.detections('J1').subscribe(); ctl.expectOne('/api/v1/ai-jobs/J1/detections');
   });
-  it('features without a backend endpoint report BLOCKED instead of fake data', async () => {
-    const { data } = http(); await expect(firstValueFrom(data.notifications())).rejects.toMatchObject({ status: 501 });
+  it('a feature without a backend endpoint reports BLOCKED instead of fake data', () => {
     expect(problemText({ status: 501 })).toContain('BLOCKED');
   });
   it('problemText maps status codes and version conflicts', () => {

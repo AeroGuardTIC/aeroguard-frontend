@@ -72,3 +72,20 @@ export async function until<T>(fn: () => Promise<T | undefined | null | false>, 
     await new Promise(r => setTimeout(r, every));
   }
 }
+
+/**
+ * A fresh PHI of the SPHI's unit, created and activated through the real API, for tests that disable, reset or re-password
+ * an account: the shared run accounts are never changed that way.
+ */
+export async function throwawayPhi(ctx: APIRequestContext, sphi: Account, key: string): Promise<Account> {
+  const r = run(); const t = await token(ctx, sphi);
+  const created = await ctx.post('/api/v1/accounts/phi', { headers: bearer(t), data: { fullName: `E2E throwaway ${key}`, email: null } });
+  expect(created.status()).toBe(201);
+  const c = await created.json();
+  const temp = await (await ctx.post('/api/v1/auth/login', { data: { identifier: c.publicUid, password: c.temporaryPassword } })).json();
+  const password = `E2e-${r.runId}-throwaway-${key}-pass`;
+  const done = await ctx.post('/api/v1/auth/change-password', { headers: bearer(temp.accessToken),
+    data: { currentPassword: c.temporaryPassword, newPassword: password, email: `e2e.${r.runId}.${key}.${Date.now().toString(36)}@gmail.com` } });
+  expect(done.status(), await done.text()).toBe(200);
+  return { uid: c.publicUid, password, role: 'PHI', name: `E2E throwaway ${key}` };
+}

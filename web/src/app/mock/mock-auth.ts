@@ -25,5 +25,7 @@ export class MockAuthApi extends AuthApi {
   verifyEmail(code: string) { return code === '123456' ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
   /** Mock accounts never hold a temporary password, so the dialog that calls this never opens in mock mode. */
   changePassword(_current: string, _next: string, _email: string): Observable<Session> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
+  /** Mock: nothing is stored, so the password cannot really change. */
+  changeOwnPassword(_current: string, _next: string): Observable<Session> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
   firstLogin(_i: string, _t: string, n: string) { return n.length >= 15 ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
 }

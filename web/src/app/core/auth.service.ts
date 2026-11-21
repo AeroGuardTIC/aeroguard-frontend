@@ -23,6 +23,9 @@ export class AuthService {
   firstLogin(identifier: string, temp: string, next: string) {
     return new Promise<void>((ok, fail) => this.api.firstLogin(identifier, temp, next).subscribe({ next: () => ok(), error: fail }));
   }
+  changeOwnPassword(current: string, next: string) {
+    return new Promise<void>((ok, fail) => this.api.changeOwnPassword(current, next).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
+  }
   changePassword(current: string, next: string, email: string) {
     return new Promise<void>((ok, fail) => this.api.changePassword(current, next, email).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
   }

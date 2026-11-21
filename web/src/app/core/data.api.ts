@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { buildReviewQueue } from './review-queue';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, NotificationRow, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -37,7 +37,7 @@ export abstract class DataApi {
   abstract createSphi(fullName: string, email: string, unit: string): Observable<CreatedAccountDto>;
   abstract createPhi(fullName: string, email: string): Observable<CreatedAccountDto>;
   abstract promote(uid: string, reason: string): Observable<AccountSummaryDto>;
-  /** No backend endpoint exists yet for the following; real mode reports BLOCKED. */
+  /** D49 in-app notifications, account administration (B1A), sharing (S06), analytics (D66) and activity (CR-AUDIT-01). */
   abstract notifications(): Observable<NotificationRow[]>;
   abstract markRead(id: string): Observable<void>;
   abstract accountDirectory(): Observable<AccountRow[]>;
@@ -46,6 +46,9 @@ export abstract class DataApi {
   abstract shares(missionCode: string): Observable<ShareRow[]>;
   abstract grantShare(missionCode: string, uid: string, grant: 'EDITOR' | 'VIEWER'): Observable<ShareRow>;
   abstract revokeShare(missionCode: string, uid: string): Observable<void>;
+  /** Active PHIs of the mission's unit (owner/SPHI only); the picker never needs the full account directory. */
+  abstract shareCandidates(missionCode: string): Observable<ShareCandidate[]>;
+  abstract missionActivity(missionCode: string): Observable<ActivityRow[]>;
   /** The flight's review queue: images/frames with current AI findings and the caller's own review state. */
   abstract reviewFrames(flightCode: string): Observable<ReviewFrame[]>;
   /** Saves a new review version for every detection of the frame whose decision changed (or was never saved). */
@@ -55,7 +58,7 @@ export abstract class DataApi {
   abstract reportReadiness(missionCode: string): Observable<ReportReadiness>;
   abstract generateReport(missionCode: string, kind: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
   abstract reportPdf(id: string): Observable<Blob>;
-  abstract analytics(): Observable<AnalyticsDto>;
+  abstract analytics(missionCode: string): Observable<AnalyticsDto>;
   abstract accountAudit(): Observable<AuditRow[]>;
   /** S09 human review (real endpoints). */
   abstract jobReviews(jobId: string): Observable<DetectionReviewsDto[]>;
@@ -63,6 +66,12 @@ export abstract class DataApi {
   abstract disputes(state?: 'Open' | 'Resolved'): Observable<DisputeDto[]>;
   abstract resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string): Observable<DisputeDto>;
 }
+
+interface AccountRowApi { uid: string; name: string; email: string | null; roleKey: string; status: AccountStatus; lastLoginUtc: string | null; unit: string | null }
+const toAccountRow = (a: AccountRowApi): AccountRow => ({
+  uid: a.uid, name: a.name, email: a.email ?? '—', role: roleFromKey(a.roleKey) ?? 'PHI', status: a.status,
+  lastLogin: a.lastLoginUtc ? a.lastLoginUtc.slice(0, 16).replace('T', ' ') : null, unit: a.unit,
+});
 
 export const blocked = () => throwError(() => ({ status: 501, code: 'BLOCKED', message: 'No backend endpoint exists for this feature yet.' }));
 const newKey = () => crypto.randomUUID();
@@ -108,14 +117,20 @@ export class HttpDataApi extends DataApi {
   createSphi(fullName: string, email: string, organizationUnitCode: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/sphi`, { fullName, email, organizationUnitCode }); }
   createPhi(fullName: string, email: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/phi`, { fullName, email: email || null }); }
   promote(uid: string, reason: string) { return this.http.post<AccountSummaryDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/promote-to-sphi`, { reason }); }
-  notifications() { return blocked(); }
-  markRead() { return blocked(); }
-  accountDirectory() { return blocked(); }
-  setAccountStatus() { return blocked(); }
-  resetAccount() { return blocked(); }
-  shares() { return blocked(); }
-  grantShare() { return blocked(); }
-  revokeShare() { return blocked(); }
+  /** The server returns only the caller's own rows, re-checked against current mission access. */
+  notifications() {
+    return this.http.get<{ id: string; category: NotificationCategory; text: string; link: string; missionCode: string | null; read: boolean }[]>(`${this.b}/notifications`)
+      .pipe(map(l => l.map(n => ({ id: n.id, text: n.text, read: n.read, link: n.link, category: n.category, audience: ['SA', 'SPHI', 'PHI'] as Role[], missionCode: n.missionCode ?? undefined }))));
+  }
+  markRead(id: string) { return this.http.post<void>(`${this.b}/notifications/${encodeURIComponent(id)}/read`, {}); }
+  accountDirectory() { return this.http.get<AccountRowApi[]>(`${this.b}/accounts`).pipe(map(l => l.map(toAccountRow))); }
+  setAccountStatus(uid: string, status: AccountStatus, reason: string) { return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/status`, { status, reason }).pipe(map(toAccountRow)); }
+  resetAccount(uid: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/reset`, {}); }
+  shares(m: string) { return this.http.get<ShareRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/shares`); }
+  grantShare(m: string, uid: string, grant: 'EDITOR' | 'VIEWER') { return this.http.post<ShareRow>(`${this.b}/missions/${encodeURIComponent(m)}/shares`, { uid, grant }); }
+  revokeShare(m: string, uid: string) { return this.http.delete<void>(`${this.b}/missions/${encodeURIComponent(m)}/shares/${encodeURIComponent(uid)}`); }
+  shareCandidates(m: string) { return this.http.get<ShareCandidate[]>(`${this.b}/missions/${encodeURIComponent(m)}/share-candidates`); }
+  missionActivity(m: string) { return this.http.get<ActivityRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/activity`); }
   /**
    * Composed from existing endpoints (no review-queue route exists): media + runs of the flight, then each run's items,
    * detections and reviews, and the frames of its videos. shortcut: 3 requests per run + 1 per video; fine for the few
@@ -143,8 +158,11 @@ export class HttpDataApi extends DataApi {
   reportReadiness(m: string) { return this.http.get<ReportReadiness>(`${this.b}/missions/${encodeURIComponent(m)}/reports/readiness`); }
   generateReport(m: string, kind: 'DRAFT' | 'FINAL') { return this.http.post<ReportRow>(`${this.b}/missions/${encodeURIComponent(m)}/reports`, { kind }); }
   reportPdf(id: string) { return this.http.get(`${this.b}/reports/${encodeURIComponent(id)}/pdf`, { responseType: 'blob' }); }
-  analytics() { return blocked(); }
-  accountAudit() { return blocked(); }
+  analytics(m: string) { return this.http.get<AnalyticsDto>(`${this.b}/missions/${encodeURIComponent(m)}/analytics`); }
+  accountAudit() {
+    return this.http.get<{ occurredAtUtc: string; actorUid: string | null; targetUid: string | null; eventType: string; detail: string | null }[]>(`${this.b}/account-audit`)
+      .pipe(map(l => l.map(e => ({ time: e.occurredAtUtc.slice(0, 16).replace('T', ' '), actor: e.actorUid ?? 'system', target: e.targetUid ?? '—', action: e.eventType, status: e.detail ?? 'RECORDED' }))));
+  }
   jobReviews(id: string) { return this.http.get<DetectionReviewsDto[]>(`${this.b}/ai-jobs/${id}/reviews`); }
   submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number) {
     return this.http.post<DetectionReviewsDto>(`${this.b}/detections/${id}/reviews`, { verdict, comment: comment.trim() || null, expectedVersion });

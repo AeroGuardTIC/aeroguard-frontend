@@ -7,13 +7,15 @@ import { AccountRow } from '../../core/models';
 import { StateView } from '../shared/state';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { statusTone } from './directory';
+import { TempSecret } from './temp-secret';
+import { CreatedAccountDto } from '../../core/models';
 
 export const REASONS = ['Role or office change', 'Security concern reported', 'Account no longer required', 'Access restored after review'];
 
 /** Account status & session revocation: used by SA (/admin/accounts/:uid/status) and SPHI (/sphi/phis/:uid/security). */
 @Component({
   selector: 'app-account-status',
-  imports: [Hero, Kpi, Panel, StateView, ConfirmDialog, MockNote, Icon],
+  imports: [Hero, Kpi, Panel, StateView, ConfirmDialog, MockNote, Icon, TempSecret],
   template: `
     <ag-hero [eyebrow]="sa ? 'Super Admin · Account status controls' : 'SPHI · PHI security'" [title]="sa ? 'Account Status & Session Revocation' : 'PHI Security Controls'" sub="Account-only status changes with a recorded reason. Backend authorization remains authoritative." [tag]="sa ? 'SA account scope' : 'SPHI group scope'" [link]="sa ? '/admin/accounts' : '/sphi/phis'" [linkLabel]="sa ? 'Back to Directory' : 'Back to PHI Directory'" />
     <ag-mock text="Status changes are simulated and are not saved to a server." />
@@ -40,7 +42,8 @@ export const REASONS = ['Role or office change', 'Security concern reported', 'A
             <p><button class="btn" type="button" [disabled]="!canSubmit()" (click)="confirm.set(true)">Submit status change</button></p>
           </ag-panel>
           @if (!sa) { <ag-panel title="Authorized account actions" tag="SPHI-assigned target only"><div class="list-rows"><div><span class="tile-ico"><ag-icon name="key" /></span><span><b>Reset PHI password</b><small>One-time credential shown only in the authorized originating response.</small></span></div><div><span class="tile-ico"><ag-icon name="lock" /></span><span><b>Disable / reactivate</b><small>Capture a reason; sessions are revoked when appropriate (use Change status).</small></span></div></div>
-            <p><button class="btn" type="button" disabled aria-disabled="true">Reset password (backend deferred)</button></p><p class="note-box warn">Account management only. Permissions are evaluated by the API; this is not another PHI's operational record.</p></ag-panel> }
+            <p><button class="btn" type="button" (click)="askReset.set(true)">Reset PHI password…</button></p>
+            @if (made(); as c) { <app-temp-secret [uid]="c.publicUid" [secret]="c.temporaryPassword" [mock]="api.isMock" (closed)="made.set(null)" /> }<p class="note-box warn">Account management only. Permissions are evaluated by the API; this is not another PHI's operational record.</p></ag-panel> }
           <ag-panel title="Session & security impact" tag="Read-only guidance">
             <div class="list-rows"><div><span class="tile-ico"><ag-icon name="lock" /></span><span><b>Active session revocation</b><small>Disabling or resetting revokes existing sessions per backend rules.</small></span></div>
               <div><span class="tile-ico"><ag-icon name="shield" /></span><span><b>Backend authorization stays authoritative</b><small>Frontend visibility never grants permission to change another account.</small></span></div>
@@ -49,9 +52,10 @@ export const REASONS = ['Role or office change', 'Security concern reported', 'A
         </div>
       }
     </app-state>
+    <ag-confirm [open]="askReset()" title="Reset this PHI's password?" [message]="'A new one-time temporary password will be generated for ' + uid + '. Their sessions end now.'" confirmLabel="Generate temporary password" [danger]="true" (confirmed)="reset()" (cancelled)="askReset.set(false)" />
     <ag-confirm [open]="confirm()" title="Confirm status change" [message]="'Set ' + uid + ' to ' + target() + '? Sessions may be revoked.'" confirmLabel="Apply change" [danger]="target() === 'DISABLED'" (confirmed)="apply()" (cancelled)="confirm.set(false)" />`,
   styles: `.uid { font-size: 22px; } dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .3rem 1rem; margin: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }
-    fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .7rem 0; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; }`,
+    fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .7rem 0; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: 24px; height: 24px; min-height: 0; flex: none; }`,
 })
 export class AccountStatusPage {
   api = inject(DataApi); uid = inject(ActivatedRoute).snapshot.paramMap.get('uid')!;
@@ -64,6 +68,8 @@ export class AccountStatusPage {
   canSubmit = () => !!this.reason() && !!this.acc() && this.target() !== this.acc()!.status;
   apply() {
     this.confirm.set(false);
-    this.api.setAccountStatus(this.uid, this.target(), this.reason()).subscribe({ next: r => { this.local.set(r); this.msg.set('Status updated (mock, not saved).'); this.ok.set(true); }, error: e => { this.msg.set(problemText(e)); this.ok.set(false); } });
+    this.api.setAccountStatus(this.uid, this.target(), this.reason()).subscribe({ next: r => { this.local.set(r); this.msg.set(this.api.isMock ? 'Status updated (mock, not saved).' : `Status is now ${r.status}.${r.status === 'DISABLED' ? ' Their sessions ended.' : ''}`); this.ok.set(true); }, error: e => { this.msg.set(problemText(e)); this.ok.set(false); } });
   }
+  askReset = signal(false); made = signal<CreatedAccountDto | null>(null);
+  reset() { this.askReset.set(false); this.api.resetAccount(this.uid).subscribe({ next: c => this.made.set(c), error: e => { this.msg.set(problemText(e)); this.ok.set(false); } }); }
 }

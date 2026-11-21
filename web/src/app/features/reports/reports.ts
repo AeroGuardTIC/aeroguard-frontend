@@ -32,7 +32,8 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
           </div>
           <div class="split2">
             <ag-panel title="Inspection report readiness" [tag]="'Mission ' + r.missionState">
-              @if (!r.canGenerate) { <p class="note-box warn"><ag-icon name="lock" /><span><b>Reports are generated while the mission is Active.</b> Reopen a Completed mission to create a new version.</span></p> }
+              @if (r.missionState !== 'Active') { <p class="note-box warn"><ag-icon name="lock" /><span><b>Reports are generated while the mission is Active.</b> Reopen a Completed mission to create a new version.</span></p> }
+              @else if (!r.canGenerate) { <p class="note-box info"><ag-icon name="lock" /><span><b>Only the mission owner or a supervising SPHI can generate Inspection reports.</b> You can download existing versions.</span></p> }
               @else if (r.canGenerateFinal) { <p class="note-box"><ag-icon name="check" /><span><b>FINAL is ready.</b> Every AI finding has a human review and no dispute is open.</span></p> }
               @else { <p class="note-box warn"><ag-icon name="alert" /><span><b>FINAL is not ready.</b> A DRAFT can still be generated; it lists what is pending.</span></p> }
               @if (r.blockers.length) { <h3>Pending before FINAL</h3><ul class="crit">@for (b of r.blockers; track b.code) { <li><span>{{ b.text }}</span><span class="pill warn">PENDING</span></li> }</ul> }

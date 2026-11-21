@@ -25,7 +25,7 @@ export const stateTone = (s: string) => ({ draft: 'mute', active: '', completed:
           <thead><tr><th>Mission</th><th>Name</th><th>Location</th><th>Date</th><th>State</th><th>Access</th><th>Flights</th><th>Action</th></tr></thead>
           <tbody>@for (x of m.data()?.items; track x.code) { <tr>
             <td><a [routerLink]="['/missions', x.code]">{{ x.code }}</a></td><td>{{ x.name }}</td><td>{{ x.locationName }}</td><td class="nw">{{ x.missionDate }}</td>
-            <td><span [class]="'pill ' + tone(x.state)">{{ x.state }}</span></td><td><span class="pill" [class.info]="!x.isOwner">{{ x.isOwner ? 'OWNED' : 'UNIT' }}</span></td><td>{{ x.flightCount }}</td>
+            <td><span [class]="'pill ' + tone(x.state)">{{ x.state }}</span></td><td><span class="pill" [class.info]="x.access !== 'OWNER'">{{ accessLabel[x.access] }}</span></td><td>{{ x.flightCount }}</td>
             <td><a class="rowlink" [routerLink]="['/missions', x.code]">Open <ag-icon name="arrow" /></a></td></tr> }</tbody>
         </table></div>
         <p class="muted-note">Showing {{ m.data()?.items?.length }} of {{ m.data()?.totalCount }}. Page size {{ m.data()?.pageSize }}.</p>
@@ -36,6 +36,7 @@ export const stateTone = (s: string) => ({ draft: 'mute', active: '', completed:
   })
 export class Missions {
   api = inject(DataApi); tone = stateTone;
+  accessLabel: Record<string, string> = { OWNER: 'OWNED', SUPERVISOR: 'UNIT', EDITOR: 'EDITOR', VIEWER: 'VIEWER' };
   search = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('q') ?? ''); state = signal('');
   m = loader(() => this.api.missions(this.search(), this.state()));
   private timer: ReturnType<typeof setTimeout> | undefined;

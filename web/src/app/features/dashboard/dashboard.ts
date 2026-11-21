@@ -31,6 +31,9 @@ export const ACTIVITY_META: Record<string, { label: string; icon: string; tone: 
   REVIEW_DISPUTE_REOPENED: { label: 'Review dispute reopened', icon: 'alert', tone: 'alert' },
   REVIEW_DISPUTE_RESOLVED: { label: 'Review dispute resolved', icon: 'check', tone: 'done' },
   INSPECTION_REPORT_GENERATED: { label: 'Inspection report generated', icon: 'reports', tone: 'done' },
+  MISSION_SHARED: { label: 'Mission shared', icon: 'users', tone: 'mission' },
+  MISSION_SHARE_CHANGED: { label: 'Mission grant changed', icon: 'users', tone: 'mission' },
+  MISSION_SHARE_REVOKED: { label: 'Mission access revoked', icon: 'users', tone: 'mission' },
 };
 
 /** Unknown future codes still read as words ("SOME_NEW_EVENT" → "Some new event"), never as a raw constant. */

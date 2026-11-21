@@ -113,7 +113,7 @@ test.describe('PHI operations', () => {
   });
   test('mock mission sharing grants and revokes without real permission', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/missions/AG-2026-017/shares');
-    await page.getByLabel('Add PHI from authorized group').selectOption('PHI-0002'); await page.getByLabel(/Viewer/).check();
+    await page.getByLabel("Add PHI from this mission's unit").selectOption('PHI-0002'); await page.getByLabel(/Viewer/).check();
     await page.getByRole('button', { name: /Grant mission access/ }).click(); await expect(page.getByText('Grant simulated (mock).')).toBeVisible();
     await expect(page.getByRole('row', { name: /PHI-0002/ })).toContainText('VIEWER');
     await page.getByRole('row', { name: /PHI-0002/ }).getByRole('button', { name: 'Revoke' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click();

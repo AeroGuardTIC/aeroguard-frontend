@@ -4,7 +4,7 @@ import { loader } from '../../core/load';
 import { StateView } from '../shared/state';
 import { Hero, MockNote, Panel } from '../shared/ui';
 
-/** Account-only audit (never mission activity). No backend endpoint yet: BLOCKED in real mode. */
+/** Account-only security audit for Super Admin (GET /account-audit). Never mission activity. */
 @Component({
   selector: 'app-account-audit',
   imports: [Hero, Panel, StateView, MockNote],

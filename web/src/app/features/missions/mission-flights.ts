@@ -3,7 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
-import { FlightDto } from '../../core/models';
+import { FlightDto, canEditMission, canManageMission } from '../../core/models';
 import { StateView } from '../shared/state';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 
@@ -34,7 +34,7 @@ export const FLIGHT_NEXT: Record<string, string> = {
         <ag-panel title="Flights" tag="Mission-scoped">
           <div class="toolbar tb2"><div><label for="fq">Search flight code</label><div class="ico-input"><ag-icon name="search" /><input id="fq" #q (input)="query.set(q.value)" placeholder="Flight code" /></div></div>
             <button class="btn" type="button" (click)="openAdd()" [disabled]="denied()" [attr.aria-describedby]="denied() ? 'addwhy' : null"><ag-icon name="plus" /> Add flight record</button></div>
-          @if (denied()) { <p id="addwhy" class="note-box info"><ag-icon name="info" /><span>Only the mission owner can add flight records. This mission is shared with you.</span></p> }
+          @if (denied()) { <p id="addwhy" class="note-box info"><ag-icon name="info" /><span>You have read-only (Viewer) access to this mission.</span></p> }
           @if (done()) { <p class="note-box" role="status"><ag-icon name="check" /><span>{{ done() }}</span></p> }
           <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table class="sel-table"><caption class="sr-only">Flights. Click a row or use its Select button to show its context.</caption>
             <thead><tr><th>Flight</th><th>Captured</th><th>GPS provenance</th><th>State</th><th>Action</th></tr></thead>
@@ -86,10 +86,10 @@ export class MissionFlights {
   private first = effect(() => { const x = this.f.data()?.[0]; if (x && !untracked(() => this.sel())) untracked(() => this.sel.set(x)); });
   query = signal(''); sel = signal<FlightDto | null>(null); done = signal(''); derr = signal(''); busy = signal(false); cnt = signal(0);
   private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
-  denied = () => this.mis.data()?.isOwner === false;
+  denied = () => !!this.mis.data() && !canEditMission(this.mis.data());
   private isSphi = inject(AuthService).role() === 'SPHI';
   ask = signal(false); fmsg = signal(''); fok = signal(true);
-  canClose = () => this.mis.data()?.isOwner === true || this.isSphi;
+  canClose = () => canManageMission(this.mis.data());
   next = (state: string) => FLIGHT_NEXT[state] ?? '—';
   complete() {
     this.ask.set(false); const s = this.sel(); if (!s) return;

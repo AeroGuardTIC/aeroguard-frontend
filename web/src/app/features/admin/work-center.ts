@@ -72,7 +72,7 @@ export const OUTCOMES: Verdict[] = ['CORRECT', 'FALSE_POSITIVE', 'WRONG_CLASS'];
     <ag-confirm [open]="ask()" title="Save this resolution?" [message]="'Outcome: ' + label(outcome() || null) + '. The reviewers keep their own verdicts; this records your decision.'" confirmLabel="Save" (confirmed)="save()" (cancelled)="ask.set(false)" />`,
   styles: `.rv { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: .5rem 0; div { background: #f3f8f4; border: 1px solid var(--ag-border); border-radius: 10px; padding: .5rem .7rem; display: grid; } small { color: var(--ag-muted); } }
     @media (max-width: 600px) { .rv { grid-template-columns: 1fr; } }
-    fieldset { border: 1px solid var(--ag-border); border-radius: 10px; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; }`,
+    fieldset { border: 1px solid var(--ag-border); border-radius: 10px; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: 24px; height: 24px; min-height: 0; flex: none; }`,
 })
 export class WorkCenter {
   api = inject(DataApi); outcomes = OUTCOMES; fmt = fmtMs; mock = (s: DisputeDto) => isMockProvenance(s.provenance);

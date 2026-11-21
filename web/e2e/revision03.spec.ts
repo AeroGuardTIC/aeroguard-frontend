@@ -42,10 +42,10 @@ test.describe('flight selection', () => {
     await page.getByRole('button', { name: /Select flight AG-FLT-M001/ }).click(); await expect(page.locator('dl dd').first()).toContainText('AG-FLT-M001');
   });
 
-  test('authorization: a mission shared with the user (not owned) shows an explained disabled state', async ({ page }) => {
+  test('authorization: a mission shared read-only (Viewer) shows an explained disabled state', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/missions/AG-2026-016/flights');
     await expect(page.getByRole('button', { name: /Add flight record/ })).toBeDisabled();
-    await expect(page.getByText('Only the mission owner can add flight records')).toBeVisible();
+    await expect(page.getByText('You have read-only (Viewer) access to this mission.')).toBeVisible();
   });
 
   test('authorization: Super Admin cannot open flight records or see Add flight', async ({ page }) => {
