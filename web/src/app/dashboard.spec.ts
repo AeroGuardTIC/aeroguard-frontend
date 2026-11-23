@@ -6,8 +6,8 @@ import { firstValueFrom } from 'rxjs';
 import { routes } from './app.routes';
 import { AuthApi } from './core/auth.api';
 import { DataApi, HttpDataApi } from './core/data.api';
-import { ActivityDto } from './core/models';
-import { ACTIVITY_META, Dashboard, activityMeta, ago, groupActivity, toFilter } from './features/dashboard/dashboard';
+import { ActivityDto, ReviewOutcomesDto } from './core/models';
+import { ACTIVITY_META, Dashboard, activityMeta, ago, groupActivity, outcomeDonut, reviewNextSteps, reviewStatus, toFilter } from './features/dashboard/dashboard';
 import { MockAuthApi } from './mock/mock-auth';
 import { MockDataApi } from './mock/mock-data';
 
@@ -59,8 +59,10 @@ describe('dashboard scope and panels', () => {
     expect(f.nativeElement.querySelector('ag-hero')).toBeNull();
     expect(c.all().length).toBe(3);
     expect(text(f)).toContain('All 3 missions');
-    expect(f.nativeElement.querySelector('.stack').getAttribute('aria-label')).toBe('5 AI findings: Correct detection 1, Wrong class 0, Disputed 2, Unsure 0, False positive 0, Not reviewed 2');
-    expect(f.nativeElement.querySelector('.ring').getAttribute('aria-label')).toBe('60 percent of AI findings reviewed');
+    expect(f.nativeElement.querySelector('.donut').getAttribute('aria-label')).toBe('60 percent of AI findings reviewed. 5 AI findings: Correct detection 1, Wrong class 0, False positive 0, Disputed 2, Unsure 0, Not reviewed 2');
+    expect(text(f)).toContain('Review in progress');
+    expect(text(f)).toContain('2 findings wait for a human review'); expect(text(f)).toContain('2 disputes wait for an SPHI decision');
+    expect([...f.nativeElement.querySelectorAll('.grp')].map((h: Element) => h.textContent!.trim())).toEqual(['Needs action', 'Human decisions']);
     expect(text(f)).toContain('3 of 5 AI findings reviewed');
     expect(f.nativeElement.querySelectorAll('.tiles li').length).toBe(6);
     expect(text(f)).toContain('Review findings');
@@ -89,5 +91,24 @@ describe('dashboard scope and panels', () => {
     c.d.data.update(x => ({ ...x!, availableMissions: [
       { code: 'A', name: 'Canal bank survey', state: 'Active' }, { code: 'B', name: 'canal bank survey ', state: 'Draft' }, { code: 'C', name: 'Other', state: 'Active' }] }));
     expect(c.groups()).toEqual([{ name: 'Canal bank survey', count: 2 }]);
+  });
+});
+
+describe('breeding-risk summary helpers', () => {
+  const o = (p: Partial<ReviewOutcomesDto>): ReviewOutcomesDto => ({ findings: 0, notReviewed: 0, correct: 0, falsePositive: 0, wrongClass: 0, unsure: 0, disputed: 0, ...p });
+  it('status: not started, in progress, complete', () => {
+    expect(reviewStatus(o({ findings: 4, notReviewed: 4 })).text).toBe('Review not started');
+    expect(reviewStatus(o({ findings: 4, notReviewed: 1, correct: 3 })).text).toBe('Review in progress');
+    expect(reviewStatus(o({ findings: 4, correct: 3, unsure: 1 })).text).toBe('Review in progress'); // UNSURE is not finished
+    expect(reviewStatus(o({ findings: 4, correct: 3, falsePositive: 1 })).text).toBe('Review complete');
+  });
+  it('next steps read as sentences with correct plurals', () => {
+    expect(reviewNextSteps(o({ findings: 3, notReviewed: 1, disputed: 1, unsure: 1 }))).toEqual([
+      '1 finding waits for a human review', '1 dispute waits for an SPHI decision', '1 finding is marked unsure and needs another look']);
+    expect(reviewNextSteps(o({ findings: 2, correct: 2 }))).toEqual(['Every finding has a definite human verdict']);
+  });
+  it('donut slices are proportional and unreviewed findings are the light track', () => {
+    expect(outcomeDonut(o({ findings: 4, correct: 1, notReviewed: 3 }))).toBe('conic-gradient(#d83a2e 0% 25%, #e3e9e5 25% 100%)');
+    expect(outcomeDonut(o({}))).toBe('#e3e9e5');
   });
 });

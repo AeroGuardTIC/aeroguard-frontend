@@ -8,11 +8,12 @@ import { AuthApi, HttpAuthApi } from './core/auth.api';
 import { authInterceptor } from './core/auth.interceptor';
 import { AuthService } from './core/auth.service';
 import { DataApi, HttpDataApi } from './core/data.api';
-import { Session } from './core/models';
+import { MissionDto, Session } from './core/models';
 import { Directory } from './features/admin/directory';
 import { AccountStatusPage } from './features/admin/account-status';
 import { PhiDirectory } from './features/admin/phi-directory';
 import { Upload } from './features/evidence/upload';
+import { FIRST_CARDS, PickFlight, orderMissions } from './features/evidence/pick-flight';
 import { Missions } from './features/missions/missions';
 import { MissionShares } from './features/missions/mission-shares';
 import { Reports } from './features/reports/reports';
@@ -127,6 +128,24 @@ describe('AI job screen', () => {
     c.mode.set('SELECTED'); await settle(f); expect(f.nativeElement.querySelectorAll('input[type=checkbox]').length).toBeGreaterThan(0); expect(f.nativeElement.querySelector('input#ids')).toBeNull();
     c.run(); expect(c.msg()).toContain('Select at least one'); c.toggle('m2'); c.run(); await settle(f); expect(c.msg()).toBe('Analysis requested.');
     c.show(c.j.data()![0]); await settle(f); expect(text(f)).toContain('MOCK'); expect(text(f)).toContain('synthetic');
+  });
+});
+
+describe('flight picker: mission cards', () => {
+  it('orders Active missions first and keeps the server order within a state', () => {
+    const m = (code: string, state: string) => ({ code, state }) as MissionDto;
+    expect(orderMissions([m('A', 'Completed'), m('B', 'Active'), m('C', 'Draft'), m('D', 'Active'), m('E', 'Archived')]).map(x => x.code)).toEqual(['B', 'D', 'C', 'A', 'E']);
+  });
+  it('shows mission cards, opens the flights of a mission and can change the mission (mock)', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { data: { t: 'Evidence', to: 'media' } } } }] });
+    const f = TestBed.createComponent(PickFlight); await settle(f); const c = f.componentInstance;
+    const cards = [...f.nativeElement.querySelectorAll('.mcard')] as HTMLButtonElement[];
+    expect(cards.length).toBe(Math.min(FIRST_CARDS, c.ordered().length));
+    expect(cards[0].textContent).toContain('ACTIVE');
+    cards.find(b => b.textContent!.includes('AG-2026-017'))!.click(); await settle(f);
+    expect(text(f)).toContain('Flights in AG-2026-017'); expect(f.nativeElement.querySelector('.mcard')).toBeNull();
+    expect(f.nativeElement.querySelector('.pick-row').getAttribute('href')).toContain('/flights/AG-FLT-034/media');
+    c.reset(); await settle(f); expect(f.nativeElement.querySelectorAll('.mcard').length).toBeGreaterThan(0);
   });
 });
 

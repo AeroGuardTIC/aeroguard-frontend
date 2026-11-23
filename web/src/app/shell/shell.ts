@@ -48,14 +48,15 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
   imports: [RouterOutlet, RouterLink, Icon, ChangePasswordDialog],
   template: `
     <a class="skip" href="#main">Skip to content</a>
-    <div class="app">
+    <div class="app" [class.rail]="rail()">
       <aside class="side" [class.open]="open()" aria-label="Primary">
-        <div class="brand"><span class="logo"><ag-icon name="drone" /></span><span><b>AeroGuard<sup>™</sup></b></span></div>
+        <div class="brand"><span class="logo"><ag-icon name="drone" /></span><span><b>AeroGuard<sup>™</sup></b></span>
+          <button class="rail-btn" type="button" (click)="toggleRail()" [attr.aria-expanded]="!rail()" [attr.aria-label]="rail() ? 'Expand navigation' : 'Collapse navigation'" [attr.title]="rail() ? 'Expand navigation' : 'Collapse navigation'"><ag-icon name="chevron" [style.rotate]="rail() ? '-90deg' : '90deg'" /></button></div>
         <nav>
           @for (sec of sections(); track sec.name) {
             <p class="sec">{{ sec.name }}</p>
             @for (n of sec.items; track n.link) {
-              <a [routerLink]="n.link" [class.active]="isActive(n.link)" [attr.aria-current]="isActive(n.link) ? 'page' : null" (click)="open.set(false)"><ag-icon [name]="n.icon" />{{ n.label }}
+              <a [routerLink]="n.link" [class.active]="isActive(n.link)" [attr.aria-current]="isActive(n.link) ? 'page' : null" [attr.title]="rail() ? n.label : null" (click)="open.set(false)"><ag-icon [name]="n.icon" />{{ n.label }}
                 @if (n.link === '/notifications' && unread() > 0) { <span class="count" [attr.aria-label]="unread() + ' unread'">{{ unread() }}</span> }</a>
             }
           }
@@ -109,9 +110,17 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
     @media (max-width: 1399px) { .dt { display: none; } }
     /* short viewports (e.g. 200% browser zoom): a tall sticky header would cover a quarter of the screen, so let it scroll away */
     @media (max-height: 560px) { .top { position: static; } }
+    /* Icon rail: tablets always, desktop when the user collapses it. One container query serves both, keyed on the sidebar's own width. */
+    .side { container-type: inline-size; }
+    @container (max-width: 120px) {
+      .brand { flex-direction: column; gap: .7rem; } .rail-btn { margin-left: 0; }
+      .brand span:last-of-type, .sec, .foot p, .foot small, .count { display: none; }
+      nav a { justify-content: center; font-size: 0; gap: 0; padding: .7rem 0; ag-icon { font-size: 22px; } } }
+    @media (min-width: 1200px) {
+      .rail-btn { display: inline-grid; }
+      .app.rail { grid-template-columns: 76px 1fr; } .app.rail .side { padding: 1rem .4rem; } }
     @media (max-width: 1199px) and (min-width: 768px) {
-      .app { grid-template-columns: 76px 1fr; } .side { padding: 1rem .4rem; } .brand span:last-child, .sec, .foot p, .foot small, .count { display: none; }
-      nav a { justify-content: center; font-size: 0; gap: 0; padding: .7rem 0; ag-icon { font-size: 22px; } } .brand { justify-content: center; } .dt, .nm small { display: none; } }
+      .app { grid-template-columns: 76px 1fr; } .side { padding: 1rem .4rem; } .dt, .nm small { display: none; } }
     @media (max-width: 767px) {
       .app { grid-template-columns: 1fr; } .menu { display: inline-flex; }
       .side { position: fixed; inset: 0 auto 0 0; width: 270px; z-index: 40; transform: translateX(-100%); transition: transform .2s; } .side.open { transform: none; }
@@ -123,6 +132,9 @@ export class Shell {
   private router = inject(Router);
   private notes = inject(NotificationsService);
   open = signal(false); menu = signal(false); unread = this.notes.unread; url = signal("");
+  /** Desktop sidebar collapsed to icons; kept while the app is open, not stored (the prod bundle check bans browser storage). */
+  rail = signal(false);
+  toggleRail() { this.rail.update(v => !v); }
   isActive = (link: string) => navActive(link, this.url());
   title = signal('AeroGuard'); crumbs = signal<string[]>([]);
   now = signal(this.stamp());

@@ -45,10 +45,12 @@ test.describe('ui polish revision 02', () => {
     await expect(page.locator('.empty-state')).toContainText('Nothing to show yet');
   });
 
-  test('flights: instructional empty state first, then real flights of the chosen mission', async ({ page }) => {
+  test('flights: mission cards first, then the real flights of the chosen mission', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/flights');
-    await expect(page.locator('.empty-state')).toContainText('Select a mission');
-    await page.locator('#ms').selectOption('AG-2026-017');
+    await expect(page.getByText('Pick a mission card. Its flights open in step 2.')).toBeVisible();
+    await expect(page.locator('.mcard').first()).toContainText('AG-2026-017'); // Active missions come first
+    await page.locator('.mcard', { hasText: 'AG-2026-017' }).click();
+    await expect(page.locator('.chosen')).toContainText('AG-2026-017');
     await expect(page.locator('.pick-row').first()).toBeVisible();
     await page.locator('.pick-row').first().click(); await expect(page).toHaveURL(/\/missions\/AG-2026-017\/flights/);
   });

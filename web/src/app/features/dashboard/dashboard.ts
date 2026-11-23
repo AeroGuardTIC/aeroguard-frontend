@@ -53,14 +53,47 @@ export function groupActivity(list: ActivityDto[]): { e: ActivityDto; count: num
 }
 
 /** Review-outcome segments, in legend order. Colour is never the only cue: every segment has a text label and count. */
-export const OUTCOME_SEGMENTS: { key: keyof Omit<ReviewOutcomesDto, 'findings'>; label: string; color: string; hint: string }[] = [
-  { key: 'correct', label: 'Correct detection', color: '#d83a2e', hint: 'Reviewer agrees: potential risk' },
-  { key: 'wrongClass', label: 'Wrong class', color: '#f0b429', hint: 'Real object, other class' },
-  { key: 'disputed', label: 'Disputed', color: '#9b4dca', hint: 'Reviewers disagree · SPHI decides' },
-  { key: 'unsure', label: 'Unsure', color: '#5b8def', hint: 'Needs another look' },
-  { key: 'falsePositive', label: 'False positive', color: '#2faa63', hint: 'Reviewer rejected the box' },
-  { key: 'notReviewed', label: 'Not reviewed', color: '#aab4ac', hint: 'No human review yet' },
+export type OutcomeKey = keyof Omit<ReviewOutcomesDto, 'findings'>;
+/** Order = order of the slices in the donut: human decisions first, then what still needs action, unreviewed last (grey track). */
+export const OUTCOME_SEGMENTS: { key: OutcomeKey; label: string; color: string; hint: string; group: 'decided' | 'action' }[] = [
+  { key: 'correct', label: 'Correct detection', color: '#d83a2e', hint: 'Potential risk confirmed by a reviewer', group: 'decided' },
+  { key: 'wrongClass', label: 'Wrong class', color: '#f0b429', hint: 'Real object, but a different class', group: 'decided' },
+  { key: 'falsePositive', label: 'False positive', color: '#2faa63', hint: 'Rejected: no risk object in the box', group: 'decided' },
+  { key: 'disputed', label: 'Disputed', color: '#9b4dca', hint: 'Reviewers disagree, an SPHI decides', group: 'action' },
+  { key: 'unsure', label: 'Unsure', color: '#5b8def', hint: 'Reviewer unsure, needs another look', group: 'action' },
+  { key: 'notReviewed', label: 'Not reviewed', color: '#aab4ac', hint: 'Waiting for a human review', group: 'action' },
 ];
+/** The donut draws "not reviewed" as a light track so the reviewed share stands out. */
+const DONUT_TRACK = '#e3e9e5';
+
+/** Plain-language state of the review work, shown as a chip above the numbers. */
+export function reviewStatus(o: ReviewOutcomesDto): { text: string; tone: 'mute' | 'warn' | 'ok'; icon: string } {
+  if (o.notReviewed === o.findings) return { text: 'Review not started', tone: 'mute', icon: 'clock' };
+  if (o.notReviewed || o.disputed || o.unsure) return { text: 'Review in progress', tone: 'warn', icon: 'review' };
+  return { text: 'Review complete', tone: 'ok', icon: 'check' };
+}
+
+/** What is left to do, in words (no jargon, no codes). */
+export function reviewNextSteps(o: ReviewOutcomesDto): string[] {
+  const s = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const l: string[] = [];
+  if (o.notReviewed) l.push(s(o.notReviewed, 'finding waits', 'findings wait') + ' for a human review');
+  if (o.disputed) l.push(s(o.disputed, 'dispute waits', 'disputes wait') + ' for an SPHI decision');
+  if (o.unsure) l.push(s(o.unsure, 'finding is', 'findings are') + ' marked unsure and needs another look');
+  if (!l.length) l.push('Every finding has a definite human verdict');
+  return l;
+}
+
+/** Conic-gradient slices in OUTCOME_SEGMENTS order; proportional, never rounded up, so small counts stay honest. */
+export function outcomeDonut(o: ReviewOutcomesDto): string {
+  if (!o.findings) return DONUT_TRACK;
+  let at = 0;
+  const stops = OUTCOME_SEGMENTS.filter(s => o[s.key]).map(s => {
+    const from = at; at += (o[s.key] / o.findings) * 100;
+    return `${s.key === 'notReviewed' ? DONUT_TRACK : s.color} ${from}% ${at}%`;
+  });
+  return `conic-gradient(${stops.join(', ')})`;
+}
 
 /** "3 minutes ago" style time for the feed; the exact UTC time is in the title attribute. */
 export function ago(iso: string, now = Date.now()): string {
@@ -137,19 +170,23 @@ export function toFilter(value: string): DashboardFilter {
             @if (x.reviewOutcomes; as o) {
               @if (o.findings) {
                 <div class="risk-head">
-                  <div class="ring" role="img" [style.background]="ring(o)" [attr.aria-label]="pct(o) + ' percent of AI findings reviewed'"><span><b>{{ pct(o) }}%</b>reviewed</span></div>
+                  <div class="donut" role="img" [style.background]="donut(o)" [attr.aria-label]="pct(o) + ' percent of AI findings reviewed. ' + donutLabel(o)">
+                    <span><b>{{ pct(o) }}%</b><small>reviewed</small><em>{{ reviewed(o) }} / {{ o.findings }}</em></span></div>
                   <div class="rh-text">
+                    @if (status(o); as st) { <p [class]="'status ' + st.tone"><ag-icon [name]="st.icon" /> {{ st.text }}</p> }
                     <p class="big"><b>{{ reviewed(o) }}</b> of {{ o.findings }} AI findings reviewed</p>
-                    <p class="muted">{{ o.notReviewed ? o.notReviewed + ' still need a human review.' : 'Every finding has a human review.' }}@if (o.disputed) { {{ o.disputed }} disputed. }</p>
+                    <ul class="next">@for (n of nextSteps(o); track n) { <li>{{ n }}</li> }</ul>
                     <div class="acts">
                       @if (o.disputed && role() === 'SPHI') { <a class="btn sm" routerLink="/sphi/work-center"><ag-icon name="alert" /> Resolve {{ o.disputed }} dispute{{ o.disputed === 1 ? '' : 's' }}</a> }
                       @if (o.notReviewed) { <a class="btn sm" [class.outline]="o.disputed && role() === 'SPHI'" [routerLink]="reviewLink(x)"><ag-icon name="review" /> Review findings</a> }
                     </div>
                   </div>
                 </div>
-                <div class="stack" role="img" [attr.aria-label]="donutLabel(o)">@for (s of segments; track s.key) { @if (o[s.key]) { <i [style.background]="s.color" [style.flex-grow]="o[s.key]" [title]="s.label + ': ' + o[s.key]"></i> } }</div>
-                <ul class="tiles">@for (s of segments; track s.key) {
-                  <li [class.zero]="!o[s.key]"><i [style.background]="s.color"></i><b>{{ o[s.key] }}</b><span>{{ s.label }}</span><small>{{ s.hint }}</small></li> }</ul>
+                @for (g of outcomeGroups; track g.key) {
+                  <h3 class="grp">{{ g.title }}</h3>
+                  <ul class="tiles">@for (s of g.items; track s.key) {
+                    <li [class.zero]="!o[s.key]"><i [style.background]="s.color"></i><b>{{ o[s.key] }}<em>{{ share(o, s.key) }}%</em></b><span>{{ s.label }}</span><small>{{ s.hint }}</small></li> }</ul>
+                }
                 <p class="note-box" [class.info]="x.mockDetections && !x.realDetections">
                   Potential risks by human review — not confirmed breeding sites.@if (x.mockDetections && !x.realDetections) { Findings come from the MOCK engine (synthetic boxes, not AI). }</p>
               } @else { <p class="note-box">No AI findings in this selection yet. Run an analysis on a video or image to see review outcomes here.</p> }
@@ -181,10 +218,18 @@ export function toFilter(value: string): DashboardFilter {
     @media (max-width: 1100px) { .scope { margin-left: 0; flex-basis: 100%; } }
     .split2b { display: grid; gap: 1rem; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } }
     .risk-head { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
-    .ring { width: 116px; height: 116px; border-radius: 50%; display: grid; place-items: center; flex: none; span { background: #fff; width: 86px; height: 86px; border-radius: 50%; display: grid; place-content: center; text-align: center; font-size: 12px; color: var(--ag-muted); b { font-size: 24px; color: var(--ag-text); font-variant-numeric: tabular-nums; } } }
+    .donut { width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 1px rgb(16 56 38 / 6%);
+      span { background: #fff; width: 122px; height: 122px; border-radius: 50%; display: grid; place-content: center; text-align: center; line-height: 1.15; box-shadow: 0 1px 4px rgb(16 56 38 / 10%); }
+      b { font-size: 34px; color: var(--ag-text); font-variant-numeric: tabular-nums; } small { font-size: 13px; color: var(--ag-muted); } em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ag-text); margin-top: .2rem; font-variant-numeric: tabular-nums; } }
+    .status { display: inline-flex; align-items: center; gap: .35rem; margin: 0 0 .45rem; padding: .2rem .65rem; border-radius: 999px; font-size: 13px; font-weight: 700; }
+    .status.warn { background: #fff4d6; color: #7a5300; } .status.ok { background: #e3f6ea; color: #17633a; } .status.mute { background: #eef1ef; color: #4a5a50; }
+    .next { margin: .35rem 0 .75rem; padding-left: 1.1rem; color: var(--ag-text); font-size: 14px; li { margin: .1rem 0; } }
+    .grp { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--ag-muted); margin: .4rem 0 .45rem; }
+    .tiles li b em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ag-muted); margin-left: .4rem; }
     .rh-text { flex: 1 1 14rem; min-width: 0; } .big { margin: 0; font-size: 17px; b { font-size: 22px; font-variant-numeric: tabular-nums; } } .muted { margin: .2rem 0 .7rem; color: var(--ag-muted); font-size: 14px; } .acts { display: flex; flex-wrap: wrap; gap: .5rem; }
-    .stack { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: #eef1ef; margin: 0 0 .9rem; gap: 2px; i { display: block; min-width: 4px; } }
-    .tiles { list-style: none; padding: 0; margin: 0 0 .9rem; display: grid; gap: .6rem; grid-template-columns: repeat(3, minmax(0, 1fr)); @media (max-width: 560px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tiles { list-style: none; padding: 0; margin: 0 0 .9rem; display: grid; gap: .6rem; grid-template-columns: repeat(3, minmax(0, 1fr));
+      /* phones: one compact row per outcome (no orphan tile): count on the left, label and meaning on the right */
+      @media (max-width: 560px) { grid-template-columns: 1fr; li { grid-template-columns: 5.4rem minmax(0, 1fr); column-gap: .5rem; align-items: center; } li b { grid-row: span 2; } }
       li { position: relative; display: grid; align-content: start; gap: .1rem; padding: .65rem .75rem .65rem 1rem; border: 1px solid var(--ag-border); border-radius: 10px; background: #fbfdfb; overflow: hidden; }
       li i { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; } li b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; } li span { font-weight: 600; font-size: 14px; } li small { color: var(--ag-muted); font-size: 12px; }
       li.zero b { color: var(--ag-muted); } }
@@ -247,9 +292,12 @@ export class Dashboard {
 
   /** Reviewed share, rounded down so 99.6 % never shows as "100 % reviewed" while one finding is still open. */
   pct = (o: ReviewOutcomesDto) => (o.findings ? Math.floor((this.reviewed(o) / o.findings) * 100) : 0);
-  ring = (o: ReviewOutcomesDto) => {
-    const p = o.findings ? (this.reviewed(o) / o.findings) * 100 : 0;
-    return `conic-gradient(var(--ag-primary) 0 ${p}%, #e3ebe5 ${p}% 100%)`;
-  };
+  donut = outcomeDonut; status = reviewStatus; nextSteps = reviewNextSteps;
+  outcomeGroups = [
+    { key: 'action', title: 'Needs action', items: ['notReviewed', 'disputed', 'unsure'].map(k => OUTCOME_SEGMENTS.find(s => s.key === k)!) },
+    { key: 'decided', title: 'Human decisions', items: OUTCOME_SEGMENTS.filter(s => s.group === 'decided') },
+  ];
+  /** Share of all findings, rounded down; a non-zero share under 1 % reads "<1" (never "0" next to a real count, never an inflated 1). */
+  share = (o: ReviewOutcomesDto, k: OutcomeKey) => { const p = o.findings ? Math.floor((o[k] / o.findings) * 100) : 0; return o[k] && p < 1 ? '<1' : String(p); };
   donutLabel = (o: ReviewOutcomesDto) => `${o.findings} AI findings: ` + this.segments.map(s => `${s.label} ${o[s.key]}`).join(', ');
 }

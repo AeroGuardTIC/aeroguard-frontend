@@ -9,7 +9,7 @@ test.describe('stage 4', () => {
     expect(await codes('AG-2026-017')).toEqual(['AG-FLT-034', 'AG-FLT-035']);
     expect(await codes('AG-2026-016')).toEqual(['AG-FLT-033']);
     expect(await codes('AG-2026-015')).toEqual(['AG-FLT-032']);
-    await go(page, '/flights'); await page.locator('#ms').selectOption('AG-2026-016');
+    await go(page, '/flights'); await page.locator('.mcard', { hasText: 'AG-2026-016' }).click();
     await expect(page.locator('.pick-row')).toHaveCount(1); await expect(page.locator('.pick-row').first()).toContainText('AG-FLT-033');
   });
 

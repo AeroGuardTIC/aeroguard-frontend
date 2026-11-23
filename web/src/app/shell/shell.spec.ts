@@ -111,6 +111,20 @@ describe('temporary password: password-change dialog', () => {
 });
 
 import { navActive } from './shell';
+describe('collapsible sidebar (desktop icon rail)', () => {
+  it('the toggle collapses to icons with tooltips and expands again', async () => {
+    const { f, el } = await open('phi-0001', '/dashboard');
+    const btn = el.querySelector('.rail-btn') as HTMLButtonElement;
+    expect(btn.getAttribute('aria-label')).toBe('Collapse navigation'); expect(btn.getAttribute('aria-expanded')).toBe('true');
+    btn.click(); f.detectChanges();
+    expect(el.querySelector('.app')!.classList.contains('rail')).toBe(true);
+    expect(btn.getAttribute('aria-label')).toBe('Expand navigation'); expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('aside nav a')!.getAttribute('title')).toBe('Dashboard'); // icon-only links keep a name
+    btn.click(); f.detectChanges();
+    expect(el.querySelector('.app')!.classList.contains('rail')).toBe(false); expect(el.querySelector('aside nav a')!.hasAttribute('title')).toBe(false);
+  });
+});
+
 describe('sidebar active state', () => {
   it('assigns flight-scoped URLs to Evidence/AI/Review rather than Flights', () => {
     expect(navActive('/review', '/flights/AG-FLT-034/review')).toBe(true); expect(navActive('/flights', '/flights/AG-FLT-034/review')).toBe(false);
