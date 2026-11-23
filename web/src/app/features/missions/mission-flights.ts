@@ -1,0 +1,112 @@
+import { Component, ElementRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
+import { DataApi } from '../../core/data.api';
+import { loader, problemText } from '../../core/load';
+import { FlightDto, canEditMission, canManageMission } from '../../core/models';
+import { StateView } from '../shared/state';
+import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
+
+export const FLIGHT_NOTE_MAX = 200;
+
+/** The server derives Planned → Uploaded → Analyzed → Reviewed from the evidence (OPS-G19); this says what moves it next. */
+export const FLIGHT_NEXT: Record<string, string> = {
+  Planned: 'Upload the images or video of this flight.',
+  Uploaded: 'Run AI on every image and video frame. A failed item must be retried before the flight counts as analysed. A video that could not be split into frames keeps the flight here (open decision).',
+  Analyzed: 'Review every AI finding. UNSURE verdicts and open disputes keep the flight here.',
+  Reviewed: 'Every finding has a human review. The owner or an SPHI can now mark the flight completed. New uploads are refused.',
+  Completed: 'Closed. The mission can be completed once every flight is Completed.',
+};
+
+@Component({
+  selector: 'app-mission-flights',
+  imports: [Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog],
+  template: `
+    <ag-hero [subject]="'Mission ' + code" eyebrow="Flight records · Post-flight capture" title="Mission Flight Records" sub="Mission-scoped flight history. This screen never controls or launches the drone." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
+    <ag-mock />
+    <app-state [loading]="f.loading()" [error]="f.error()" (retry)="f.retry()">
+      <div class="kpis">
+        <ag-kpi icon="flights" label="Flight records" [value]="f.data()?.length ?? 0" note="Selected authorized mission" />
+        <ag-kpi icon="ai" label="AI inference" value="MANUAL" note="No automatic start on upload" />
+        <ag-kpi icon="pin" label="GPS accuracy" value="UNKNOWN" note="Drone position ≠ ground target" />
+      </div>
+      <div class="split2">
+        <ag-panel title="Flights" tag="Mission-scoped">
+          <div class="toolbar tb2"><div><label for="fq">Search flight code</label><div class="ico-input"><ag-icon name="search" /><input id="fq" #q (input)="query.set(q.value)" placeholder="Flight code" /></div></div>
+            <button class="btn" type="button" (click)="openAdd()" [disabled]="denied()" [attr.aria-describedby]="denied() ? 'addwhy' : null"><ag-icon name="plus" /> Add flight record</button></div>
+          @if (denied()) { <p id="addwhy" class="note-box info"><ag-icon name="info" /><span>You have read-only (Viewer) access to this mission.</span></p> }
+          @if (done()) { <p class="note-box" role="status"><ag-icon name="check" /><span>{{ done() }}</span></p> }
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table class="sel-table"><caption class="sr-only">Flights. Click a row or use its Select button to show its context.</caption>
+            <thead><tr><th>Flight</th><th>Captured</th><th>GPS provenance</th><th>State</th><th>Action</th></tr></thead>
+            <tbody>@for (x of shown(); track x.code) { <tr [class.sel]="sel()?.code === x.code" (click)="sel.set(x)">
+              <td><b>{{ x.code }}</b>@if (x.synthetic) { <span class="pill info">MOCK</span> }</td><td class="nw">{{ x.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill warn">UNVERIFIED</span></td><td><span class="pill">{{ x.state }}</span></td>
+              <td><button class="selbtn" type="button" [attr.aria-pressed]="sel()?.code === x.code" [attr.aria-label]="'Select flight ' + x.code" (click)="$event.stopPropagation(); sel.set(x)">@if (sel()?.code === x.code) { <ag-icon name="check" /> Selected } @else { Select <ag-icon name="arrow" /> }</button></td></tr> }
+              @if (!shown().length) { <tr><td colspan="5" class="none">No flight matches this search.</td></tr> }</tbody></table></div>
+        </ag-panel>
+        <ag-panel title="Selected flight context" tag="Evidence / provenance">
+          @if (sel(); as s) {
+            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>GPS source</dt><dd>Not established</dd></dl></div>
+            <p class="note-box info"><ag-icon name="info" /><span><b>Next:</b> {{ next(s.state) }}</span></p>
+            @if (s.state === 'Reviewed' && canClose()) { <p class="acts"><button class="btn sm" type="button" (click)="ask.set(true)"><ag-icon name="check" /> Mark flight completed</button></p> }
+            @if (fmsg()) { <p [class]="fok() ? 'pill' : 'err'" role="status">{{ fmsg() }}</p> }
+            <p class="acts"><a class="btn sm outline" [routerLink]="['/flights', s.code, 'media']">View evidence</a><a class="btn sm" [routerLink]="['/flights', s.code, 'upload']">Upload</a><a class="btn sm outline" [routerLink]="['/flights', s.code, 'analysis']">AI analysis</a></p>
+          } @else { <div class="empty-state"><span class="tile-ico"><ag-icon name="flights" /></span><h2>No flight selected</h2><p>Select a flight in the table to see its context.</p></div> }
+        </ag-panel>
+      </div>
+      <ag-confirm [open]="ask()" title="Mark this flight completed?" [message]="'Flight ' + (sel()?.code ?? '') + ' will be closed. Completing it is a manual decision; the server checks it is still Reviewed.'" confirmLabel="Complete flight" (confirmed)="complete()" (cancelled)="ask.set(false)" />
+      <ag-panel title="GPS / audit QA" tag="QA pending"><div class="note-box warn"><ag-icon name="alert" /><span><b>Ground coordinates are not established.</b> Camera position must never be presented as the detected breeding target.</span></div></ag-panel>
+    </app-state>
+    <dialog #dlg aria-labelledby="af-t" (cancel)="$event.preventDefault(); close()">
+      <form (submit)="$event.preventDefault(); create(n.value)">
+        <h2 id="af-t">Add flight record</h2>
+        <p class="hint">Creates a <b>Planned</b> flight record in mission {{ code }}.@if (api.isMock) { <b> Development mock: kept in this tab only, not saved to a server.</b> } No GPS, telemetry or evidence is created.</p>
+        <label for="af-n">Notes (optional)</label>
+        <textarea id="af-n" #n rows="3" [maxLength]="max" (input)="cnt.set(n.value.length)" [attr.aria-invalid]="!!derr()" aria-describedby="af-c"></textarea>
+        <small id="af-c">{{ cnt() }} / {{ max }}</small>
+        @if (derr()) { <p class="err" role="alert">{{ derr() }}</p> }
+        <p class="acts"><button class="btn outline" type="button" (click)="close()">Cancel</button><button class="btn" type="submit" [disabled]="busy()"><ag-icon name="plus" /> {{ busy() ? 'Adding…' : 'Add flight record' }}</button></p>
+      </form>
+    </dialog>`,
+  styles: `dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .45rem 1rem; margin: 0 0 1rem; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; } .acts { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .tb2 { grid-template-columns: minmax(0, 1fr) auto; } .note-box { margin: 0 0 var(--ag-s-3); }
+    .sel-table tbody tr { cursor: pointer; box-shadow: inset 3px 0 0 transparent; transition: background-color var(--ag-t-fast) ease, box-shadow var(--ag-t-fast) var(--ag-ease-out); }
+    .sel-table tbody tr.sel { background: var(--ag-primary-soft); box-shadow: inset 3px 0 0 var(--ag-primary); }
+    .sel-table tbody tr:focus-within { outline: 2px solid var(--ag-focus); outline-offset: -2px; }
+    @media (hover: hover) and (pointer: fine) { .sel-table tbody tr:not(.sel):hover { background: #eef6f0; } }
+    .selbtn { display: inline-flex; align-items: center; gap: .3rem; min-height: 36px; padding: 0 .75rem; border-radius: 8px; border: 1px solid var(--ag-border-input); background: #fff; color: var(--ag-link); font: 650 13px var(--ag-font); cursor: pointer; transition: background-color var(--ag-t-fast) ease, color var(--ag-t-fast) ease, border-color var(--ag-t-fast) ease, transform var(--ag-t-press) var(--ag-ease-out); }
+    .selbtn:active { transform: scale(var(--ag-press)); } .selbtn[aria-pressed='true'] { background: var(--ag-primary); border-color: var(--ag-primary); color: #fff; }
+    .sel-table th, .sel-table td { padding-inline: .55rem; } .sel-table td:first-child { white-space: nowrap; } .selbtn { padding: 0 .6rem; }
+    .none { text-align: center; color: var(--ag-muted); padding: 1.5rem; } td .pill { margin-left: .4rem; }
+    dialog { width: min(480px, 92vw); } dialog h2 { margin-top: 0; } .hint { color: var(--ag-muted); font-size: 14px; margin: 0 0 .5rem; } dialog .acts { justify-content: flex-end; margin: 1rem 0 0; }`,
+})
+export class MissionFlights {
+  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; max = FLIGHT_NOTE_MAX;
+  f = loader(() => this.api.flights(this.code));
+  mis = loader(() => this.api.mission(this.code));
+  private first = effect(() => { const x = this.f.data()?.[0]; if (x && !untracked(() => this.sel())) untracked(() => this.sel.set(x)); });
+  query = signal(''); sel = signal<FlightDto | null>(null); done = signal(''); derr = signal(''); busy = signal(false); cnt = signal(0);
+  private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
+  denied = () => !!this.mis.data() && !canEditMission(this.mis.data());
+  private isSphi = inject(AuthService).role() === 'SPHI';
+  ask = signal(false); fmsg = signal(''); fok = signal(true);
+  canClose = () => canManageMission(this.mis.data());
+  next = (state: string) => FLIGHT_NEXT[state] ?? '—';
+  complete() {
+    this.ask.set(false); const s = this.sel(); if (!s) return;
+    this.api.transitionFlight(s.code, 'Completed', '', s.version).subscribe({
+      next: r => { this.sel.set(r); this.f.data.update(l => (l ?? []).map(x => (x.code === r.code ? r : x))); this.fmsg.set(`Flight ${r.code} completed.`); this.fok.set(true); },
+      error: e => { this.fmsg.set(e?.status === 409 ? 'The flight changed meanwhile (a new review or dispute). The list was reloaded.' : problemText(e)); this.fok.set(false); this.f.retry(); },
+    });
+  }
+  shown = () => (this.f.data() ?? []).filter(x => x.code.toLowerCase().includes(this.query().toLowerCase()));
+  openAdd() { this.derr.set(''); this.cnt.set(0); const d = this.dlg().nativeElement; (d.querySelector('textarea') as HTMLTextAreaElement).value = ''; d.showModal ? d.showModal() : d.setAttribute('open', ''); }
+  close() { const d = this.dlg().nativeElement; d.close ? d.close() : d.removeAttribute('open'); }
+  create(notes: string) {
+    if (notes.length > this.max) { this.derr.set(`Notes may not exceed ${this.max} characters.`); return; }
+    this.busy.set(true); this.derr.set('');
+    this.api.createFlight(this.code, notes.trim()).subscribe({
+      next: nf => { this.busy.set(false); this.close(); this.done.set(`Flight ${nf.code} added${this.api.isMock ? ' in this tab only (mock). Not saved to a server.' : '.'}`); this.f.retry(); this.sel.set(nf); },
+      error: e => { this.busy.set(false); this.derr.set(problemText(e)); },
+    });
+  }
+}

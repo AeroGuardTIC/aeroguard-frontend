@@ -1,0 +1,96 @@
+// DTOs mirror AeroGuardTIC/aeroguard-backend @ 92217b5 (source-verified, not runtime-verified). See docs/backend-contract-evidence.md.
+export type Role = 'SA' | 'SPHI' | 'PHI';
+export const ROLE_LABEL: Record<Role, string> = { SA: 'Super Admin', SPHI: 'SPHI – Supervising Public Health Inspector', PHI: 'Public Health Inspector' };
+/** Backend RoleKeys: SUPER_ADMIN, SPH, PHI. */
+export function roleFromKey(key: string): Role | null { return key === 'SUPER_ADMIN' ? 'SA' : key === 'SPH' ? 'SPHI' : key === 'PHI' ? 'PHI' : null; }
+
+/** mustChangePassword: signed in with a temporary password; only the password-change dialog is available. */
+export interface User { uid: string; displayName: string; role: Role; mustChangePassword?: boolean; email?: string | null }
+export interface Session { accessToken: string; user: User }
+export interface UserProfileDto { publicUid: string; roleKey: string; displayName: string; accountStatus: string; mustChangePassword?: boolean; email?: string | null }
+export interface AuthResponseDto { accessToken: string; accessTokenExpiresAtUtc: string; tokenType: string; user: UserProfileDto }
+
+export interface MissionDto { code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string; /** S06 relation of the caller */ access: MissionAccess }
+export type MissionAccess = 'OWNER' | 'SUPERVISOR' | 'EDITOR' | 'VIEWER';
+/** Editor writes evidence (S06); Viewer reads only. */
+export const canEditMission = (m: { access: MissionAccess } | null | undefined) => !!m && m.access !== 'VIEWER';
+/** Share, change states, generate Inspection reports: Owner or supervising SPHI only. */
+export const canManageMission = (m: { access: MissionAccess } | null | undefined) => !!m && (m.access === 'OWNER' || m.access === 'SUPERVISOR');
+export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string }
+export interface PagedResult<T> { items: T[]; page: number; pageSize: number; totalCount: number }
+export interface FlightDto { code: string; missionCode: string; flightNo: number; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
+export interface MediaDto { id: string; flightCode: string; missionCode: string; kind: string; contentType: string; originalFileName: string; sizeBytes: number; evidenceSource: string; capturedAtUtc: string | null; processingState: string; frameIntervalMs: number | null; processingError: string | null; frameCount: number; duplicateOfMediaId: string | null }
+export interface FrameDto { id: string; mediaId: string; frameIndex: number; timestampMs: number; sizeBytes: number }
+/** Short-lived same-origin URL a &lt;video&gt; element can load without the Bearer header. */
+export interface PlaybackUrlDto { url: string; expiresAtUtc: string }
+export interface AnalysisJobDto { id: string; flightCode: string; missionCode: string; selectionMode: string; state: string; itemCount: number; currentAttemptStates: Record<string, number>; requestedByPublicUid: string; createdAtUtc: string; items?: AnalysisItemDto[] | null }
+/** One frozen source of a job (GET /ai-jobs/{id} only; lists omit items). */
+export interface AnalysisItemDto { id: string; ordinal: number; mediaId: string | null; frameId: string | null }
+export interface DetectionDto { id: number; jobId: string; sourceMediaId: string | null; sourceFrameId: string | null; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; coordinateFrame: string; provenance: string; engineName: string | null; modelName: string | null; modelVersion: string | null }
+export interface DashboardDto {
+  scope: string; unitCode: string; missionsByState: Record<string, number>; flightsByState: Record<string, number>; images: number; videos: number; extractedFrames: number;
+  /** Current findings only: per image/frame the newest run that analysed it. */
+  realDetections: number; mockDetections: number; notAvailable: string[];
+  /** Missions the counts cover, and every mission the picker can offer (whole scope). */
+  selectedMissions: DashboardMissionDto[]; availableMissions: DashboardMissionDto[];
+  reviewOutcomes: ReviewOutcomesDto; recentActivity: ActivityDto[];
+}
+export interface DashboardMissionDto { code: string; name: string; state: string }
+export interface ReviewOutcomesDto { findings: number; notReviewed: number; correct: number; falsePositive: number; wrongClass: number; unsure: number; disputed: number }
+export interface ActivityDto { action: string; missionCode: string; missionName: string; flightCode: string | null; actorPublicUid: string; occurredAtUtc: string }
+/** Dashboard scope: nothing = all missions; one mission by code; or every mission sharing a name. */
+export interface DashboardFilter { missionCode?: string; missionName?: string }
+export interface CreatedAccountDto { publicUid: string; roleKey: string; temporaryPassword: string }
+export interface AccountSummaryDto { publicUid: string; fullName: string; roleKey: string; accountStatus: string; organizationUnitCode: string | null }
+
+/** Features with NO verified backend endpoint (mock-only in dev, BLOCKED in real mode). */
+
+// ---- Frontend-only (no verified backend endpoint): served by mock adapters in dev, BLOCKED in real mode ----
+export type AccountStatus = 'ACTIVE' | 'PENDING' | 'DISABLED';
+export interface AccountRow { uid: string; name: string; email: string; role: Role; status: AccountStatus; lastLogin: string | null; unit: string | null }
+export interface ShareRow { uid: string; name: string; grant: 'OWNER' | 'EDITOR' | 'VIEWER'; status: 'ACTIVE' }
+/** S09 detection verdict (Thikal, 2026-11-19): a human judgement of the AI box, never a confirmed breeding site. */
+export type Verdict = 'CORRECT' | 'FALSE_POSITIVE' | 'WRONG_CLASS' | 'UNSURE';
+export type Decision = Verdict;
+export interface ReviewDetection {
+  id: number; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; provenance: string; modelName: string; modelVersion: string;
+  /** The caller's own review state from the server (absent in old mock data = not reviewed). */
+  myCurrentVersion?: number; myVerdict?: Verdict | null; dispute?: 'Open' | 'Resolved' | null;
+}
+export type GpsState = "ABSENT" | "UNVERIFIED" | "CAMERA_ONLY";
+/** One review target: a video frame (id = frame id) or a still image (id = media id). */
+export interface ReviewFrame { id: string; name: string; timestampMs: number; gps: GpsState; detections: ReviewDetection[]; kind?: 'frame' | 'image'; sortKey?: string }
+/** One immutable Inspection report version (S10 V1). The PDF itself is fetched with the Bearer token. */
+export interface ReportRow { id: string; code: string; missionCode: string; versionNo: number; kind: 'DRAFT' | 'FINAL'; createdAtUtc: string; createdByPublicUid: string; sizeBytes: number; sha256: string; containsMock: boolean }
+export interface ReadinessItem { code: string; text: string }
+export interface ReadinessCounts {
+  flights: number; flightsWithoutEvidence: number; sources: number; sourcesAnalysed: number; sourcesFailed: number; sourcesInProgress: number; sourcesNotAnalysed: number; sourcesWithoutBoxes: number;
+  videosExtracting: number; videosExtractionFailed: number; detections: number; detectionsResolved: number; detectionsNotReviewed: number; detectionsUnsure: number; openDisputes: number;
+  mockDetections: number; realDetections: number; mockSources: number;
+}
+/** Server-computed readiness: Angular never decides FINAL eligibility itself. */
+export interface ReportReadiness { missionCode: string; missionState: string; canGenerate: boolean; canGenerateDraft: boolean; canGenerateFinal: boolean; blockers: ReadinessItem[]; disclosures: ReadinessItem[]; counts: ReadinessCounts }
+export interface AuditRow { time: string; actor: string; target: string; action: string; status: string }
+export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MISSION' | 'FLIGHT' | 'AI' | 'REVIEW' | 'REPORT';
+/** A notification as delivered to the signed-in user (the server decides audience; the frontend re-checks defensively). */
+export interface NotificationRow { id: string; text: string; read: boolean; link: string; category: NotificationCategory; audience: Role[]; recipients?: string[]; missionCode?: string }
+/** D66 one-mission analytics from the current run per image/frame (server). */
+export interface AnalyticsDto { missionCode: string; findings: number; reviewed: number; pending: number; disputed: number; mockFindings: number; realFindings: number; sourcesAnalysed: number; sourcesFailed: number; byClass: Record<string, number>; byFlight: Record<string, number> }
+/** CR-AUDIT-01 redacted mission activity row. */
+export interface ActivityRow { occurredAtUtc: string; action: string; actorUid: string; flightCode: string | null; summary: string | null }
+export interface ShareCandidate { uid: string; name: string }
+
+// ---- S09 human review (backend ReviewController) ----
+export interface ReviewVersionDto { reviewerPublicUid: string; versionNo: number; verdict: Verdict; comment: string | null; createdAtUtc: string; isCurrent: boolean; isMine: boolean }
+export interface DisputeSummaryDto { id: string; state: 'Open' | 'Resolved'; effectiveVerdict: Verdict | null; openedAtUtc: string; updatedAtUtc: string; version: string }
+/** All review evidence for one detection; myCurrentVersion is the expectedVersion for the caller's next save. */
+export interface DetectionReviewsDto { detectionId: number; myCurrentVersion: number; versions: ReviewVersionDto[]; dispute: DisputeSummaryDto | null }
+export interface DisputeEventDto { action: 'Opened' | 'Resolved' | 'Reopened'; effectiveVerdict: Verdict | null; reason: string | null; actorPublicUid: string; occurredAtUtc: string }
+export interface DisputeDto {
+  id: string; state: 'Open' | 'Resolved'; effectiveVerdict: Verdict | null; version: string; openedAtUtc: string; updatedAtUtc: string;
+  detectionId: number; jobId: string; missionCode: string; flightCode: string; className: string; confidence: number; provenance: string;
+  /** videoMediaId: the video a frame belongs to, so the dispute can open that video's analysis page. */
+  sourceMediaId: string | null; sourceFrameId: string | null; videoMediaId: string | null; timestampMs: number | null;
+  xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number;
+  currentVerdicts: ReviewVersionDto[]; history: DisputeEventDto[]; callerReviewed: boolean;
+}

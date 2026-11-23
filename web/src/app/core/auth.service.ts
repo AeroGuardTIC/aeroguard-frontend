@@ -1,0 +1,49 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { AuthApi } from './auth.api';
+import { Role, Session, User } from './models';
+
+/** Session lives in memory only: the access token is never written to localStorage/sessionStorage. */
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private api = inject(AuthApi);
+  private router = inject(Router);
+  private session = signal<Session | null>(null);
+  private inflight: Promise<boolean> | null = null;
+  readonly user = computed<User | null>(() => this.session()?.user ?? null);
+  readonly role = computed<Role | null>(() => this.user()?.role ?? null);
+  readonly token = computed(() => this.session()?.accessToken ?? null);
+  readonly isAuthenticated = computed(() => this.session() !== null);
+  /** Signed in with a temporary password: every screen is replaced by the password-change dialog. */
+  readonly mustChangePassword = computed(() => this.user()?.mustChangePassword === true);
+
+  login(identifier: string, password: string) {
+    return new Promise<void>((ok, fail) => this.api.login(identifier, password).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
+  }
+  firstLogin(identifier: string, temp: string, next: string) {
+    return new Promise<void>((ok, fail) => this.api.firstLogin(identifier, temp, next).subscribe({ next: () => ok(), error: fail }));
+  }
+  changeOwnPassword(current: string, next: string) {
+    return new Promise<void>((ok, fail) => this.api.changeOwnPassword(current, next).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
+  }
+  changePassword(current: string, next: string, email: string) {
+    return new Promise<void>((ok, fail) => this.api.changePassword(current, next, email).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
+  }
+  activateSphi(id: string, temp: string, gmail: string) { return new Promise<void>((ok, fail) => this.api.activateSphi(id, temp, gmail).subscribe({ next: () => ok(), error: fail })); }
+  verifyEmail(code: string) { return new Promise<void>((ok, fail) => this.api.verifyEmail(code).subscribe({ next: () => ok(), error: fail })); }
+  /** Single-flight refresh from the HttpOnly cookie (concurrent callers share one request). */
+  restore(): Promise<boolean> {
+    this.inflight ??= new Promise<boolean>(res => this.api.refresh().subscribe({
+      next: s => { this.session.set(s); res(true); },
+      error: () => res(false),
+    })).finally(() => { this.inflight = null; });
+    return this.inflight;
+  }
+  logout() { this.api.logout().subscribe({ error: () => undefined }); this.clear(); this.router.navigateByUrl('/login'); }
+  clear() { this.session.set(null); }
+}
+
+/** Only same-origin relative app paths are valid post-login targets (no open redirect). */
+export function safeReturnUrl(u: string | null | undefined): string {
+  return u && /^\/(?![/\\])[\w\-./?=&%]*$/.test(u) && !u.includes('..') ? u : '/dashboard';
+}

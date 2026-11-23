@@ -1,0 +1,174 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { buildReviewQueue } from './review-queue';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
+
+/** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
+export abstract class DataApi {
+  readonly isMock: boolean = false;
+  abstract dashboard(filter?: DashboardFilter): Observable<DashboardDto>;
+  abstract missions(search?: string, state?: string, page?: number, pageSize?: number): Observable<PagedResult<MissionDto>>;
+  abstract mission(code: string): Observable<MissionDto>;
+  abstract createMission(m: MissionInput): Observable<MissionDto>;
+  abstract updateMission(code: string, m: MissionInput, version: string): Observable<MissionDto>;
+  abstract transitionMission(code: string, target: string, reason: string, version: string): Observable<MissionDto>;
+  abstract flights(missionCode: string): Observable<FlightDto[]>;
+  abstract createFlight(missionCode: string, notes: string): Observable<FlightDto>;
+  /** Manual flight steps only (Reviewed → Completed, Completed → Reviewed with a reason); the other states are system-derived. */
+  abstract transitionFlight(code: string, target: string, reason: string, version: string): Observable<FlightDto>;
+  abstract media(flightCode: string): Observable<MediaDto[]>;
+  abstract uploadMedia(flightCode: string, file: File): Observable<MediaDto>;
+  abstract frames(mediaId: string): Observable<FrameDto[]>;
+  abstract frameBlob(frameId: string): Observable<Blob>;
+  /** A still image's protected original (Bearer-authenticated), for the review viewer. */
+  abstract mediaBlob(mediaId: string): Observable<Blob>;
+  abstract jobs(flightCode: string): Observable<AnalysisJobDto[]>;
+  abstract createJob(flightCode: string, mode: 'ALL' | 'SINGLE' | 'SELECTED', mediaIds: string[], frameIds: string[]): Observable<AnalysisJobDto>;
+  abstract detections(jobId: string): Observable<DetectionDto[]>;
+  /** Analysis runs that covered this image or any frame of this video, newest first. */
+  abstract mediaJobs(mediaId: string): Observable<AnalysisJobDto[]>;
+  /** One job with its frozen items (which images/frames it covers). */
+  abstract job(jobId: string): Observable<AnalysisJobDto>;
+  abstract playbackUrl(mediaId: string): Observable<PlaybackUrlDto>;
+  /** New attempt for the failed/blocked items of a run only. */
+  abstract retryFailed(jobId: string): Observable<AnalysisJobDto>;
+  abstract createSphi(fullName: string, email: string, unit: string): Observable<CreatedAccountDto>;
+  abstract createPhi(fullName: string, email: string): Observable<CreatedAccountDto>;
+  abstract promote(uid: string, reason: string): Observable<AccountSummaryDto>;
+  /** D49 in-app notifications, account administration (B1A), sharing (S06), analytics (D66) and activity (CR-AUDIT-01). */
+  abstract notifications(): Observable<NotificationRow[]>;
+  abstract markRead(id: string): Observable<void>;
+  abstract accountDirectory(): Observable<AccountRow[]>;
+  abstract setAccountStatus(uid: string, status: AccountStatus, reason: string): Observable<AccountRow>;
+  abstract resetAccount(uid: string): Observable<CreatedAccountDto>;
+  abstract shares(missionCode: string): Observable<ShareRow[]>;
+  abstract grantShare(missionCode: string, uid: string, grant: 'EDITOR' | 'VIEWER'): Observable<ShareRow>;
+  abstract revokeShare(missionCode: string, uid: string): Observable<void>;
+  /** Active PHIs of the mission's unit (owner/SPHI only); the picker never needs the full account directory. */
+  abstract shareCandidates(missionCode: string): Observable<ShareCandidate[]>;
+  abstract missionActivity(missionCode: string): Observable<ActivityRow[]>;
+  /** The flight's review queue: images/frames with current AI findings and the caller's own review state. */
+  abstract reviewFrames(flightCode: string): Observable<ReviewFrame[]>;
+  /** Saves a new review version for every detection of the frame whose decision changed (or was never saved). */
+  abstract submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string): Observable<DetectionReviewsDto[]>;
+  /** S10 Inspection reports V1 (real endpoints). */
+  abstract reports(missionCode: string): Observable<ReportRow[]>;
+  abstract reportReadiness(missionCode: string): Observable<ReportReadiness>;
+  abstract generateReport(missionCode: string, kind: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
+  abstract reportPdf(id: string): Observable<Blob>;
+  abstract analytics(missionCode: string): Observable<AnalyticsDto>;
+  abstract accountAudit(): Observable<AuditRow[]>;
+  /** S09 human review (real endpoints). */
+  abstract jobReviews(jobId: string): Observable<DetectionReviewsDto[]>;
+  abstract submitDetectionReview(detectionId: number, verdict: Verdict, comment: string, expectedVersion: number): Observable<DetectionReviewsDto>;
+  abstract disputes(state?: 'Open' | 'Resolved'): Observable<DisputeDto[]>;
+  abstract resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string): Observable<DisputeDto>;
+}
+
+interface AccountRowApi { uid: string; name: string; email: string | null; roleKey: string; status: AccountStatus; lastLoginUtc: string | null; unit: string | null }
+const toAccountRow = (a: AccountRowApi): AccountRow => ({
+  uid: a.uid, name: a.name, email: a.email ?? '—', role: roleFromKey(a.roleKey) ?? 'PHI', status: a.status,
+  lastLogin: a.lastLoginUtc ? a.lastLoginUtc.slice(0, 16).replace('T', ' ') : null, unit: a.unit,
+});
+
+export const blocked = () => throwError(() => ({ status: 501, code: 'BLOCKED', message: 'No backend endpoint exists for this feature yet.' }));
+const newKey = () => crypto.randomUUID();
+
+@Injectable()
+export class HttpDataApi extends DataApi {
+  private http = inject(HttpClient);
+  private b = environment.apiBaseUrl;
+  private idem = () => ({ 'Idempotency-Key': newKey() });
+  /** Uncommitted backend work in progress (BE-6) at the time of inspection; 404 here means "not deployed yet". */
+  dashboard(filter: DashboardFilter = {}) {
+    const q = new URLSearchParams();
+    if (filter.missionCode) q.set('missionCode', filter.missionCode);
+    if (filter.missionName) q.set('missionName', filter.missionName);
+    return this.http.get<DashboardDto>(`${this.b}/dashboard${q.size ? '?' + q : ''}`);
+  }
+  missions(search = '', state = '', page = 1, pageSize = 20) {
+    const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search) q.set('search', search); if (state) q.set('state', state);
+    return this.http.get<PagedResult<MissionDto>>(`${this.b}/missions?${q}`);
+  }
+  mission(code: string) { return this.http.get<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}`); }
+  createMission(m: MissionInput) { return this.http.post<MissionDto>(`${this.b}/missions`, m, { headers: this.idem() }); }
+  updateMission(code: string, m: MissionInput, version: string) { return this.http.patch<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}`, { ...m, expectedVersion: version }); }
+  transitionMission(code: string, targetState: string, reason: string, version: string) { return this.http.post<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
+  flights(m: string) { return this.http.get<FlightDto[]>(`${this.b}/missions/${encodeURIComponent(m)}/flights`); }
+  transitionFlight(code: string, targetState: string, reason: string, version: string) { return this.http.post<FlightDto>(`${this.b}/flights/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
+  createFlight(m: string, notes: string) { return this.http.post<FlightDto>(`${this.b}/missions/${encodeURIComponent(m)}/flights`, { notes }, { headers: this.idem() }); }
+  media(f: string) { return this.http.get<MediaDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/media`); }
+  uploadMedia(f: string, file: File) { const fd = new FormData(); fd.append('file', file, file.name); return this.http.post<MediaDto>(`${this.b}/flights/${encodeURIComponent(f)}/media`, fd, { headers: this.idem() }); }
+  frames(id: string) { return this.http.get<FrameDto[]>(`${this.b}/media/${id}/frames`); }
+  frameBlob(id: string) { return this.http.get(`${this.b}/frames/${id}/content`, { responseType: 'blob' }); }
+  mediaBlob(id: string) { return this.http.get(`${this.b}/media/${id}/content`, { responseType: 'blob' }); }
+  jobs(f: string) { return this.http.get<AnalysisJobDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`); }
+  createJob(f: string, mode: 'ALL' | 'SINGLE' | 'SELECTED', mediaIds: string[], frameIds: string[]) {
+    return this.http.post<AnalysisJobDto>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`, { selectionMode: mode, mediaIds, frameIds }, { headers: this.idem() });
+  }
+  detections(id: string) { return this.http.get<DetectionDto[]>(`${this.b}/ai-jobs/${id}/detections`); }
+  mediaJobs(id: string) { return this.http.get<AnalysisJobDto[]>(`${this.b}/media/${id}/ai-jobs`); }
+  job(id: string) { return this.http.get<AnalysisJobDto>(`${this.b}/ai-jobs/${id}`); }
+  playbackUrl(id: string) { return this.http.post<PlaybackUrlDto>(`${this.b}/media/${id}/playback-url`, {}); }
+  retryFailed(id: string) { return this.http.post<AnalysisJobDto>(`${this.b}/ai-jobs/${id}/retry-failed`, {}); }
+  createSphi(fullName: string, email: string, organizationUnitCode: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/sphi`, { fullName, email, organizationUnitCode }); }
+  createPhi(fullName: string, email: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/phi`, { fullName, email: email || null }); }
+  promote(uid: string, reason: string) { return this.http.post<AccountSummaryDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/promote-to-sphi`, { reason }); }
+  /** The server returns only the caller's own rows, re-checked against current mission access. */
+  notifications() {
+    return this.http.get<{ id: string; category: NotificationCategory; text: string; link: string; missionCode: string | null; read: boolean }[]>(`${this.b}/notifications`)
+      .pipe(map(l => l.map(n => ({ id: n.id, text: n.text, read: n.read, link: n.link, category: n.category, audience: ['SA', 'SPHI', 'PHI'] as Role[], missionCode: n.missionCode ?? undefined }))));
+  }
+  markRead(id: string) { return this.http.post<void>(`${this.b}/notifications/${encodeURIComponent(id)}/read`, {}); }
+  accountDirectory() { return this.http.get<AccountRowApi[]>(`${this.b}/accounts`).pipe(map(l => l.map(toAccountRow))); }
+  setAccountStatus(uid: string, status: AccountStatus, reason: string) { return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/status`, { status, reason }).pipe(map(toAccountRow)); }
+  resetAccount(uid: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/reset`, {}); }
+  shares(m: string) { return this.http.get<ShareRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/shares`); }
+  grantShare(m: string, uid: string, grant: 'EDITOR' | 'VIEWER') { return this.http.post<ShareRow>(`${this.b}/missions/${encodeURIComponent(m)}/shares`, { uid, grant }); }
+  revokeShare(m: string, uid: string) { return this.http.delete<void>(`${this.b}/missions/${encodeURIComponent(m)}/shares/${encodeURIComponent(uid)}`); }
+  shareCandidates(m: string) { return this.http.get<ShareCandidate[]>(`${this.b}/missions/${encodeURIComponent(m)}/share-candidates`); }
+  missionActivity(m: string) { return this.http.get<ActivityRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/activity`); }
+  /**
+   * Composed from existing endpoints (no review-queue route exists): media + runs of the flight, then each run's items,
+   * detections and reviews, and the frames of its videos. shortcut: 3 requests per run + 1 per video; fine for the few
+   * runs a flight has, add a server-side queue endpoint if flights grow large.
+   */
+  reviewFrames(flight: string): Observable<ReviewFrame[]> {
+    return forkJoin([this.media(flight), this.jobs(flight)]).pipe(switchMap(([media, jobs]) => {
+      if (!jobs.length) return of<ReviewFrame[]>([]);
+      const videos = media.filter(m => m.kind === 'Video' && m.processingState === 'Completed');
+      return forkJoin([
+        forkJoin(jobs.map(j => this.job(j.id))),
+        forkJoin(jobs.map(j => this.detections(j.id))),
+        forkJoin(jobs.map(j => this.jobReviews(j.id))),
+        videos.length ? forkJoin(videos.map(v => this.frames(v.id))) : of<FrameDto[][]>([]),
+      ]).pipe(map(([details, dets, reviews, frames]) => buildReviewQueue(media, details, dets.flat(), reviews.flat(), frames.flat())));
+    }));
+  }
+  submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string): Observable<DetectionReviewsDto[]> {
+    const changed = frame.detections.filter(d => decisions[d.id] && (decisions[d.id] !== d.myVerdict || !d.myCurrentVersion || note.trim()));
+    if (!changed.length) return of([]);
+    // One at a time: each save is its own version; a 409 stops the rest so nothing is saved against a stale view.
+    return concat(...changed.map(d => this.submitDetectionReview(d.id, decisions[d.id], note, d.myCurrentVersion ?? 0))).pipe(toArray());
+  }
+  reports(m: string) { return this.http.get<ReportRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/reports`); }
+  reportReadiness(m: string) { return this.http.get<ReportReadiness>(`${this.b}/missions/${encodeURIComponent(m)}/reports/readiness`); }
+  generateReport(m: string, kind: 'DRAFT' | 'FINAL') { return this.http.post<ReportRow>(`${this.b}/missions/${encodeURIComponent(m)}/reports`, { kind }); }
+  reportPdf(id: string) { return this.http.get(`${this.b}/reports/${encodeURIComponent(id)}/pdf`, { responseType: 'blob' }); }
+  analytics(m: string) { return this.http.get<AnalyticsDto>(`${this.b}/missions/${encodeURIComponent(m)}/analytics`); }
+  accountAudit() {
+    return this.http.get<{ occurredAtUtc: string; actorUid: string | null; targetUid: string | null; eventType: string; detail: string | null }[]>(`${this.b}/account-audit`)
+      .pipe(map(l => l.map(e => ({ time: e.occurredAtUtc.slice(0, 16).replace('T', ' '), actor: e.actorUid ?? 'system', target: e.targetUid ?? '—', action: e.eventType, status: e.detail ?? 'RECORDED' }))));
+  }
+  jobReviews(id: string) { return this.http.get<DetectionReviewsDto[]>(`${this.b}/ai-jobs/${id}/reviews`); }
+  submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number) {
+    return this.http.post<DetectionReviewsDto>(`${this.b}/detections/${id}/reviews`, { verdict, comment: comment.trim() || null, expectedVersion });
+  }
+  disputes(state?: 'Open' | 'Resolved') { return this.http.get<DisputeDto[]>(`${this.b}/review-disputes${state ? '?state=' + state : ''}`); }
+  resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string) {
+    return this.http.post<DisputeDto>(`${this.b}/review-disputes/${id}/resolution`, { effectiveVerdict, reason, expectedVersion });
+  }
+}

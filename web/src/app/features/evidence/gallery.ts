@@ -1,0 +1,63 @@
+import { Component, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { DataApi } from '../../core/data.api';
+import { loader } from '../../core/load';
+import { FrameDto, MediaDto } from '../../core/models';
+import { StateView } from '../shared/state';
+import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
+import { FrameImg } from './frame-img';
+
+export const fmtMs = (ms: number) => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+/** Server enum to plain words: a still image needs no frame extraction, so it is simply ready. */
+export const procLabel = (s: string) => (s === 'NotRequired' ? 'Ready' : s.replace(/([a-z])([A-Z])/g, '$1 $2'));
+export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired' ? '' : s === 'Failed' || s === 'Blocked' ? 'bad' : 'warn');
+
+@Component({
+  selector: 'app-gallery',
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink],
+  template: `
+    <ag-hero [subject]="'Flight ' + code" eyebrow="Evidence · Media & extracted frames" [title]="'Evidence · ' + code" sub="Uploaded media and frames extracted from video, with timestamps. GPS is shown only when the server supplies it." tag="Private evidence" [link]="'/flights/' + code + '/upload'" linkLabel="Upload more" />
+    <ag-mock />
+    <app-state [loading]="media.loading()" [error]="media.error()" [empty]="media.data()?.length === 0" (retry)="media.retry()">
+      <div class="kpis">
+        <ag-kpi icon="evidence" label="Images" [value]="count('Image')" note="Original images" />
+        <ag-kpi icon="drone" label="Videos" [value]="count('Video')" note="Post-flight video" />
+        <ag-kpi icon="frame" label="Extracted frames" [value]="frameTotal()" note="From completed videos" />
+        <ag-kpi icon="alert" label="Failed / blocked" [value]="failed()" note="Needs attention" />
+      </div>
+      <div class="split2">
+        <ag-panel title="Media" tag="Select to view details">
+          <div class="grid3">@for (m of media.data(); track m.id) {
+            <button type="button" class="mc" [class.sel]="sel()?.id === m.id" (click)="select(m)"><ag-icon [name]="m.kind === 'Video' ? 'drone' : 'evidence'" /><b>{{ m.originalFileName }}</b>
+              <span class="pill" [class]="'pill ' + tone(m.processingState)">{{ procLabel(m.processingState) }}</span></button> }</div>
+        </ag-panel>
+        <ag-panel title="Media details" tag="Evidence / provenance">
+          @if (sel(); as m) {
+            <dl><dt>File</dt><dd>{{ m.originalFileName }}</dd><dt>Type</dt><dd>{{ m.kind }} · {{ m.contentType }}</dd><dt>Size</dt><dd>{{ (m.sizeBytes / 1000000).toFixed(1) }} MB</dd>
+              <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill warn">UNVERIFIED</span> not established</dd><dt>Processing</dt><dd>{{ m.processingState === 'NotRequired' ? 'Not needed (still image)' : procLabel(m.processingState) }}</dd></dl>
+            @if (m.processingError) { <p class="err" role="alert">{{ m.processingError }}</p> }
+            <p>@if (m.kind === 'Video') { <a class="btn" [routerLink]="['/flights', code, 'media', m.id, 'analysis']"><ag-icon name="ai" /> Open video analysis</a> }
+              @else { <a class="btn outline" [routerLink]="['/flights', code, 'analysis']"><ag-icon name="ai" /> AI analysis</a> }</p>
+          } @else { <div class="empty-state"><span class="tile-ico"><ag-icon name="evidence" /></span><h2>No media selected</h2><p>Choose a file on the left to see its type, size, source and processing state.</p></div> }
+        </ag-panel>
+      </div>
+      @if (sel()?.kind === 'Video') {
+        <ag-panel title="Extracted frames" [tag]="frames().length + ' frames'">
+          @if (!frames().length) { <p>No frames extracted for this video.</p> }
+          <div class="grid3">@for (f of frames(); track f.id) { <figure><ag-frame [frameId]="f.id" [alt]="'Frame ' + f.frameIndex" /><figcaption>#{{ f.frameIndex }} · t = {{ fmt(f.timestampMs) }}</figcaption></figure> }</div>
+        </ag-panel>
+      }
+    </app-state>`,
+  styles: `.grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .75rem; } figure { margin: 0; font-size: 12px; }
+    .mc { display: grid; gap: .3rem; text-align: left; background: #fff; border: 1px solid var(--ag-border); border-radius: 12px; padding: .75rem; cursor: pointer; font: inherit; ag-icon { font-size: 24px; color: var(--ag-primary); } } .mc.sel { border-color: var(--ag-primary); background: var(--ag-primary-soft); }
+    dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .4rem 1rem; margin: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }`,
+})
+export class Gallery {
+  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; fmt = fmtMs; tone = procTone; procLabel = procLabel;
+  media = loader(() => this.api.media(this.code));
+  sel = signal<MediaDto | null>(null); frames = signal<FrameDto[]>([]);
+  count = (k: string) => (this.media.data() ?? []).filter(m => m.kind === k).length;
+  frameTotal = () => (this.media.data() ?? []).reduce((a, m) => a + m.frameCount, 0);
+  failed = () => (this.media.data() ?? []).filter(m => m.processingState === 'Failed' || m.processingState === 'Blocked').length;
+  select(m: MediaDto) { this.sel.set(m); this.frames.set([]); if (m.kind === 'Video') this.api.frames(m.id).subscribe({ next: f => this.frames.set(f), error: () => this.frames.set([]) }); }
+}
