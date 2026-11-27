@@ -98,7 +98,7 @@ test.describe('PHI operations', () => {
     await login(page, 'PHI');
     await go(page, '/missions/new');
     await page.getByRole('button', { name: /Create mission/ }).click(); await expect(page.getByText('Mission name is required.')).toBeVisible();
-    await page.getByLabel('Mission name *').fill('E2E canal survey'); await page.getByLabel('Planned survey date *').fill('2026-11-20'); await page.getByLabel('Area / site name *').fill('E2E site');
+    await page.getByLabel('Mission name *').fill('E2E canal survey'); await page.getByLabel('Planned survey date *').fill(new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)); await page.getByLabel('Area / site name *').fill('E2E site');
     await page.getByRole('button', { name: /Create mission/ }).click();
     await expect(page.locator('.top h1')).toHaveText('Mission Details');
     await page.getByLabel('Mission name', { exact: true }).fill('E2E canal survey v2'); await page.getByRole('button', { name: 'Save changes' }).click();

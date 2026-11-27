@@ -1,10 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { problemText } from '../../core/load';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
+
+/** Today's date in Sri Lanka as YYYY-MM-DD, whatever the device's time zone. A new mission may not start earlier (Abi, 24 Nov); the backend enforces the same rule. */
+export const sriLankaToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
 @Component({
   selector: 'app-mission-new',
@@ -22,7 +25,7 @@ import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
       <ag-panel title="Mission information" tag="Step 1 of 3 · Details" tone="blue">
         <form [formGroup]="f" (ngSubmit)="save()" novalidate>
           <div class="two"><div><label for="name">Mission name *</label><input id="name" formControlName="name" maxlength="200" [attr.aria-invalid]="bad('name')" />@if (bad('name')) { <p class="err" role="alert">Mission name is required.</p> }</div>
-            <div><label for="date">Planned survey date *</label><input id="date" type="date" formControlName="missionDate" [attr.aria-invalid]="bad('missionDate')" />@if (bad('missionDate')) { <p class="err" role="alert">Choose a date.</p> }</div></div>
+            <div><label for="date">Planned survey date *</label><input id="date" type="date" formControlName="missionDate" [min]="today" aria-describedby="date-hint" [attr.aria-invalid]="bad('missionDate')" /><small id="date-hint" class="hint">Today or later (Sri Lanka date).</small>@if (bad('missionDate')) { <p class="err" role="alert">{{ f.controls.missionDate.hasError('past') ? 'Choose today or a later date. A new mission cannot start in the past.' : 'Choose a date.' }}</p> }</div></div>
           <label for="loc">Area / site name *</label><input id="loc" formControlName="locationName" maxlength="200" [attr.aria-invalid]="bad('locationName')" />@if (bad('locationName')) { <p class="err" role="alert">Area or site name is required.</p> }
           <label for="notes">Purpose / notes</label><textarea id="notes" rows="3" formControlName="notes" maxlength="1000"></textarea>
           <div class="note-box"><ag-icon name="pin" /><span><b>GPS is optional.</b> A drone or camera location never identifies the ground target or breeding activity, so none is collected here.</span></div>
@@ -38,13 +41,17 @@ import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
       </div>
     </div>`,
   styles: `.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; @media (max-width: 700px) { grid-template-columns: 1fr; } } .acts { display: flex; gap: .6rem; } .stack { display: grid; gap: 1rem; }
+    .hint { display: block; color: var(--ag-muted); font-size: 12px; margin-top: .25rem; }
     dl { display: grid; grid-template-columns: 1fr 1.5fr; gap: .4rem 1rem; margin: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }`,
 })
 export class MissionNew {
   api = inject(DataApi); private router = inject(Router); private fb = inject(FormBuilder);
   private auth = inject(AuthService); uid = () => this.auth.user()?.uid;
   busy = signal(false); error = signal('');
-  f = this.fb.nonNullable.group({ name: ['', [Validators.required, Validators.maxLength(200)]], locationName: ['', Validators.required], missionDate: ['', Validators.required], notes: [''] });
+  today = sriLankaToday();
+  /** ISO dates compare correctly as strings. A typed date is checked too, since not every browser enforces min. */
+  private notPast = (c: AbstractControl) => (c.value && c.value < this.today ? { past: true } : null);
+  f = this.fb.nonNullable.group({ name: ['', [Validators.required, Validators.maxLength(200)]], locationName: ['', Validators.required], missionDate: ['', [Validators.required, this.notPast]], notes: [''] });
   bad(c: 'name' | 'locationName' | 'missionDate') { const x = this.f.controls[c]; return x.invalid && x.touched; }
   save() {
     if (this.f.invalid) { this.f.markAllAsTouched(); return; }

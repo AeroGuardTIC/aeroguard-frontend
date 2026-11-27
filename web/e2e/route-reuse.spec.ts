@@ -38,7 +38,7 @@ test.describe('in-place route parameter changes', () => {
   });
 
   test('query-only changes (mission search) keep the screen instead of recreating it', async ({ page }) => {
-    await login(page, 'PHI'); await page.locator('#gs').fill('canal'); await page.keyboard.press('Enter');
+    await login(page, 'PHI'); await go(page, '/missions?q=canal'); // header search removed (Abi, 24 Nov); a ?q= link still opens a filtered list
     await expect(page.locator('tbody tr')).toHaveCount(1);
   });
 });

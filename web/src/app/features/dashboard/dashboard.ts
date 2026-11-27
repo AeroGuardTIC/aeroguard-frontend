@@ -3,8 +3,9 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
-import { ActivityDto, DashboardDto, DashboardFilter, ReviewOutcomesDto } from '../../core/models';
+import { ActivityDto, DashboardDto, DashboardFilter, ReviewOutcomesDto, Role } from '../../core/models';
 import { StateView } from '../shared/state';
+import { Tip } from '../shared/tip';
 import { Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { stateTone } from '../missions/missions';
 
@@ -84,15 +85,23 @@ export function reviewNextSteps(o: ReviewOutcomesDto): string[] {
   return l;
 }
 
-/** Conic-gradient slices in OUTCOME_SEGMENTS order; proportional, never rounded up, so small counts stay honest. */
-export function outcomeDonut(o: ReviewOutcomesDto): string {
+/** Conic-gradient slices in OUTCOME_SEGMENTS order; proportional, never rounded up, so small counts stay honest.
+ *  `hot` (a hovered or focused tile) keeps its slice in full colour and fades the others, so the tile and slice read as one. */
+export function outcomeDonut(o: ReviewOutcomesDto, hot: OutcomeKey | null = null): string {
   if (!o.findings) return DONUT_TRACK;
   let at = 0;
   const stops = OUTCOME_SEGMENTS.filter(s => o[s.key]).map(s => {
     const from = at; at += (o[s.key] / o.findings) * 100;
-    return `${s.key === 'notReviewed' ? DONUT_TRACK : s.color} ${from}% ${at}%`;
+    const color = s.key === 'notReviewed' && hot !== 'notReviewed' ? DONUT_TRACK : s.color;
+    return `${hot && hot !== s.key ? color + '40' : color} ${from}% ${at}%`;
   });
   return `conic-gradient(${stops.join(', ')})`;
+}
+
+/** Where each outcome tile leads (Abi, 24 Nov): open work goes to Human Review (disputes: the SPHI's Work Center), human decisions to Reports. */
+export function outcomeLink(key: OutcomeKey, role: Role | null): { link: string; page: string } {
+  if (key === 'disputed' && role === 'SPHI') return { link: '/sphi/work-center', page: 'Work Center' };
+  return OUTCOME_SEGMENTS.find(s => s.key === key)?.group === 'decided' ? { link: '/reports', page: 'Inspection Reports' } : { link: '/review', page: 'Human Review' };
 }
 
 /** "3 minutes ago" style time for the feed; the exact UTC time is in the title attribute. */
@@ -104,17 +113,15 @@ export function ago(iso: string, now = Date.now()): string {
   const d = Math.round(h / 24); return `${d} day${d === 1 ? '' : 's'} ago`;
 }
 
-/** Selector value → API filter: '' = all missions, 'code:<code>' = one mission, 'name:<name>' = every mission with that name. */
+/** Selector value → API filter: '' = all missions, 'code:<code>' = one mission. (Mission names are unique since 24 Nov, so the same-name picker is gone.) */
 export function toFilter(value: string): DashboardFilter {
-  if (value.startsWith('code:')) return { missionCode: value.slice(5) };
-  if (value.startsWith('name:')) return { missionName: value.slice(5) };
-  return {};
+  return value.startsWith('code:') ? { missionCode: value.slice(5) } : {};
 }
 
 /** Role dashboard. Shows only server-supplied counts; unavailable panels say so, never an invented number. */
 @Component({
   selector: 'app-dashboard',
-  imports: [Kpi, Panel, StateView, RouterLink, Icon, MockNote],
+  imports: [Kpi, Panel, StateView, RouterLink, Icon, MockNote, Tip],
   template: `
     <ag-mock />
     <section class="scopebar" aria-label="Dashboard scope">
@@ -123,11 +130,6 @@ export function toFilter(value: string): DashboardFilter {
       <div class="sc-row">
       <select id="scope" (change)="pick($any($event.target).value)">
         <option value="" [selected]="!sel()">All missions{{ all().length ? ' (' + all().length + ')' : '' }}</option>
-        @if (groups().length) {
-          <optgroup label="Missions with the same name">
-            @for (g of groups(); track g.name) { <option [value]="'name:' + g.name" [selected]="sel() === 'name:' + g.name">{{ g.name }} — all {{ g.count }} missions</option> }
-          </optgroup>
-        }
         <optgroup label="One mission">
           @for (m of all(); track m.code) { <option [value]="'code:' + m.code" [selected]="sel() === 'code:' + m.code">{{ m.code }} · {{ m.name }}</option> }
         </optgroup>
@@ -146,23 +148,21 @@ export function toFilter(value: string): DashboardFilter {
           <ag-kpi icon="ai" label="AI findings" [value]="x.realDetections + x.mockDetections" [note]="x.realDetections + ' real · ' + x.mockDetections + ' mock · current run'" />
           <ag-kpi icon="frame" label="Extracted frames" [value]="x.extractedFrames" note="From completed videos" />
         </div>
-        <div class="split3">
+        <div class="split2b row1">
           <ag-panel title="Flight state summary" [tag]="tag(x)">
             @for (k of keys(x.flightsByState); track k) { <div class="bar"><span>{{ k }}</span><div class="track"><i [style.width.%]="w(x.flightsByState[k], x.flightsByState)"></i></div><b>{{ x.flightsByState[k] }}</b></div> }
             @if (!keys(x.flightsByState).length) { <p>No flights yet.</p> }
           </ag-panel>
           <ag-panel title="Post-flight processing workflow" [tag]="tag(x)">
+            <!-- Each step is also its action (Abi, 24 Nov: the separate Quick actions panel is gone). -->
             <ol class="flow">
-              <li><span class="dot" [class.ok]="x.images + x.videos > 0"><ag-icon name="check" /></span>Upload<small>{{ x.images + x.videos }} items</small></li>
-              <li><span class="dot" [class.ok]="x.extractedFrames > 0"><ag-icon name="frame" /></span>Frames<small>{{ x.extractedFrames }}</small></li>
-              <li><span class="dot" [class.ok]="x.reviewOutcomes.findings > 0"><ag-icon name="ai" /></span>AI<small>{{ x.reviewOutcomes.findings }} findings</small></li>
-              <li><span class="dot" [class.ok]="x.reviewOutcomes.findings > 0 && x.reviewOutcomes.notReviewed === 0"><ag-icon name="review" /></span>Review<small>{{ reviewed(x.reviewOutcomes) }} / {{ x.reviewOutcomes.findings }} reviewed</small></li>
-              <li><span class="dot"><ag-icon name="reports" /></span>Report<small>not available yet</small></li>
+              <li><a routerLink="/evidence" [queryParams]="scopeQ(x)" agTip="Upload evidence" [attr.aria-label]="'Upload: ' + (x.images + x.videos) + ' items. Upload evidence'"><span class="dot" [class.ok]="x.images + x.videos > 0"><ag-icon name="check" /></span>Upload<small>{{ x.images + x.videos }} items</small></a></li>
+              <li><a routerLink="/evidence" [queryParams]="scopeQ(x)" agTip="Open evidence and video frames" [attr.aria-label]="'Frames: ' + x.extractedFrames + ' extracted. Open evidence and video frames'"><span class="dot" [class.ok]="x.extractedFrames > 0"><ag-icon name="frame" /></span>Frames<small>{{ x.extractedFrames }}</small></a></li>
+              <li><a routerLink="/analysis" [queryParams]="scopeQ(x)" agTip="Start AI analysis" [attr.aria-label]="'AI: ' + x.reviewOutcomes.findings + ' findings. Start AI analysis'"><span class="dot" [class.ok]="x.reviewOutcomes.findings > 0"><ag-icon name="ai" /></span>AI<small>{{ x.reviewOutcomes.findings }} findings</small></a></li>
+              <li><a routerLink="/review" [queryParams]="scopeQ(x)" agTip="Review detections" [attr.aria-label]="'Review: ' + reviewed(x.reviewOutcomes) + ' of ' + x.reviewOutcomes.findings + ' reviewed. Review detections'"><span class="dot" [class.ok]="x.reviewOutcomes.findings > 0 && x.reviewOutcomes.notReviewed === 0"><ag-icon name="review" /></span>Review<small>{{ reviewed(x.reviewOutcomes) }} / {{ x.reviewOutcomes.findings }} reviewed</small></a></li>
+              <li><a routerLink="/reports" agTip="Generate report" aria-label="Report: DRAFT or FINAL on Reports. Generate report"><span class="dot"><ag-icon name="reports" /></span>Report<small>DRAFT / FINAL on Reports</small></a></li>
             </ol>
-            <p class="note-box">Not available yet: inspection reports, a breakdown by object class (no verified model class map) and mission sharing.</p>
-          </ag-panel>
-          <ag-panel title="Quick actions">
-            <div class="qa"><a class="btn" routerLink="/evidence"><ag-icon name="upload" /> Upload evidence <ag-icon class="go" name="arrow" /></a><a class="btn outline" routerLink="/analysis"><ag-icon name="ai" /> Start AI analysis <ag-icon class="go" name="arrow" /></a><a class="btn outline" routerLink="/review"><ag-icon name="review" /> Review detections <ag-icon class="go" name="arrow" /></a><a class="btn outline" routerLink="/reports"><ag-icon name="reports" /> Generate report <ag-icon class="go" name="arrow" /></a></div>
+            <p class="note-box">Not available yet: a breakdown by object class (no verified model class map).</p>
           </ag-panel>
         </div>
         <div class="split2b">
@@ -170,7 +170,7 @@ export function toFilter(value: string): DashboardFilter {
             @if (x.reviewOutcomes; as o) {
               @if (o.findings) {
                 <div class="risk-head">
-                  <div class="donut" role="img" [style.background]="donut(o)" [attr.aria-label]="pct(o) + ' percent of AI findings reviewed. ' + donutLabel(o)">
+                  <div class="donut" role="img" [class.hot]="hot()" [style.background]="donut(o, hot())" [attr.aria-label]="pct(o) + ' percent of AI findings reviewed. ' + donutLabel(o)">
                     <span><b>{{ pct(o) }}%</b><small>reviewed</small><em>{{ reviewed(o) }} / {{ o.findings }}</em></span></div>
                   <div class="rh-text">
                     @if (status(o); as st) { <p [class]="'status ' + st.tone"><ag-icon [name]="st.icon" /> {{ st.text }}</p> }
@@ -184,8 +184,10 @@ export function toFilter(value: string): DashboardFilter {
                 </div>
                 @for (g of outcomeGroups; track g.key) {
                   <h3 class="grp">{{ g.title }}</h3>
-                  <ul class="tiles">@for (s of g.items; track s.key) {
-                    <li [class.zero]="!o[s.key]"><i [style.background]="s.color"></i><b>{{ o[s.key] }}<em>{{ share(o, s.key) }}%</em></b><span>{{ s.label }}</span><small>{{ s.hint }}</small></li> }</ul>
+                  <!-- Each tile opens its page (Abi, 24 Nov) and lights up its slice of the circle on hover or focus. -->
+                  <ul class="tiles">@for (s of g.items; track s.key) { @let to = tileLink(s.key);
+                    <li [class.zero]="!o[s.key]"><a [routerLink]="to.link" [queryParams]="to.link === '/review' ? scopeQ(x) : null" [agTip]="'Open ' + to.page" (mouseenter)="hot.set(s.key)" (mouseleave)="hot.set(null)" (focus)="hot.set(s.key)" (blur)="hot.set(null)">
+                      <i [style.background]="s.color"></i><b>{{ o[s.key] }}<em>{{ share(o, s.key) }}%</em></b><span>{{ s.label }}</span><small>{{ s.hint }}</small><ag-icon class="go" name="arrow" /></a></li> }</ul>
                 }
                 <p class="note-box" [class.info]="x.mockDetections && !x.realDetections">
                   Potential risks by human review — not confirmed breeding sites.@if (x.mockDetections && !x.realDetections) { Findings come from the MOCK engine (synthetic boxes, not AI). }</p>
@@ -198,7 +200,7 @@ export function toFilter(value: string): DashboardFilter {
                 <li><span class="ai" [attr.data-tone]="meta(g.e).tone"><ag-icon [name]="meta(g.e).icon" /></span>
                   <span class="txt"><b>{{ meta(g.e).label }}</b>@if (g.count > 1) { <span class="times" [attr.aria-label]="g.count + ' times'">×{{ g.count }}</span> }
                     <em>@if (!single(x)) { <a [routerLink]="['/missions', g.e.missionCode]">{{ g.e.missionCode }}</a> · {{ g.e.missionName }} · }@if (g.e.flightCode) { {{ g.e.flightCode }} · }by {{ g.e.actorPublicUid }}</em></span>
-                  <small [title]="g.e.occurredAtUtc.slice(0, 16).replace('T', ' ') + ' UTC'">{{ when(g.e.occurredAtUtc) }}</small></li> }</ul>
+                  <small [agTip]="g.e.occurredAtUtc.slice(0, 16).replace('T', ' ') + ' UTC'">{{ when(g.e.occurredAtUtc) }}</small></li> }</ul>
             } @else { <p class="note-box">No activity in this selection yet.</p> }
           </ag-panel>
         </div>
@@ -217,21 +219,27 @@ export function toFilter(value: string): DashboardFilter {
     .scope { margin: 0 0 0 auto; color: var(--ag-muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; overflow-wrap: anywhere; max-width: 100%; }
     @media (max-width: 1100px) { .scope { margin-left: 0; flex-basis: 100%; } }
     .split2b { display: grid; gap: 1rem; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } }
+    .split2b.row1 { align-items: stretch; }
     .risk-head { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
     .donut { width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 1px rgb(16 56 38 / 6%);
+      transition: transform .18s, box-shadow .18s; &.hot { transform: translateY(calc(var(--ag-shift) / -2)); box-shadow: var(--ag-shadow-2); }
       span { background: #fff; width: 122px; height: 122px; border-radius: 50%; display: grid; place-content: center; text-align: center; line-height: 1.15; box-shadow: 0 1px 4px rgb(16 56 38 / 10%); }
       b { font-size: 34px; color: var(--ag-text); font-variant-numeric: tabular-nums; } small { font-size: 13px; color: var(--ag-muted); } em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ag-text); margin-top: .2rem; font-variant-numeric: tabular-nums; } }
     .status { display: inline-flex; align-items: center; gap: .35rem; margin: 0 0 .45rem; padding: .2rem .65rem; border-radius: 999px; font-size: 13px; font-weight: 700; }
     .status.warn { background: #fff4d6; color: #7a5300; } .status.ok { background: #e3f6ea; color: #17633a; } .status.mute { background: #eef1ef; color: #4a5a50; }
     .next { margin: .35rem 0 .75rem; padding-left: 1.1rem; color: var(--ag-text); font-size: 14px; li { margin: .1rem 0; } }
     .grp { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--ag-muted); margin: .4rem 0 .45rem; }
-    .tiles li b em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ag-muted); margin-left: .4rem; }
-    .rh-text { flex: 1 1 14rem; min-width: 0; } .big { margin: 0; font-size: 17px; b { font-size: 22px; font-variant-numeric: tabular-nums; } } .muted { margin: .2rem 0 .7rem; color: var(--ag-muted); font-size: 14px; } .acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .tiles a b em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ag-muted); margin-left: .4rem; }
+    .rh-text { flex: 1 1 14rem; min-width: 0; } .big { margin: 0; font-size: 17px; b { font-size: 22px; font-variant-numeric: tabular-nums; } } .acts { display: flex; flex-wrap: wrap; gap: .5rem; }
     .tiles { list-style: none; padding: 0; margin: 0 0 .9rem; display: grid; gap: .6rem; grid-template-columns: repeat(3, minmax(0, 1fr));
       /* phones: one compact row per outcome (no orphan tile): count on the left, label and meaning on the right */
-      @media (max-width: 560px) { grid-template-columns: 1fr; li { grid-template-columns: 5.4rem minmax(0, 1fr); column-gap: .5rem; align-items: center; } li b { grid-row: span 2; } }
-      li { position: relative; display: grid; align-content: start; gap: .1rem; padding: .65rem .75rem .65rem 1rem; border: 1px solid var(--ag-border); border-radius: 10px; background: #fbfdfb; overflow: hidden; }
-      li i { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; } li b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; } li span { font-weight: 600; font-size: 14px; } li small { color: var(--ag-muted); font-size: 12px; }
+      @media (max-width: 560px) { grid-template-columns: 1fr; a { grid-template-columns: 5.4rem minmax(0, 1fr); column-gap: .5rem; align-items: center; } a b { grid-row: span 2; } }
+      li { display: grid; }
+      a { position: relative; display: grid; align-content: start; gap: .1rem; padding: .65rem 1.9rem .65rem 1rem; border: 1px solid var(--ag-border); border-radius: 10px; background: #fbfdfb; overflow: hidden;
+        color: inherit; text-decoration: none; transition: transform .16s, box-shadow .16s, border-color .16s; }
+      a:hover, a:focus-visible { transform: translateY(calc(var(--ag-shift) / -3)); border-color: #9fc9b0; box-shadow: var(--ag-shadow-2); }
+      a i { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; } a b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; } a span { font-weight: 600; font-size: 14px; } a small { color: var(--ag-muted); font-size: 12px; }
+      .go { position: absolute; right: .6rem; top: .75rem; color: var(--ag-muted); } a:hover .go, a:focus-visible .go { color: var(--ag-primary); }
       li.zero b { color: var(--ag-muted); } }
     .act { list-style: none; padding: 0; margin: 0; li { padding: .6rem 0; border-top: 1px solid var(--ag-border); display: flex; gap: .75rem; align-items: flex-start; &:first-child { border-top: 0; padding-top: 0; } }
       .ai { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 15px; background: var(--ag-primary-soft); color: var(--ag-primary); }
@@ -240,8 +248,10 @@ export function toFilter(value: string): DashboardFilter {
       .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; } .times { margin-left: .4rem; font-size: 12px; font-weight: 700; color: var(--ag-muted); background: #eef1ef; border-radius: 999px; padding: 0 .45rem; }
       em { display: block; font-style: normal; color: var(--ag-muted); font-size: 13px; margin-top: .1rem; } small { color: var(--ag-muted); white-space: nowrap; font-size: 12px; padding-top: .15rem; } }
     .bar { display: grid; grid-template-columns: 90px 1fr 30px; gap: .6rem; align-items: center; margin: .5rem 0; } .track { background: #e7efe9; border-radius: 999px; height: 10px; overflow: hidden; box-shadow: inset 0 1px 1px rgb(16 56 38 / 10%); } .track i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2faa63, var(--ag-primary)); } .bar b { font-variant-numeric: tabular-nums; text-align: right; } .bar > span { color: var(--ag-muted); font-size: 14px; }
-    .flow { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; padding: 0; margin: 0 0 .75rem; text-align: center; font-size: 12px; font-weight: 600; li { display: grid; justify-items: center; gap: .2rem; } small { color: var(--ag-muted); font-weight: 400; } }
-    .flow li { position: relative; } .flow li:not(:last-child)::after { content: ""; position: absolute; top: 20px; left: calc(50% + 24px); right: calc(-50% + 24px); height: 2px; background: var(--ag-line); } .dot { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #eef1ef; color: var(--ag-muted); font-size: 18px; box-shadow: inset 0 0 0 1px var(--ag-line); } .dot.ok { background: linear-gradient(145deg, #2faa63, var(--ag-primary)); color: #fff; box-shadow: 0 2px 6px rgb(15 98 65 / 25%); } .qa { display: grid; gap: .6rem; } .qa .btn { justify-content: flex-start; } .qa .go { margin-left: auto; opacity: .7; }`,
+    .flow { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; padding: 0; margin: 0 0 .75rem; text-align: center; font-size: 12px; font-weight: 600; small { color: var(--ag-muted); font-weight: 400; } }
+    .flow li { position: relative; } .flow li:not(:last-child)::after { content: ""; position: absolute; top: 20px; left: calc(50% + 24px); right: calc(-50% + 24px); height: 2px; background: var(--ag-line); } .dot { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #eef1ef; color: var(--ag-muted); font-size: 18px; box-shadow: inset 0 0 0 1px var(--ag-line); } .dot.ok { background: linear-gradient(145deg, #2faa63, var(--ag-primary)); color: #fff; box-shadow: 0 2px 6px rgb(15 98 65 / 25%); }
+    .flow a { display: grid; justify-items: center; gap: .2rem; padding-bottom: .3rem; border-radius: 10px; color: inherit; text-decoration: none; .dot { transition: transform .16s, box-shadow .16s; } }
+    .flow a:hover, .flow a:focus-visible { color: var(--ag-primary); .dot { transform: translateY(calc(var(--ag-shift) / -3)); box-shadow: 0 0 0 3px var(--ag-primary-soft); } }`,
 })
 export class Dashboard {
   api = inject(DataApi); role = inject(AuthService).role; tone = stateTone; segments = OUTCOME_SEGMENTS;
@@ -249,11 +259,9 @@ export class Dashboard {
   d = loader(() => this.api.dashboard(toFilter(this.sel()))); m = loader(() => this.api.missions());
   /** The picker always lists the whole scope, whatever is selected. */
   all = computed(() => this.d.data()?.availableMissions ?? []);
-  groups = computed(() => {
-    const counts = new Map<string, { name: string; count: number }>();
-    for (const m of this.all()) { const k = m.name.trim().toLowerCase(); const g = counts.get(k); if (g) g.count++; else counts.set(k, { name: m.name.trim(), count: 1 }); }
-    return [...counts.values()].filter(g => g.count > 1).sort((a, b) => a.name.localeCompare(b.name));
-  });
+  /** The outcome tile under the pointer or keyboard focus; its donut slice is highlighted. */
+  hot = signal<OutcomeKey | null>(null);
+  tileLink = (k: OutcomeKey) => outcomeLink(k, this.role());
   keys = (o: Record<string, number>) => Object.keys(o);
   sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
   pairs = (r: Record<string, number>) => Object.entries(r).map(([k, v]) => `${k} ${v}`).join(' · ') || '—';
@@ -267,6 +275,8 @@ export class Dashboard {
   single = (x: DashboardDto) => (this.sel().startsWith('code:') ? x.availableMissions.find(m => m.code === this.sel().slice(5)) ?? null : null);
   /** "Review findings" goes to the picked mission's flights, otherwise to the flight picker. */
   reviewLink = (x: DashboardDto) => { const m = this.single(x); return m ? ['/missions', m.code, 'flights'] : ['/evidence']; };
+  /** With one mission in view, the flight pickers open on that mission (and straight on its flight when it has one). */
+  scopeQ = (x: DashboardDto) => { const m = this.single(x); return m ? { mission: m.code } : null; };
 
   pick(value: string) { this.sel.set(value); this.d.retry(); }
 
@@ -274,7 +284,6 @@ export class Dashboard {
   tag(x: DashboardDto): string {
     const v = this.sel();
     if (v.startsWith('code:')) return v.slice(5);
-    if (v.startsWith('name:')) return `Same name · ${this.groups().find(g => g.name.toLowerCase() === v.slice(5).trim().toLowerCase())?.count ?? x.selectedMissions.length} missions`;
     return `All ${x.selectedMissions.length} missions`;
   }
 
@@ -282,11 +291,6 @@ export class Dashboard {
     const v = this.sel(), list = x.selectedMissions;
     const where = x.scope === 'SPHI_UNIT' ? `in unit ${x.unitCode}` : 'you own';
     if (v.startsWith('code:')) { const m = this.single(x); return m ? `Mission ${m.code} · ${m.name}` : 'This mission is not in your scope.'; }
-    if (v.startsWith('name:')) {
-      const name = v.slice(5).trim().toLowerCase();
-      const same = x.availableMissions.filter(m => m.name.trim().toLowerCase() === name);
-      return `${same.length} missions named “${v.slice(5)}”: ${same.map(m => m.code).join(', ')}`;
-    }
     return `All ${list.length} missions ${where}.`;
   }
 

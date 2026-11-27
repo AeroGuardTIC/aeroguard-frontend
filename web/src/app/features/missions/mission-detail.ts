@@ -89,7 +89,7 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
         <ag-panel title="Flight records" tag="Selected mission only">
           <app-state [loading]="flights.loading()" [error]="flights.error()" [empty]="flights.data()?.length === 0" (retry)="flights.retry()">
             <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Flights</caption><thead><tr><th>Flight</th><th>Captured</th><th>State</th><th>Actions</th></tr></thead>
-              <tbody>@for (fl of flights.data(); track fl.code) { <tr><td><b>{{ fl.code }}</b></td><td>{{ fl.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill">{{ fl.state }}</span></td>
+              <tbody>@for (fl of flights.data(); track fl.code) { <tr><td><b>{{ fl.code }}</b>@if (fl.name) { <small class="fname">{{ fl.name }}</small> }</td><td>{{ fl.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill">{{ fl.state }}</span></td>
                 <td><a [routerLink]="['/flights', fl.code, 'upload']">Upload</a> · <a [routerLink]="['/flights', fl.code, 'media']">Evidence</a> · <a [routerLink]="['/flights', fl.code, 'analysis']">AI</a> · <a [routerLink]="['/flights', fl.code, 'review']">Review</a></td></tr> }</tbody></table></div>
           </app-state>
         </ag-panel>
@@ -97,7 +97,7 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
         <ag-confirm [open]="!!pending()" title="Change mission state?" [message]="'Move ' + code + ' from ' + x.state + ' to ' + pending()?.[0] + '?'" confirmLabel="Apply" [danger]="pending()?.[0] === 'Archived'" (confirmed)="move(x)" (cancelled)="pending.set(null)" />
       }
     </app-state>`,
-  styles: `.stack { display: grid; gap: 1rem; } .fs { border: 0; padding: 0; margin: 0; } .muted { color: var(--ag-muted); font-size: 13px; } .acts { display: flex; gap: .5rem; flex-wrap: wrap; }`,
+  styles: `.stack { display: grid; gap: 1rem; } .fs { border: 0; padding: 0; margin: 0; } .muted { color: var(--ag-muted); font-size: 13px; } .acts { display: flex; gap: .5rem; flex-wrap: wrap; } .fname { display: block; color: var(--ag-muted); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }`,
 })
 export class MissionDetail {
   api = inject(DataApi); private fb = inject(FormBuilder); tone = stateTone;

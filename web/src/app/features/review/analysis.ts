@@ -3,6 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
 import { AnalysisJobDto, DetectionDto } from '../../core/models';
+import { isMockProvenance } from '../evidence/findings';
 import { StateView } from '../shared/state';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 
@@ -52,8 +53,9 @@ export function selectionError(mode: 'ALL' | 'SINGLE' | 'SELECTED', ids: string[
     <ag-panel title="Analysis jobs" [tag]="(j.data()?.length ?? 0) + ' jobs'">
       @if (!j.data()?.length) { <p>No analysis jobs yet.</p> } @else {
         <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Analysis jobs</caption>
-          <thead><tr><th>Job</th><th>Mode</th><th>State</th><th>Items</th><th>Attempts</th><th>Progress</th><th></th></tr></thead>
-          <tbody>@for (x of j.data(); track x.id) { <tr><td>{{ x.id.slice(0, 8) }}</td><td>{{ x.selectionMode }}</td><td><span [class]="'pill ' + tone(x.state)">{{ x.state }}</span></td><td>{{ x.itemCount }}</td><td>{{ pairs(x) }}</td>
+          <thead><tr><th>Job</th><th>Mode</th><th>State</th><th>Engine</th><th>Items</th><th>Attempts</th><th>Progress</th><th></th></tr></thead>
+          <tbody>@for (x of j.data(); track x.id) { <tr><td>{{ x.id.slice(0, 8) }}</td><td>{{ x.selectionMode }}</td><td><span [class]="'pill ' + tone(x.state)">{{ x.state }}</span></td>
+            <td>@for (p of x.provenances ?? []; track p) { <span class="pill" [class.info]="isMock(p)">{{ p.toUpperCase() }}</span> {{ isMock(p) ? 'synthetic' : '' }} } @empty { — }</td><td>{{ x.itemCount }}</td><td>{{ pairs(x) }}</td>
             <td><progress [value]="done(x)" [max]="x.itemCount || 1" [attr.aria-label]="'Progress ' + done(x) + ' of ' + x.itemCount"></progress></td>
             <td><button class="rowbtn" type="button" (click)="show(x)">Detections</button></td></tr> }</tbody></table></div>
       }
@@ -65,14 +67,14 @@ export function selectionError(mode: 'ALL' | 'SINGLE' | 'SELECTED', ids: string[
           <thead><tr><th>Class</th><th>Confidence</th><th>Box in image</th><th>Provenance</th><th>Model</th></tr></thead>
           <tbody>@for (d of list; track d.id) { <tr><td><b>{{ d.className }}</b></td><td>{{ d.confidence.toFixed(2) }}</td>
             <td><div class="mini" role="img" [attr.aria-label]="d.className + ' bounding box'"><span [style.left.%]="box(d).left" [style.top.%]="box(d).top" [style.width.%]="box(d).width" [style.height.%]="box(d).height"></span></div></td>
-            <td><span class="pill" [class.info]="d.provenance === 'Mock'">{{ d.provenance.toUpperCase() }}</span> {{ d.provenance === 'Mock' ? 'synthetic' : '' }}</td><td>{{ d.modelName }} {{ d.modelVersion }}</td></tr> }</tbody></table></div>
+            <td><span class="pill" [class.info]="isMock(d.provenance)">{{ d.provenance.toUpperCase() }}</span> {{ isMock(d.provenance) ? 'synthetic' : '' }}</td><td>{{ d.modelName }} {{ d.modelVersion }}</td></tr> }</tbody></table></div>
       </ag-panel>
     }`,
   styles: `.mini { position: relative; width: 96px; aspect-ratio: 16/9; background: #cfe5d6; border-radius: 4px; span { position: absolute; border: 2px solid #c62820; } } progress { width: 110px; accent-color: var(--ag-primary); }
     fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: 0 0 .7rem; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: 24px; height: 24px; min-height: 0; flex: none; }`,
 })
 export class Analysis {
-  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; tone = jobTone; box = boxStyle;
+  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; tone = jobTone; box = boxStyle; isMock = isMockProvenance; // the API sends "MOCK", the mock adapter "Mock"
   j = loader(() => this.api.jobs(this.code)); media = loader(() => this.api.media(this.code));
   modes: { v: 'ALL' | 'SINGLE' | 'SELECTED'; label: string }[] = [{ v: 'ALL', label: 'All media in this flight' }, { v: 'SELECTED', label: 'Selected media' }, { v: 'SINGLE', label: 'Single media record' }];
   mode = signal<'ALL' | 'SINGLE' | 'SELECTED'>('ALL'); picked = signal<string[]>([]);

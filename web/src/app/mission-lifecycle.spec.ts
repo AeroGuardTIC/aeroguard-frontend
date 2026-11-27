@@ -23,3 +23,11 @@ describe('mission lifecycle actions mirror the backend rules', () => {
     expect(lifecycleActions(m('Archived'), true, [])).toEqual([]);
   });
 });
+
+import { sriLankaToday } from './features/missions/mission-new';
+describe('new mission date (Abi, 24 Nov)', () => {
+  it('uses the Sri Lanka calendar day (UTC+05:30), whatever the device time zone', () => {
+    expect(sriLankaToday(new Date('2026-11-24T18:29:00Z'))).toBe('2026-11-24');
+    expect(sriLankaToday(new Date('2026-11-24T18:30:00Z'))).toBe('2026-11-25'); // midnight in Colombo
+  });
+});

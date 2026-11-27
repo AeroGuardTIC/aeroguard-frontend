@@ -26,6 +26,7 @@ import { App } from './app';
 
 const mockProviders = () => [provideRouter(routes), { provide: AuthApi, useClass: MockAuthApi }, { provide: DataApi, useClass: MockDataApi }];
 const withRoute = (params: Record<string, string>) => ({ provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: (k: string) => params[k] ?? null }, queryParamMap: { get: () => null }, data: {} } } });
+const pickRoute = (to: string, mission: string | null = null) => ({ provide: ActivatedRoute, useValue: { snapshot: { data: { t: 'Picker', to }, queryParamMap: { get: () => mission } } } });
 const settle = async (f: { detectChanges(): void }) => { f.detectChanges(); await new Promise(r => setTimeout(r, 450)); f.detectChanges(); };
 const text = (f: { nativeElement: HTMLElement }) => f.nativeElement.textContent!.replace(/\s+/g, ' ');
 
@@ -137,7 +138,7 @@ describe('flight picker: mission cards', () => {
     expect(orderMissions([m('A', 'Completed'), m('B', 'Active'), m('C', 'Draft'), m('D', 'Active'), m('E', 'Archived')]).map(x => x.code)).toEqual(['B', 'D', 'C', 'A', 'E']);
   });
   it('shows mission cards, opens the flights of a mission and can change the mission (mock)', async () => {
-    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { data: { t: 'Evidence', to: 'media' } } } }] });
+    TestBed.configureTestingModule({ providers: [...mockProviders(), pickRoute('media')] });
     const f = TestBed.createComponent(PickFlight); await settle(f); const c = f.componentInstance;
     const cards = [...f.nativeElement.querySelectorAll('.mcard')] as HTMLButtonElement[];
     expect(cards.length).toBe(Math.min(FIRST_CARDS, c.ordered().length));
@@ -146,6 +147,16 @@ describe('flight picker: mission cards', () => {
     expect(text(f)).toContain('Flights in AG-2026-017'); expect(f.nativeElement.querySelector('.mcard')).toBeNull();
     expect(f.nativeElement.querySelector('.pick-row').getAttribute('href')).toContain('/flights/AG-FLT-034/media');
     c.reset(); await settle(f); expect(f.nativeElement.querySelectorAll('.mcard').length).toBeGreaterThan(0);
+  });
+  it('a dashboard deep link (?mission=) opens a single flight straight away, or step 2 when the mission has several (mock)', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), pickRoute('review', 'AG-2026-016')] });
+    const calls: unknown[][] = []; TestBed.inject(Router).navigate = ((...a: unknown[]) => (calls.push(a), Promise.resolve(true))) as never;
+    await settle(TestBed.createComponent(PickFlight));
+    expect(calls).toEqual([[['/flights', 'AG-FLT-033', 'review'], { replaceUrl: true }]]);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), pickRoute('review', 'AG-2026-017')] });
+    const f = TestBed.createComponent(PickFlight); await settle(f);
+    expect(text(f)).toContain('Flights in AG-2026-017'); expect(f.nativeElement.querySelectorAll('.pick-row').length).toBe(2);
   });
 });
 

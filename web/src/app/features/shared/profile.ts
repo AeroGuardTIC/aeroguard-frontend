@@ -13,7 +13,7 @@ import { Hero, Icon, Panel } from './ui';
   imports: [ReactiveFormsModule, Hero, Panel, Icon],
   template: `
     <ag-hero eyebrow="Account · Privacy & access" title="My Profile & Security" sub="Your permanent UserID stays the same across any authorized role change." [tag]="role() + ' profile'" />
-    <div class="split3">
+    <div class="split3 two">
       <ag-panel title="Personal information" tag="Identity from authorized session">
         <div class="id"><span class="av" aria-hidden="true">{{ ini() }}</span><span><b>{{ auth.user()?.displayName }}</b><br><small>{{ label() }}</small><br><span class="pill">ACTIVE</span> <span class="pill info">UID: {{ auth.user()?.uid }}</span></span></div>
         <dl><dt>Account UID (permanent)</dt><dd>{{ auth.user()?.uid }}</dd><dt>Role</dt><dd>{{ label() }}</dd></dl>
@@ -31,13 +31,10 @@ import { Hero, Icon, Panel } from './ui';
           <p><button class="btn" type="submit" [disabled]="busy()"><ag-icon name="key" /> {{ busy() ? 'Updating…' : 'Update password' }}</button></p>
         </form>
       </ag-panel>
-      <ag-panel title="Sessions & preferences" tag="Sign-in activity">
-        <div class="list-rows"><div><span class="tile-ico"><ag-icon name="shield" /></span><span><b>Current browser session</b><small>Active on this device. Tokens are kept in memory only.</small></span></div></div>
-        <p><button class="btn outline" type="button" (click)="auth.logout()"><ag-icon name="logout" /> Sign out</button></p>
-      </ag-panel>
     </div>
     <ag-panel title="Privacy & data access"><div class="split3"><span><b>Role-aware access</b><br><small>You can open only the resources your role and grants allow.</small></span><span><b>Private evidence</b><br><small>Images and reports require authorized access; storage paths are never exposed.</small></span><span><b>Need assistance?</b><br><small>Contact your supervisor or Super Admin.</small></span></div></ag-panel>`,
   styles: `.id { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; } .av { background: linear-gradient(145deg, #2faa63, var(--ag-primary)); color: #fff; border-radius: 16px; width: 72px; height: 72px; display: grid; place-items: center; font-size: 24px; font-weight: 700; }
+    .two { grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } } /* Sessions panel removed (Abi, 24 Nov); Sign out stays in the account menu */
     dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .4rem 1rem; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; } .hint { font-size: 12px; color: var(--ag-muted); }`,
 })
 export class Profile {

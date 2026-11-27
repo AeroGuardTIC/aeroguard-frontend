@@ -10,9 +10,10 @@ const make = () => { TestBed.configureTestingModule({ providers: [{ provide: Aut
 describe('mock flight records (session-local, dev only)', () => {
   it('creates unique, synthetic, Planned flights in an owned mission and bumps counts', async () => {
     const api = make();
-    const a = await firstValueFrom(api.createFlight('AG-2026-017', ' first '));
-    const b = await firstValueFrom(api.createFlight('AG-2026-017', ''));
+    const a = await firstValueFrom(api.createFlight('AG-2026-017', ' Morning run ', ' first '));
+    const b = await firstValueFrom(api.createFlight('AG-2026-017', '', ''));
     expect(a.code).not.toBe(b.code); expect(a.synthetic).toBe(true); expect(a.state).toBe('Planned'); expect(a.notes).toBe('first'); expect(b.notes).toBeNull();
+    expect(a.name).toBe('Morning run'); expect(b.name).toBeNull(); // optional, trimmed
     expect((await firstValueFrom(api.flights('AG-2026-017'))).map(f => f.code)).toEqual(['AG-FLT-034', 'AG-FLT-035', a.code, b.code]);
     expect((await firstValueFrom(api.flights('AG-2026-016'))).map(f => f.code)).toEqual(['AG-FLT-033']);   // scoped per mission
     expect((await firstValueFrom(api.mission('AG-2026-017'))).flightCount).toBe(4);
@@ -20,8 +21,9 @@ describe('mock flight records (session-local, dev only)', () => {
   });
   it('rejects a mission the user does not own, unknown missions and over-long notes', async () => {
     const api = make();
-    await expect(firstValueFrom(api.createFlight('AG-2026-016', ''))).rejects.toMatchObject({ status: 403 });
-    await expect(firstValueFrom(api.createFlight('NOPE', ''))).rejects.toMatchObject({ status: 404 });
-    await expect(firstValueFrom(api.createFlight('AG-2026-017', 'x'.repeat(201)))).rejects.toMatchObject({ status: 400 });
+    await expect(firstValueFrom(api.createFlight('AG-2026-016', '', ''))).rejects.toMatchObject({ status: 403 });
+    await expect(firstValueFrom(api.createFlight('NOPE', '', ''))).rejects.toMatchObject({ status: 404 });
+    await expect(firstValueFrom(api.createFlight('AG-2026-017', '', 'x'.repeat(201)))).rejects.toMatchObject({ status: 400 });
+    await expect(firstValueFrom(api.createFlight('AG-2026-017', 'x'.repeat(101), ''))).rejects.toMatchObject({ status: 400 });
   });
 });

@@ -1,6 +1,6 @@
 import { Page, expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { MEDIA_DIR, api, bearer, run, token, uiLogin, until } from './fixtures';
+import { MEDIA_DIR, api, bearer, code, futureDate, run, token, uiLogin, uniq, until } from './fixtures';
 
 /** Browser journeys against the real backend. No route interception; every call reaches ASP.NET Core. */
 test.describe('UI · sign-in, roles and session', () => {
@@ -68,27 +68,26 @@ test.describe('UI · sign-in, roles and session', () => {
 });
 
 test.describe('UI · dashboard scope picker', () => {
-  test('All / same-name group / one mission scope every panel; activity names the mission and flight', async ({ page }) => {
+  test('All / one mission scope every panel; a duplicate name is refused, so there is no same-name group (Abi, 24 Nov)', async ({ page }) => {
     const r = run(); const ctx = await api(); const t = await token(ctx, r.phi2);
-    const name = `E2E twin ${r.runId}`;
-    const make = async () => (await (await ctx.post('/api/v1/missions', { headers: bearer(t), data: { name, locationName: 'W', missionDate: '2026-11-20' } })).json()).code as string;
-    const [a, b] = [await make(), await make()];
+    const name = uniq(`E2E twin ${r.runId}`);
+    const create = (n: string) => ctx.post('/api/v1/missions', { headers: bearer(t), data: { name: n, locationName: 'W', missionDate: futureDate() } });
+    const first = await create(name); expect(first.status()).toBe(201);
+    const b = (await first.json()).code as string;
+    const twin = await create(`  ${name.toUpperCase()} `); // other case and extra spaces: still the same name
+    expect(twin.status()).toBe(409); expect(await code(twin)).toBe('CONFLICT');
 
     await uiLogin(page, r.phi2);
     await expect(page.locator('ag-hero')).toHaveCount(0);
     await expect(page.locator('.scope')).toContainText(/All \d+ missions you own/);
 
-    await page.getByLabel('Showing').selectOption({ label: `${name} — all 2 missions` });
-    await expect(page.locator('.scope')).toContainText(`2 missions named “${name}”`);
-    await expect(page.locator('.scope')).toContainText(a);
-    await expect(page.locator('ag-panel').first()).toContainText('Same name · 2 missions');
+    await expect(page.locator('optgroup[label="Missions with the same name"]')).toHaveCount(0);
 
     await page.getByLabel('Showing').selectOption({ label: `${b} · ${name}` });
     await expect(page.locator('.scope')).toContainText(`Mission ${b} · ${name}`);
     await expect(page.locator('.scope .pill')).toHaveText(/Draft/i);
     const activity = page.locator('ag-panel', { hasText: 'Recent activity' });
     await expect(activity).toContainText('Mission created');
-    await expect(activity).not.toContainText(a);
   });
 });
 
@@ -96,7 +95,7 @@ test.describe('UI · mission names are shown as text (XSS)', () => {
   test('script-like mission names are rendered inert', async ({ page }) => {
     const r = run(); const ctx = await api();
     const name = `<img src=x onerror="window.__xss=1">E2E xss ${r.runId}`;
-    expect((await ctx.post('/api/v1/missions', { headers: bearer(await token(ctx, r.phi2)), data: { name, locationName: '<b>bold</b>', missionDate: '2026-11-20' } })).status()).toBe(201);
+    expect((await ctx.post('/api/v1/missions', { headers: bearer(await token(ctx, r.phi2)), data: { name, locationName: '<b>bold</b>', missionDate: futureDate() } })).status()).toBe(201);
     await uiLogin(page, r.phi2);
     await page.goto('/missions');
     await expect(page.getByText(name)).toBeVisible();
@@ -115,7 +114,7 @@ test.describe.serial('UI · PHI video journey and SPHI dispute', () => {
     await uiLogin(page, r.phiUi);
     await page.goto('/missions/new');
     await page.getByLabel('Mission name *').fill(`E2E UI mission ${r.runId}`);
-    await page.getByLabel('Planned survey date *').fill('2026-11-20');
+    await page.getByLabel('Planned survey date *').fill(futureDate());
     await page.getByLabel('Area / site name *').fill('Synthetic canal bank');
     await page.getByRole('button', { name: 'Create mission' }).click();
     await expect(page).toHaveURL(/\/missions\/AG-M-\d+$/);
@@ -129,8 +128,10 @@ test.describe.serial('UI · PHI video journey and SPHI dispute', () => {
 
     await page.goto(`/missions/${state.mission}/flights`);
     await page.getByRole('button', { name: 'Add flight record' }).first().click();
+    await page.getByRole('dialog').getByLabel('Flight name (optional)').fill('E2E morning canal run'); // optional, may repeat (24 Nov)
     await page.getByRole('dialog').getByRole('button', { name: /Add flight record/ }).click();
     await expect(page.getByText(`${state.mission}-F01`).first()).toBeVisible();
+    await expect(page.getByRole('table').getByText('E2E morning canal run')).toBeVisible();
     state.flight = `${state.mission}-F01`;
 
     await page.goto(`/flights/${state.flight}/upload`);
@@ -183,7 +184,7 @@ test.describe.serial('UI · PHI video journey and SPHI dispute', () => {
     await expect(current.locator('.pill')).toHaveText('REVIEWED');
     const label = await current.getAttribute('aria-label');
     await page.reload(); // server truth, not tab memory
-    await expect(page.locator('.film .th').filter({ has: page.locator(`.tn[title="${label!.split(', ')[1]}"]`) }).first().locator('.pill')).toHaveText('REVIEWED', { timeout: 30_000 });
+    await expect(page.locator(`.film .th[aria-label*=", ${label!.split(', ')[1]}, "]`).first().locator('.pill')).toHaveText('REVIEWED', { timeout: 30_000 }); // name read from the card's label (no title since 24 Nov)
   });
 
   test('a conflicting SPHI review opens a dispute; the involved SPHI cannot resolve; another SPHI does', async ({ page }) => {

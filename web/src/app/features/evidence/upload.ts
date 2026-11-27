@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { problemText } from '../../core/load';
+import { Tip } from '../shared/tip';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { validateFiles } from './validate';
 
@@ -9,7 +10,7 @@ export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'F
 
 @Component({
   selector: 'app-upload',
-  imports: [Hero, Kpi, Panel, RouterLink, MockNote, Icon],
+  imports: [Hero, Kpi, Panel, RouterLink, MockNote, Icon, Tip],
   template: `
     <ag-hero [subject]="'Flight ' + code" eyebrow="Post-flight · Evidence upload" [title]="'Upload evidence · ' + code" sub="Upload private drone video (MP4/MOV) and images (JPEG/PNG) to an authorized flight. Uploading never triggers AI." tag="MOV · MP4 · JPG · PNG" [link]="'/flights/' + code + '/media'" linkLabel="View evidence" />
     <ag-mock text="Files are validated here but NOT transferred anywhere." />
@@ -45,7 +46,7 @@ export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'F
     <ag-panel title="Upload queue" [tag]="items().length + ' file(s)'">
       @if (!items().length) { <div class="empty-state"><span class="tile-ico"><ag-icon name="evidence" /></span><h2>No files selected yet</h2><p>Files you add appear here so you can check them before uploading. Nothing starts until you press Upload, and AI analysis is never started automatically.</p></div> } @else {
         <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Upload queue</caption><thead><tr><th>File</th><th>Type</th><th>Size</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>@for (i of items(); track $index) { <tr><td class="fname"><span [attr.title]="i.file.name">{{ i.file.name }}</span></td><td>{{ i.file.type.split('/')[1] }}</td><td class="nw">{{ size(i.file.size) }}</td>
+          <tbody>@for (i of items(); track $index) { <tr><td class="fname"><span [agTip]="i.file.name">{{ i.file.name }}</span></td><td>{{ i.file.type.split('/')[1] }}</td><td class="nw">{{ size(i.file.size) }}</td>
             <td><span class="pill" [class.bad]="i.status === 'FAILED'" [class.mute]="i.status === 'CANCELLED'" [class.info]="i.status === 'UPLOADING'">{{ i.status }}</span> {{ i.note }}
               @if (i.status === 'UPLOADING') { <progress aria-label="Uploading"></progress> }</td>
             <td>@if (i.status === 'READY' || i.status === 'UPLOADING') { <button class="btn sm outline" type="button" (click)="cancel($index)">Cancel</button> }

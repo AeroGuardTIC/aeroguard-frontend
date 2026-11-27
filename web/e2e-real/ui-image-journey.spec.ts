@@ -30,7 +30,7 @@ test('PHI takes an image from upload to a FINAL inspection report and a complete
     await expect(page.locator('.film .th')).toHaveCount(1, { timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
   const card = page.locator('.film .th').first();
-  await expect(card.locator('.tn')).toHaveAttribute('title', 'e2e-image.jpg');
+  await expect(card).toHaveAttribute('aria-label', /, e2e-image\.jpg, /); // the frame name moved from a title to the card's tooltip (24 Nov)
   await expect(card.locator('.pill')).toHaveText('PENDING');
   await expect(page.getByText('SYNTHETIC DEMONSTRATION · MOCK')).toBeVisible();
 

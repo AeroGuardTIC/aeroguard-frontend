@@ -167,14 +167,14 @@ export class MockDataApi extends DataApi {
   flights(missionCode: string) { return of<FlightDto[]>([...this.seedFlights(missionCode), ...this.flightsAdded.filter(f => f.missionCode === missionCode)]).pipe(delay(60)); }
   /** Mock flights never reach Reviewed (no mock evidence flow), so there is nothing to complete. */
   transitionFlight() { return fail(409, 'INVALID_STATE'); }
-  createFlight(missionCode: string, notes: string) {
+  createFlight(missionCode: string, name: string, notes: string) {
     const m = this.missionsDb.find(x => x.code === missionCode);
     if (!m) return fail(404, 'NOT_FOUND');
     if (!m.isOwner) return fail(403, 'FORBIDDEN');
-    if (notes.length > 200) return fail(400, 'VALIDATION_FAILED');
+    if (notes.length > 200 || name.trim().length > 100) return fail(400, 'VALIDATION_FAILED');
     const taken = new Set(['AG-2026-017', 'AG-2026-016', 'AG-2026-015'].flatMap(c => this.seedFlights(c).map(f => f.code)).concat(this.flightsAdded.map(f => f.code)));
     let n = this.flightsAdded.length + 1; while (taken.has('AG-FLT-M' + String(n).padStart(3, '0'))) n++;   // identifiers are unique by construction
-    const f: FlightDto = { code: 'AG-FLT-M' + String(n).padStart(3, '0'), missionCode, flightNo: this.seedFlights(missionCode).length + this.flightsAdded.filter(x => x.missionCode === missionCode).length + 1, state: 'Planned', notes: notes.trim() || null, capturedAtUtc: null, version: 'v1', synthetic: true };
+    const f: FlightDto = { code: 'AG-FLT-M' + String(n).padStart(3, '0'), missionCode, flightNo: this.seedFlights(missionCode).length + this.flightsAdded.filter(x => x.missionCode === missionCode).length + 1, name: name.trim() || null, state: 'Planned', notes: notes.trim() || null, capturedAtUtc: null, version: 'v1', synthetic: true };
     this.flightsAdded = [...this.flightsAdded, f];
     this.missionsDb = this.missionsDb.map(x => (x.code === missionCode ? { ...x, flightCount: x.flightCount + 1 } : x));
     return of(f).pipe(delay(120));
@@ -197,12 +197,12 @@ export class MockDataApi extends DataApi {
   frameBlob(id: string) { return from(fetch(`/demo/frame-${id.replace(/\D/g, '')}.jpg`).then(r => (r.ok ? r.blob() : new Blob([]))).catch(() => new Blob([]))); }
   jobs(flightCode: string) {
     return of<AnalysisJobDto[]>([
-      { id: 'a1111111-0000-0000-0000-000000000001', flightCode, missionCode: this.missionOf(flightCode), selectionMode: 'All', state: 'Complete', itemCount: 4, currentAttemptStates: { Completed: 4 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T10:02:00Z' },
-      { id: 'a2222222-0000-0000-0000-000000000002', flightCode, missionCode: this.missionOf(flightCode), selectionMode: 'Selected', state: 'Partial', itemCount: 3, currentAttemptStates: { Completed: 2, Failed: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T11:15:00Z' },
+      { id: 'a1111111-0000-0000-0000-000000000001', flightCode, missionCode: this.missionOf(flightCode), selectionMode: 'All', state: 'Complete', itemCount: 4, currentAttemptStates: { Completed: 4 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T10:02:00Z', provenances: ['MOCK'] },
+      { id: 'a2222222-0000-0000-0000-000000000002', flightCode, missionCode: this.missionOf(flightCode), selectionMode: 'Selected', state: 'Partial', itemCount: 3, currentAttemptStates: { Completed: 2, Failed: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: '2026-11-12T11:15:00Z', provenances: ['MOCK'] },
     ]);
   }
   createJob(flightCode: string, mode: 'ALL' | 'SINGLE' | 'SELECTED') {
-    return of<AnalysisJobDto>({ id: 'a3333333-0000-0000-0000-000000000003', flightCode, missionCode: this.missionOf(flightCode), selectionMode: mode, state: 'Queued', itemCount: mode === 'ALL' ? 4 : 1, currentAttemptStates: { Queued: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: now() }).pipe(delay(150));
+    return of<AnalysisJobDto>({ id: 'a3333333-0000-0000-0000-000000000003', flightCode, missionCode: this.missionOf(flightCode), selectionMode: mode, state: 'Queued', itemCount: mode === 'ALL' ? 4 : 1, currentAttemptStates: { Queued: 1 }, requestedByPublicUid: 'PHI-0001', createdAtUtc: now(), provenances: [] }).pipe(delay(150));
   }
   detections(jobId: string) {
     const all = this.reviewDb.flatMap(f => f.detections.map(d => ({ ...d, jobId, sourceMediaId: null, sourceFrameId: f.id, coordinateFrame: 'IMAGE_PIXELS', engineName: 'mock', modelName: d.modelName, modelVersion: d.modelVersion } as DetectionDto)));

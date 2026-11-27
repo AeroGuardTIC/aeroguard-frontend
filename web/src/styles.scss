@@ -170,3 +170,14 @@ td > a:where(:not(.btn)) { padding: .25rem .55rem; margin: 0 -.1rem; border-radi
 .rowbtn { text-decoration: none; padding: .25rem .55rem; border-radius: 8px; transition: background-color var(--ag-t-fast) ease; }
 @media (hover: hover) and (pointer: fine) { .rowbtn:hover { background: var(--ag-primary-soft); } }
 @media (max-width: 560px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } }
+
+/* ---- tooltip (features/shared/tip.ts), replaces the browser's plain title (24 Nov) ---- */
+.ag-tip { position: fixed; z-index: 1000; max-width: min(300px, calc(100vw - 16px)); padding: .4rem .65rem; border-radius: 8px; background: #14281d; color: #fff;
+  font: 600 12.5px/1.4 var(--ag-font); letter-spacing: .01em; overflow-wrap: anywhere; box-shadow: 0 6px 20px rgb(6 49 31 / 28%), 0 0 0 1px rgb(255 255 255 / 6%) inset;
+  animation: ag-tip-in 120ms ease-out both;
+  &::after { content: ""; position: absolute; width: 8px; height: 8px; background: inherit; transform: rotate(45deg); }
+  &[data-side=top]::after { bottom: -4px; left: calc(var(--arrow) - 4px); }
+  &[data-side=bottom]::after { top: -4px; left: calc(var(--arrow) - 4px); }
+  &[data-side=right]::after { left: -4px; top: calc(var(--arrow) - 4px); } }
+@keyframes ag-tip-in { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .ag-tip { animation: none; } }

@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
 import { FlightDto, MissionDto } from '../../core/models';
@@ -52,8 +52,8 @@ export const FIRST_CARDS = 9;
           } @else {
             <h2 class="sec">Flights in {{ mission()!.code }} <span class="pill info">{{ flights()!.length }}</span></h2>
             <div class="list-grid">@for (f of flights(); track f.code) {
-              <a class="pick-row" [routerLink]="target(f)" [attr.aria-label]="'Open ' + d['t'] + ' for flight ' + f.code"><span class="tile-ico"><ag-icon name="flights" /></span>
-                <span class="grow"><b>{{ f.code }} <span class="pill">{{ f.state }}</span></b></span><span class="go">Open {{ d['t'] }} <ag-icon name="arrow" /></span></a> }</div>
+              <a class="pick-row" [routerLink]="target(f)" [attr.aria-label]="'Open ' + d['t'] + ' for flight ' + f.code + (f.name ? ', ' + f.name : '')"><span class="tile-ico"><ag-icon name="flights" /></span>
+                <span class="grow"><b>{{ f.code }} <span class="pill">{{ f.state }}</span></b>@if (f.name) { <small>{{ f.name }}</small> }</span><span class="go">Open {{ d['t'] }} <ag-icon name="arrow" /></span></a> }</div>
           }
         </div>
       }
@@ -84,12 +84,21 @@ export class PickFlight {
   shown = computed(() => (this.all() ? this.ordered() : this.ordered().slice(0, FIRST_CARDS)));
   flights = signal<FlightDto[] | null>(null); mission = signal<MissionDto | null>(null);
   private timer: ReturnType<typeof setTimeout> | undefined;
-  constructor() { inject(DestroyRef).onDestroy(() => clearTimeout(this.timer)); }
+  private router = inject(Router);
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    // Dashboard deep link (?mission=CODE): skip step 1; a mission with one flight opens that flight at once. Unknown code: stay on step 1.
+    const code = inject(ActivatedRoute).snapshot.queryParamMap.get('mission');
+    if (code) this.api.mission(code).subscribe({ next: m => this.choose(m, true), error: () => {} });
+  }
   /** Search as you type, 300 ms after the last key (same as the Missions page). */
   typed(v: string) { clearTimeout(this.timer); this.timer = setTimeout(() => this.run(v), 300); }
   run(v: string) { clearTimeout(this.timer); const q = v.trim(); if (q === this.search()) return; this.search.set(q); this.all.set(false); this.m.retry(); }
   flightsText = (x: MissionDto) => (x.flightCount ? `${x.flightCount} flight${x.flightCount === 1 ? '' : 's'}` : 'No flights yet');
-  choose(x: MissionDto) { this.mission.set(x); this.flights.set(null); this.api.flights(x.code).subscribe({ next: f => this.flights.set(f), error: () => this.flights.set([]) }); }
+  choose(x: MissionDto, direct = false) {
+    this.mission.set(x); this.flights.set(null);
+    this.api.flights(x.code).subscribe({ next: f => (direct && f.length === 1 ? void this.router.navigate(this.target(f[0]), { replaceUrl: true }) : this.flights.set(f)), error: () => this.flights.set([]) });
+  }
   reset() { this.mission.set(null); this.flights.set(null); }
   target(f: FlightDto) { return this.d['to'] === 'flights' ? ['/missions', f.missionCode, 'flights'] : ['/flights', f.code, this.d['to']]; }
 }
