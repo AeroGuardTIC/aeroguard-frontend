@@ -18,12 +18,14 @@ export const canEditMission = (m: { access: MissionAccess } | null | undefined) 
 export const canManageMission = (m: { access: MissionAccess } | null | undefined) => !!m && (m.access === 'OWNER' || m.access === 'SUPERVISOR');
 export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string }
 export interface PagedResult<T> { items: T[]; page: number; pageSize: number; totalCount: number }
-export interface FlightDto { code: string; missionCode: string; flightNo: number; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
+export interface FlightDto { code: string; missionCode: string; flightNo: number; /** Optional display name; not unique (the code is the identity). */ name?: string | null; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
 export interface MediaDto { id: string; flightCode: string; missionCode: string; kind: string; contentType: string; originalFileName: string; sizeBytes: number; evidenceSource: string; capturedAtUtc: string | null; processingState: string; frameIntervalMs: number | null; processingError: string | null; frameCount: number; duplicateOfMediaId: string | null }
 export interface FrameDto { id: string; mediaId: string; frameIndex: number; timestampMs: number; sizeBytes: number }
 /** Short-lived same-origin URL a &lt;video&gt; element can load without the Bearer header. */
 export interface PlaybackUrlDto { url: string; expiresAtUtc: string }
-export interface AnalysisJobDto { id: string; flightCode: string; missionCode: string; selectionMode: string; state: string; itemCount: number; currentAttemptStates: Record<string, number>; requestedByPublicUid: string; createdAtUtc: string; items?: AnalysisItemDto[] | null }
+export interface AnalysisJobDto { id: string; flightCode: string; missionCode: string; selectionMode: string; state: string; itemCount: number; currentAttemptStates: Record<string, number>; requestedByPublicUid: string; createdAtUtc: string; items?: AnalysisItemDto[] | null;
+  /** Distinct engine provenances of the job's finished attempts ("MOCK" / "REAL"); empty until one has run. */
+  provenances?: string[] }
 /** One frozen source of a job (GET /ai-jobs/{id} only; lists omit items). */
 export interface AnalysisItemDto { id: string; ordinal: number; mediaId: string | null; frameId: string | null }
 export interface DetectionDto { id: number; jobId: string; sourceMediaId: string | null; sourceFrameId: string | null; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; coordinateFrame: string; provenance: string; engineName: string | null; modelName: string | null; modelVersion: string | null }

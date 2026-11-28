@@ -4,6 +4,7 @@ import { filter } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { NotificationsService } from '../core/notifications';
 import { ROLE_LABEL, Role } from '../core/models';
+import { Tip } from '../features/shared/tip';
 import { Icon } from '../features/shared/ui';
 import { ChangePasswordDialog } from '../features/auth/change-password-dialog';
 
@@ -45,18 +46,18 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, Icon, ChangePasswordDialog],
+  imports: [RouterOutlet, RouterLink, Icon, Tip, ChangePasswordDialog],
   template: `
     <a class="skip" href="#main">Skip to content</a>
     <div class="app" [class.rail]="rail()">
       <aside class="side" [class.open]="open()" aria-label="Primary">
         <div class="brand"><span class="logo"><ag-icon name="drone" /></span><span><b>AeroGuard<sup>™</sup></b></span>
-          <button class="rail-btn" type="button" (click)="toggleRail()" [attr.aria-expanded]="!rail()" [attr.aria-label]="rail() ? 'Expand navigation' : 'Collapse navigation'" [attr.title]="rail() ? 'Expand navigation' : 'Collapse navigation'"><ag-icon name="chevron" [style.rotate]="rail() ? '-90deg' : '90deg'" /></button></div>
+          <button class="rail-btn" type="button" (click)="toggleRail()" [attr.aria-expanded]="!rail()" [attr.aria-label]="rail() ? 'Expand navigation' : 'Collapse navigation'" [agTip]="rail() ? 'Expand navigation' : 'Collapse navigation'" agTipSide="right"><ag-icon name="chevron" [style.rotate]="rail() ? '-90deg' : '90deg'" /></button></div>
         <nav>
           @for (sec of sections(); track sec.name) {
             <p class="sec">{{ sec.name }}</p>
             @for (n of sec.items; track n.link) {
-              <a [routerLink]="n.link" [class.active]="isActive(n.link)" [attr.aria-current]="isActive(n.link) ? 'page' : null" [attr.title]="rail() ? n.label : null" (click)="open.set(false)"><ag-icon [name]="n.icon" />{{ n.label }}
+              <a [routerLink]="n.link" [class.active]="isActive(n.link)" [attr.aria-current]="isActive(n.link) ? 'page' : null" [agTip]="rail() ? n.label : null" agTipSide="right" (click)="open.set(false)"><ag-icon [name]="n.icon" />{{ n.label }}
                 @if (n.link === '/notifications' && unread() > 0) { <span class="count" [attr.aria-label]="unread() + ' unread'">{{ unread() }}</span> }</a>
             }
           }
@@ -68,7 +69,6 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
         <header class="top">
           <button class="menu" type="button" (click)="open.set(!open())" [attr.aria-expanded]="open()" aria-label="Toggle navigation"><ag-icon name="list" /></button>
           <div class="ttl"><h1>{{ title() }}</h1><nav class="crumbs" aria-label="Breadcrumb">@for (c of crumbs(); track $index) { <span>{{ c }}</span> }</nav></div>
-          @if (role() !== 'SA') { <form class="search" role="search" (submit)="$event.preventDefault(); find(q.value)"><ag-icon name="search" /><label class="sr-only" for="gs">Search missions</label><input id="gs" #q placeholder="Search missions…" /></form> }
           <a routerLink="/notifications" class="bell" aria-label="Notifications"><ag-icon name="bell" />@if (unread() > 0) { <i class="dot"></i> }</a>
           <span class="dt"><ag-icon name="calendar" />{{ now() }}</span>
           <div class="usr"><button type="button" class="chip" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()" aria-haspopup="menu" [attr.aria-label]="'Account menu for ' + user()?.displayName + ', ' + label()">
@@ -91,14 +91,6 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
     .foot { margin-top: auto; text-align: center; padding-top: 1rem; p { font-size: 11px; letter-spacing: .12em; margin: .4rem 0 0; color: #d7eadf; } small { color: #b9d4c4; font-size: 11px; } } .mq { font-size: 44px; opacity: .85; display: inline-flex; }
     .top { display: flex; align-items: center; gap: 1rem; padding: .6rem 1.5rem; background: #fff; border-bottom: 1px solid var(--ag-line); box-shadow: 0 4px 14px rgb(16 56 38 / 4%); position: sticky; top: 0; z-index: 20; flex-wrap: nowrap; }
     .ttl { flex: 1; min-width: 160px; h1 { font-size: 22px; line-height: 1.2; } } .crumbs { font-size: 13px; color: var(--ag-primary-hover); span + span::before { content: ' › '; color: var(--ag-muted); } }
-    .search { position: relative; display: flex; align-items: center; flex: 0 1 320px; min-width: 180px; height: 42px; border: 1px solid var(--ag-border-input); border-radius: 12px; background: #fff; transition: border-color var(--ag-t-fast) var(--ag-ease-out), box-shadow var(--ag-t-fast) var(--ag-ease-out);
-      > ag-icon { position: absolute; left: .8rem; font-size: 18px; color: var(--ag-muted); pointer-events: none; display: inline-flex; transition: color var(--ag-t-fast) ease; }
-      input { border: 0; box-shadow: none; border-radius: inherit; background: transparent; width: 100%; height: 100%; min-height: 0; padding: 0 .9rem 0 2.55rem; font-size: 14.5px; }
-      input::placeholder { color: #66746b; opacity: 1; }
-      /* one ring only: the wrapper shows it, the inner input must not draw its own */
-      input:focus, input:focus-visible { outline: none; box-shadow: none; }
-      &:focus-within { border-color: var(--ag-primary); box-shadow: 0 0 0 3px rgb(22 125 82 / 22%); > ag-icon { color: var(--ag-primary); } } }
-    @media (hover: hover) and (pointer: fine) { .search:hover:not(:focus-within) { border-color: #4f6157; } }
     .bell { position: relative; font-size: 22px; color: var(--ag-text); display: inline-flex; } .dot { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; background: #e5352b; border-radius: 50%; }
     .dt { display: inline-flex; gap: .4rem; align-items: center; font-size: 13px; font-weight: 600; white-space: nowrap; }
     .usr { position: relative; } .chip { display: flex; align-items: center; gap: .6rem; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; min-height: 44px; border-radius: 12px; padding: 0 .4rem; transition: background-color var(--ag-t-fast) ease; } @media (hover: hover) and (pointer: fine) { .chip:hover { background: var(--ag-primary-soft); } }
@@ -125,7 +117,7 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
       .app { grid-template-columns: 1fr; } .menu { display: inline-flex; }
       .side { position: fixed; inset: 0 auto 0 0; width: 270px; z-index: 40; transform: translateX(-100%); transition: transform .2s; } .side.open { transform: none; }
       .scrim { display: block; position: fixed; inset: 0; z-index: 35; background: rgb(0 0 0 / 40%); border: 0; }
-      .top { padding: .6rem 1rem; gap: .5rem; flex-wrap: wrap; } .ttl { min-width: 0; h1 { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } } .crumbs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .chip { padding: 0 .15rem; gap: .3rem; } .search { order: 9; flex: 1 0 100%; width: 100%; } .dt, .nm { display: none; } main { padding: 1rem; } }`,
+      .top { padding: .6rem 1rem; gap: .5rem; flex-wrap: wrap; } .ttl { min-width: 0; h1 { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } } .crumbs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .chip { padding: 0 .15rem; gap: .3rem; } .dt, .nm { display: none; } main { padding: 1rem; } }`,
 })
 export class Shell {
   private auth = inject(AuthService);
@@ -152,6 +144,5 @@ export class Shell {
     inject(DestroyRef).onDestroy(() => clearInterval(id));
   }
   private stamp() { return new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
-  find(q: string) { this.router.navigate(['/missions'], { queryParams: q.trim() ? { q: q.trim() } : {} }); }
   logout() { this.menu.set(false); this.auth.logout(); }
 }

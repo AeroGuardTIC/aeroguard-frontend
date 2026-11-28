@@ -119,9 +119,18 @@ describe('collapsible sidebar (desktop icon rail)', () => {
     btn.click(); f.detectChanges();
     expect(el.querySelector('.app')!.classList.contains('rail')).toBe(true);
     expect(btn.getAttribute('aria-label')).toBe('Expand navigation'); expect(btn.getAttribute('aria-expanded')).toBe('false');
-    expect(el.querySelector('aside nav a')!.getAttribute('title')).toBe('Dashboard'); // icon-only links keep a name
+    // Icon-only links keep a name through the styled tooltip (no browser title): hover or focus shows it, Esc closes it.
+    const link = el.querySelector('aside nav a') as HTMLElement, tip = () => document.querySelector('.ag-tip[role=tooltip]');
+    expect(link.hasAttribute('title')).toBe(false);
+    link.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(tip()!.textContent).toBe('Dashboard'); expect(link.getAttribute('aria-describedby')).toBe(tip()!.id);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(tip()).toBeNull(); expect(link.hasAttribute('aria-describedby')).toBe(false);
+    link.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); expect(tip()!.textContent).toBe('Dashboard');
+    link.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); expect(tip()).toBeNull();
     btn.click(); f.detectChanges();
-    expect(el.querySelector('.app')!.classList.contains('rail')).toBe(false); expect(el.querySelector('aside nav a')!.hasAttribute('title')).toBe(false);
+    expect(el.querySelector('.app')!.classList.contains('rail')).toBe(false);
+    link.dispatchEvent(new MouseEvent('mouseenter')); expect(tip()).toBeNull(); // labels are visible again, so no tooltip
   });
 });
 

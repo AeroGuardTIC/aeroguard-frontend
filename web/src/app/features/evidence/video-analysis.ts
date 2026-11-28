@@ -5,6 +5,7 @@ import { loader, problemText } from '../../core/load';
 import { AnalysisJobDto, DetectionDto, DetectionReviewsDto, Verdict } from '../../core/models';
 import { boxStyle } from '../review/analysis';
 import { StateView } from '../shared/state';
+import { Tip } from '../shared/tip';
 import { Hero, Icon, MockNote, Panel } from '../shared/ui';
 import { concat, forkJoin, of, toArray } from 'rxjs';
 import { Finding, TimedDetection, VERDICT_LABEL, chunk, classColor, groupFindings, isMockProvenance, latestPerFrame, timed, visibleAt } from './findings';
@@ -44,7 +45,7 @@ export class BoxedFrame {
 
 @Component({
   selector: 'app-video-analysis',
-  imports: [Hero, Panel, StateView, MockNote, Icon, BoxedFrame],
+  imports: [Hero, Panel, StateView, MockNote, Icon, BoxedFrame, Tip],
   template: `
     <ag-hero [subject]="(video()?.originalFileName ?? 'Video') + ' · Flight ' + code" eyebrow="Evidence · Video analysis" [title]="video()?.originalFileName ?? 'Video analysis'" [sub]="'Flight ' + code + '. Play the whole video with findings marked, or jump to a finding.'" tag="Post-flight video" [link]="'/flights/' + code + '/media'" linkLabel="Back to evidence" />
     <ag-mock text="Findings from the MOCK engine are synthetic boxes, not AI." />
@@ -89,7 +90,7 @@ export class BoxedFrame {
                 @for (f of findings(); track f.key) {
                   <button type="button" tabindex="-1" class="mark" [class.on]="sel()?.key === f.key" [style.left.%]="pct(f.startMs)" [style.width.%]="Math.max(0.6, pct(f.endMs) - pct(f.startMs))"
                     [style.background]="color(f.className)" [style.opacity]="0.45 + f.maxConfidence * 0.55" (click)="select(f)"
-                    [attr.aria-label]="f.className + ' at ' + fmt(f.startMs) + ', confidence ' + f.maxConfidence.toFixed(2)" [title]="f.className + ' · ' + fmt(f.startMs)"></button> }
+                    [attr.aria-label]="f.className + ' at ' + fmt(f.startMs) + ', confidence ' + f.maxConfidence.toFixed(2)" [agTip]="f.className + ' · ' + fmt(f.startMs)"></button> }
               </div>
               <div class="ticks"><span>00:00:00</span><span>{{ fmt(durationMs()) }}</span></div>
             </div>

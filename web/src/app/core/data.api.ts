@@ -15,7 +15,7 @@ export abstract class DataApi {
   abstract updateMission(code: string, m: MissionInput, version: string): Observable<MissionDto>;
   abstract transitionMission(code: string, target: string, reason: string, version: string): Observable<MissionDto>;
   abstract flights(missionCode: string): Observable<FlightDto[]>;
-  abstract createFlight(missionCode: string, notes: string): Observable<FlightDto>;
+  abstract createFlight(missionCode: string, name: string, notes: string): Observable<FlightDto>;
   /** Manual flight steps only (Reviewed → Completed, Completed → Reviewed with a reason); the other states are system-derived. */
   abstract transitionFlight(code: string, target: string, reason: string, version: string): Observable<FlightDto>;
   abstract media(flightCode: string): Observable<MediaDto[]>;
@@ -99,7 +99,7 @@ export class HttpDataApi extends DataApi {
   transitionMission(code: string, targetState: string, reason: string, version: string) { return this.http.post<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
   flights(m: string) { return this.http.get<FlightDto[]>(`${this.b}/missions/${encodeURIComponent(m)}/flights`); }
   transitionFlight(code: string, targetState: string, reason: string, version: string) { return this.http.post<FlightDto>(`${this.b}/flights/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
-  createFlight(m: string, notes: string) { return this.http.post<FlightDto>(`${this.b}/missions/${encodeURIComponent(m)}/flights`, { notes }, { headers: this.idem() }); }
+  createFlight(m: string, name: string, notes: string) { return this.http.post<FlightDto>(`${this.b}/missions/${encodeURIComponent(m)}/flights`, { name: name || null, notes }, { headers: this.idem() }); }
   media(f: string) { return this.http.get<MediaDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/media`); }
   uploadMedia(f: string, file: File) { const fd = new FormData(); fd.append('file', file, file.name); return this.http.post<MediaDto>(`${this.b}/flights/${encodeURIComponent(f)}/media`, fd, { headers: this.idem() }); }
   frames(id: string) { return this.http.get<FrameDto[]>(`${this.b}/media/${id}/frames`); }

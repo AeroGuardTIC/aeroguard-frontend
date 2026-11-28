@@ -32,20 +32,20 @@ export const FLIGHT_NEXT: Record<string, string> = {
       </div>
       <div class="split2">
         <ag-panel title="Flights" tag="Mission-scoped">
-          <div class="toolbar tb2"><div><label for="fq">Search flight code</label><div class="ico-input"><ag-icon name="search" /><input id="fq" #q (input)="query.set(q.value)" placeholder="Flight code" /></div></div>
+          <div class="toolbar tb2"><div><label for="fq">Search flights</label><div class="ico-input"><ag-icon name="search" /><input id="fq" #q (input)="query.set(q.value)" placeholder="Flight code or name" /></div></div>
             <button class="btn" type="button" (click)="openAdd()" [disabled]="denied()" [attr.aria-describedby]="denied() ? 'addwhy' : null"><ag-icon name="plus" /> Add flight record</button></div>
           @if (denied()) { <p id="addwhy" class="note-box info"><ag-icon name="info" /><span>You have read-only (Viewer) access to this mission.</span></p> }
           @if (done()) { <p class="note-box" role="status"><ag-icon name="check" /><span>{{ done() }}</span></p> }
           <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table class="sel-table"><caption class="sr-only">Flights. Click a row or use its Select button to show its context.</caption>
             <thead><tr><th>Flight</th><th>Captured</th><th>GPS provenance</th><th>State</th><th>Action</th></tr></thead>
             <tbody>@for (x of shown(); track x.code) { <tr [class.sel]="sel()?.code === x.code" (click)="sel.set(x)">
-              <td><b>{{ x.code }}</b>@if (x.synthetic) { <span class="pill info">MOCK</span> }</td><td class="nw">{{ x.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill warn">UNVERIFIED</span></td><td><span class="pill">{{ x.state }}</span></td>
+              <td><b>{{ x.code }}</b>@if (x.synthetic) { <span class="pill info">MOCK</span> }@if (x.name) { <small class="fname">{{ x.name }}</small> }</td><td class="nw">{{ x.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill warn">UNVERIFIED</span></td><td><span class="pill">{{ x.state }}</span></td>
               <td><button class="selbtn" type="button" [attr.aria-pressed]="sel()?.code === x.code" [attr.aria-label]="'Select flight ' + x.code" (click)="$event.stopPropagation(); sel.set(x)">@if (sel()?.code === x.code) { <ag-icon name="check" /> Selected } @else { Select <ag-icon name="arrow" /> }</button></td></tr> }
               @if (!shown().length) { <tr><td colspan="5" class="none">No flight matches this search.</td></tr> }</tbody></table></div>
         </ag-panel>
         <ag-panel title="Selected flight context" tag="Evidence / provenance">
           @if (sel(); as s) {
-            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>GPS source</dt><dd>Not established</dd></dl></div>
+            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight name</dt><dd>{{ s.name || '—' }}</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>GPS source</dt><dd>Not established</dd></dl></div>
             <p class="note-box info"><ag-icon name="info" /><span><b>Next:</b> {{ next(s.state) }}</span></p>
             @if (s.state === 'Reviewed' && canClose()) { <p class="acts"><button class="btn sm" type="button" (click)="ask.set(true)"><ag-icon name="check" /> Mark flight completed</button></p> }
             @if (fmsg()) { <p [class]="fok() ? 'pill' : 'err'" role="status">{{ fmsg() }}</p> }
@@ -57,9 +57,12 @@ export const FLIGHT_NEXT: Record<string, string> = {
       <ag-panel title="GPS / audit QA" tag="QA pending"><div class="note-box warn"><ag-icon name="alert" /><span><b>Ground coordinates are not established.</b> Camera position must never be presented as the detected breeding target.</span></div></ag-panel>
     </app-state>
     <dialog #dlg aria-labelledby="af-t" (cancel)="$event.preventDefault(); close()">
-      <form (submit)="$event.preventDefault(); create(n.value)">
+      <form (submit)="$event.preventDefault(); create(nm.value, n.value)">
         <h2 id="af-t">Add flight record</h2>
         <p class="hint">Creates a <b>Planned</b> flight record in mission {{ code }}.@if (api.isMock) { <b> Development mock: kept in this tab only, not saved to a server.</b> } No GPS, telemetry or evidence is created.</p>
+        <label for="af-name">Flight name (optional)</label>
+        <input id="af-name" #nm maxlength="100" placeholder="For example: Morning canal run" aria-describedby="af-name-h" />
+        <small id="af-name-h">Up to 100 characters. Several flights may share a name; the flight ID stays unique.</small>
         <label for="af-n">Notes (optional)</label>
         <textarea id="af-n" #n rows="3" [maxLength]="max" (input)="cnt.set(n.value.length)" [attr.aria-invalid]="!!derr()" aria-describedby="af-c"></textarea>
         <small id="af-c">{{ cnt() }} / {{ max }}</small>
@@ -77,6 +80,8 @@ export const FLIGHT_NEXT: Record<string, string> = {
     .selbtn:active { transform: scale(var(--ag-press)); } .selbtn[aria-pressed='true'] { background: var(--ag-primary); border-color: var(--ag-primary); color: #fff; }
     .sel-table th, .sel-table td { padding-inline: .55rem; } .sel-table td:first-child { white-space: nowrap; } .selbtn { padding: 0 .6rem; }
     .none { text-align: center; color: var(--ag-muted); padding: 1.5rem; } td .pill { margin-left: .4rem; }
+    .fname { display: block; max-width: 16rem; white-space: normal; overflow-wrap: anywhere; color: var(--ag-muted); font-size: 12.5px; font-weight: 600; }
+    dialog small { display: block; color: var(--ag-muted); font-size: 12px; margin-top: .2rem; }
     dialog { width: min(480px, 92vw); } dialog h2 { margin-top: 0; } .hint { color: var(--ag-muted); font-size: 14px; margin: 0 0 .5rem; } dialog .acts { justify-content: flex-end; margin: 1rem 0 0; }`,
 })
 export class MissionFlights {
@@ -98,14 +103,15 @@ export class MissionFlights {
       error: e => { this.fmsg.set(e?.status === 409 ? 'The flight changed meanwhile (a new review or dispute). The list was reloaded.' : problemText(e)); this.fok.set(false); this.f.retry(); },
     });
   }
-  shown = () => (this.f.data() ?? []).filter(x => x.code.toLowerCase().includes(this.query().toLowerCase()));
-  openAdd() { this.derr.set(''); this.cnt.set(0); const d = this.dlg().nativeElement; (d.querySelector('textarea') as HTMLTextAreaElement).value = ''; d.showModal ? d.showModal() : d.setAttribute('open', ''); }
+  shown = () => { const q = this.query().toLowerCase(); return (this.f.data() ?? []).filter(x => x.code.toLowerCase().includes(q) || !!x.name?.toLowerCase().includes(q)); };
+  openAdd() { this.derr.set(''); this.cnt.set(0); const d = this.dlg().nativeElement; (d.querySelector('textarea') as HTMLTextAreaElement).value = ''; (d.querySelector('#af-name') as HTMLInputElement).value = ''; d.showModal ? d.showModal() : d.setAttribute('open', ''); }
   close() { const d = this.dlg().nativeElement; d.close ? d.close() : d.removeAttribute('open'); }
-  create(notes: string) {
+  create(name: string, notes: string) {
+    if (name.trim().length > 100) { this.derr.set('The flight name may not exceed 100 characters.'); return; }
     if (notes.length > this.max) { this.derr.set(`Notes may not exceed ${this.max} characters.`); return; }
     this.busy.set(true); this.derr.set('');
-    this.api.createFlight(this.code, notes.trim()).subscribe({
-      next: nf => { this.busy.set(false); this.close(); this.done.set(`Flight ${nf.code} added${this.api.isMock ? ' in this tab only (mock). Not saved to a server.' : '.'}`); this.f.retry(); this.sel.set(nf); },
+    this.api.createFlight(this.code, name.trim(), notes.trim()).subscribe({
+      next: nf => { this.busy.set(false); this.close(); this.done.set(`Flight ${nf.code}${nf.name ? ' “' + nf.name + '”' : ''} added${this.api.isMock ? ' in this tab only (mock). Not saved to a server.' : '.'}`); this.f.retry(); this.sel.set(nf); },
       error: e => { this.busy.set(false); this.derr.set(problemText(e)); },
     });
   }

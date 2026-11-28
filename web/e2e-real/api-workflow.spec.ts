@@ -1,16 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { activeFlight, api, bearer, code, run, token, until, upload } from './fixtures';
+import { activeFlight, api, bearer, code, futureDate, run, token, uniq, until, upload } from './fixtures';
 
 /** Business rules, validation, integrity and the video → AI → review workflow over the real API. */
 test.describe('API · missions and flights', () => {
   test('validation rejects empty, oversized and out-of-range input without creating anything', async () => {
     const ctx = await api(); const t = await token(ctx, run().phi);
     const bad = [
-      { name: '', locationName: 'x', missionDate: '2026-11-20' },
-      { name: 'x'.repeat(201), locationName: 'x', missionDate: '2026-11-20' },
-      { name: 'x', locationName: '   ', missionDate: '2026-11-20' },
+      { name: '', locationName: 'x', missionDate: futureDate() },
+      { name: 'x'.repeat(201), locationName: 'x', missionDate: futureDate() },
+      { name: 'x', locationName: '   ', missionDate: futureDate() },
       { name: 'x', locationName: 'y', missionDate: '1999-01-01' },
-      { name: 'x', locationName: 'y', missionDate: '2026-11-20', notes: 'n'.repeat(2001) },
+      { name: 'x', locationName: 'y', missionDate: '2026-11-01' }, // a new mission cannot start in the past (24 Nov rule)
+      { name: 'x', locationName: 'y', missionDate: futureDate(), notes: 'n'.repeat(2001) },
     ];
     for (const body of bad) {
       const r = await ctx.post('/api/v1/missions', { headers: bearer(t), data: body });
@@ -25,7 +26,7 @@ test.describe('API · missions and flights', () => {
   test('idempotency key replays the same mission and refuses a different body', async () => {
     const ctx = await api(); const t = await token(ctx, run().phi);
     const key = crypto.randomUUID();
-    const body = { name: 'E2E idempotent', locationName: 'Ward 1', missionDate: '2026-11-20' };
+    const body = { name: uniq('E2E idempotent'), locationName: 'Ward 1', missionDate: futureDate() };
     const a = await ctx.post('/api/v1/missions', { headers: { ...bearer(t), 'Idempotency-Key': key }, data: body });
     const b = await ctx.post('/api/v1/missions', { headers: { ...bearer(t), 'Idempotency-Key': key }, data: body });
     expect([a.status(), b.status()]).toEqual([201, 200]);
@@ -37,13 +38,14 @@ test.describe('API · missions and flights', () => {
 
   test('stale version is refused (no lost update) and invalid transitions are blocked', async () => {
     const ctx = await api(); const t = await token(ctx, run().phi);
-    const m = await (await ctx.post('/api/v1/missions', { headers: bearer(t), data: { name: 'E2E concurrency', locationName: 'W', missionDate: '2026-11-20' } })).json();
+    const m = await (await ctx.post('/api/v1/missions', { headers: bearer(t), data: { name: uniq('E2E concurrency'), locationName: 'W', missionDate: futureDate() } })).json();
+    const firstName = uniq('first editor'); // renames must use a free name too
     const edit = (name: string) => ctx.patch(`/api/v1/missions/${m.code}`, { headers: bearer(t), data: { name, locationName: 'W', missionDate: '2026-11-20', expectedVersion: m.version } });
-    expect((await edit('first editor')).status()).toBe(200);
+    expect((await edit(firstName)).status()).toBe(200);
     const second = await edit('second editor with old version');
     expect(second.status()).toBe(409);
     expect(await code(second)).toBe('VERSION_CONFLICT');
-    expect((await (await ctx.get(`/api/v1/missions/${m.code}`, { headers: bearer(t) })).json()).name).toBe('first editor');
+    expect((await (await ctx.get(`/api/v1/missions/${m.code}`, { headers: bearer(t) })).json()).name).toBe(firstName);
 
     const cur = await (await ctx.get(`/api/v1/missions/${m.code}`, { headers: bearer(t) })).json();
     const skip = await ctx.post(`/api/v1/missions/${m.code}/transitions`, { headers: bearer(t), data: { targetState: 'Completed', expectedVersion: cur.version } });

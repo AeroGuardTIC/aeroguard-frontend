@@ -6,6 +6,7 @@ import { Decision, GpsState, ReviewFrame } from '../../core/models';
 import { fmtMs } from '../evidence/gallery';
 import { FrameImg } from '../evidence/frame-img';
 import { StateView } from '../shared/state';
+import { Tip } from '../shared/tip';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { boxStyle } from './analysis';
 
@@ -35,7 +36,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
  */
 @Component({
   selector: 'app-review',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink, Tip],
   template: `
     <ag-hero [subject]="'Flight ' + code" eyebrow="Human verification · Flight-scoped" title="Review candidate evidence" sub="Compare the source frame with the AI annotation, then record a reviewer decision for every detection." [tag]="'Flight ' + code" />
       <ag-mock text="Decisions are kept in this tab only. They are NOT saved to any server and are lost on reload." />
@@ -54,7 +55,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
               <div class="viewer" role="group" aria-label="Frame viewer. Use the left and right arrow keys to change frame." (keydown)="key($event)">
               <p class="sr-only" aria-live="polite">Frame {{ idx() + 1 }} of {{ frames().length }}: {{ fr.name }}</p>
               <div class="filmhead"><span class="fl">All frames</span><div class="chips" role="group" aria-label="Filter frames"><button class="chipbtn" type="button" [attr.aria-pressed]="filter() === ''" (click)="filter.set('')">All ({{ frames().length }})</button><button class="chipbtn" type="button" [attr.aria-pressed]="filter() === 'PENDING'" (click)="filter.set('PENDING')">Pending ({{ count('PENDING') }})</button><button class="chipbtn" type="button" [attr.aria-pressed]="filter() === 'REVIEWED'" (click)="filter.set('REVIEWED')">Reviewed ({{ count('REVIEWED') }})</button></div></div>
-              <div class="film" role="list">@for (x of queue(); track x.f.id) { <button type="button" role="listitem" class="th" [class.cur]="x.i === idx()" [attr.aria-current]="x.i === idx() ? 'true' : null" (click)="open(x.i)" [attr.aria-label]="'Open frame ' + (x.i + 1) + ' of ' + frames().length + ', ' + x.f.name + ', ' + x.s"><ag-frame [frameId]="x.f.id" [source]="x.f.kind ?? 'frame'" [ratio]="ratio(x.f)" [alt]="x.f.name" /><span class="tn" [title]="x.f.name"><b>{{ x.i + 1 }}</b> {{ thumb(x.f) }}</span><span class="pill" [class.mute]="x.s === 'PENDING'">{{ x.s }}</span></button> }
+              <div class="film" role="list">@for (x of queue(); track x.f.id) { <button type="button" role="listitem" class="th" [class.cur]="x.i === idx()" [attr.aria-current]="x.i === idx() ? 'true' : null" (click)="open(x.i)" [agTip]="x.f.name" [attr.aria-label]="'Open frame ' + (x.i + 1) + ' of ' + frames().length + ', ' + x.f.name + ', ' + x.s"><ag-frame [frameId]="x.f.id" [source]="x.f.kind ?? 'frame'" [ratio]="ratio(x.f)" [alt]="x.f.name" /><span class="tn"><b>{{ x.i + 1 }}</b> {{ thumb(x.f) }}</span><span class="pill" [class.mute]="x.s === 'PENDING'">{{ x.s }}</span></button> }
                 @if (!queue().length) { <p class="muted-note">No frames match this filter.</p> }</div>
               @if (view() === 'compare') {
                 <div class="pair"><figure><figcaption>Original source (immutable)</figcaption><ag-frame [frameId]="fr.id" [source]="fr.kind ?? 'frame'" [ratio]="ratio(fr)" [alt]="'Original ' + fr.name" /></figure>

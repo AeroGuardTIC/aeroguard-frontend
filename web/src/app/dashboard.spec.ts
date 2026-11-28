@@ -7,7 +7,7 @@ import { routes } from './app.routes';
 import { AuthApi } from './core/auth.api';
 import { DataApi, HttpDataApi } from './core/data.api';
 import { ActivityDto, ReviewOutcomesDto } from './core/models';
-import { ACTIVITY_META, Dashboard, activityMeta, ago, groupActivity, outcomeDonut, reviewNextSteps, reviewStatus, toFilter } from './features/dashboard/dashboard';
+import { ACTIVITY_META, Dashboard, activityMeta, ago, groupActivity, outcomeDonut, outcomeLink, reviewNextSteps, reviewStatus, toFilter } from './features/dashboard/dashboard';
 import { MockAuthApi } from './mock/mock-auth';
 import { MockDataApi } from './mock/mock-data';
 
@@ -18,7 +18,7 @@ describe('dashboard scope and panels', () => {
   it('maps the picker value to the API filter', () => {
     expect(toFilter('')).toEqual({});
     expect(toFilter('code:AG-M-000003')).toEqual({ missionCode: 'AG-M-000003' });
-    expect(toFilter('name:Canal bank survey')).toEqual({ missionName: 'Canal bank survey' });
+    expect(toFilter('name:Canal bank survey')).toEqual({}); // mission names are unique: no same-name scope any more
   });
 
   it('labels every backend audit action and turns unknown codes into words', () => {
@@ -80,17 +80,27 @@ describe('dashboard scope and panels', () => {
     expect(f.nativeElement.querySelector('.scope .pill').textContent).toContain('Draft');
     expect(f.nativeElement.querySelectorAll('ag-panel')[0].textContent).toContain('AG-2026-016');
     expect(c.reviewLink(c.d.data()!)).toEqual(['/missions', 'AG-2026-016', 'flights']);
+    // Flow steps and open-work tiles carry the mission, so the picker skips step 1; Reports stays unscoped.
+    const hrefs = (sel: string) => [...f.nativeElement.querySelectorAll(sel)].map((a: Element) => a.getAttribute('href'));
+    const q = '?mission=AG-2026-016';
+    expect(hrefs('.flow a')).toEqual(['/evidence' + q, '/evidence' + q, '/analysis' + q, '/review' + q, '/reports']);
+    expect(hrefs('.tiles a')).toEqual(['/review' + q, '/review' + q, '/review' + q, '/reports', '/reports', '/reports']);
     // Single mission in view: the feed no longer repeats the mission code on every row.
     expect(f.nativeElement.querySelector('.act em').textContent).not.toContain('AG-2026-017');
   });
 
-  it('offers same-name groups only for names used by more than one mission', async () => {
+  it('workflow steps are the actions, outcome tiles are links, and the Quick actions panel and same-name picker are gone', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: AuthApi, useClass: MockAuthApi }, { provide: DataApi, useClass: MockDataApi }] });
-    const f = TestBed.createComponent(Dashboard); await settle(f); const c = f.componentInstance;
-    expect(c.groups()).toEqual([]);
-    c.d.data.update(x => ({ ...x!, availableMissions: [
-      { code: 'A', name: 'Canal bank survey', state: 'Active' }, { code: 'B', name: 'canal bank survey ', state: 'Draft' }, { code: 'C', name: 'Other', state: 'Active' }] }));
-    expect(c.groups()).toEqual([{ name: 'Canal bank survey', count: 2 }]);
+    const f = TestBed.createComponent(Dashboard); await settle(f); const el: HTMLElement = f.nativeElement;
+    expect([...el.querySelectorAll('.flow a')].map(a => a.getAttribute('href'))).toEqual(['/evidence', '/evidence', '/analysis', '/review', '/reports']);
+    expect(text(f)).not.toContain('Quick actions');
+    expect(el.querySelector('optgroup[label="Missions with the same name"]')).toBeNull();
+    const tiles = [...el.querySelectorAll('.tiles a')] as HTMLElement[];
+    expect(tiles.length).toBe(6);
+    tiles[0].dispatchEvent(new MouseEvent('mouseenter')); f.detectChanges();
+    expect(el.querySelector('.donut')!.classList.contains('hot')).toBe(true);
+    tiles[0].dispatchEvent(new MouseEvent('mouseleave')); f.detectChanges();
+    expect(el.querySelector('.donut')!.classList.contains('hot')).toBe(false);
   });
 });
 
@@ -110,5 +120,14 @@ describe('breeding-risk summary helpers', () => {
   it('donut slices are proportional and unreviewed findings are the light track', () => {
     expect(outcomeDonut(o({ findings: 4, correct: 1, notReviewed: 3 }))).toBe('conic-gradient(#d83a2e 0% 25%, #e3e9e5 25% 100%)');
     expect(outcomeDonut(o({}))).toBe('#e3e9e5');
+  });
+  it('a hovered tile keeps its slice in full colour and fades the others', () => {
+    expect(outcomeDonut(o({ findings: 4, correct: 1, notReviewed: 3 }), 'correct')).toBe('conic-gradient(#d83a2e 0% 25%, #e3e9e540 25% 100%)');
+    expect(outcomeDonut(o({ findings: 4, correct: 1, notReviewed: 3 }), 'notReviewed')).toBe('conic-gradient(#d83a2e40 0% 25%, #aab4ac 25% 100%)');
+  });
+  it('tiles open the page Abi approved: open work to Human Review (SPHI disputes to the Work Center), decisions to Reports', () => {
+    for (const k of ['notReviewed', 'unsure'] as const) expect(outcomeLink(k, 'PHI').link).toBe('/review');
+    expect(outcomeLink('disputed', 'PHI').link).toBe('/review'); expect(outcomeLink('disputed', 'SPHI').link).toBe('/sphi/work-center');
+    for (const k of ['correct', 'wrongClass', 'falsePositive'] as const) expect(outcomeLink(k, 'SPHI').link).toBe('/reports');
   });
 });

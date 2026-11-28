@@ -1,5 +1,6 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Tip } from './tip';
 
 /** Compact stroke-icon set (24px grid). Paths are original simple geometry, not third-party assets. */
 const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
@@ -54,9 +55,9 @@ export class Icon { name = input.required<string>(); d = () => ICONS[this.name()
 /** KPI card from the approved template: green icon tile, label, big value, note. */
 @Component({
   selector: 'ag-kpi',
-  imports: [Icon],
+  imports: [Icon, Tip],
   template: `<div class="kpi-card"><span class="tile"><ag-icon [name]="icon()" /></span>
-    <div class="txt"><small [attr.title]="label()">{{ label() }}</small><strong [class.num]="isNum()" [attr.title]="shown()">{{ shown() }}</strong><em [attr.title]="note()">{{ note() }}</em></div></div>`,
+    <div class="txt"><small [agTip]="label()">{{ label() }}</small><strong [class.num]="isNum()" [agTip]="shown()">{{ shown() }}</strong><em [agTip]="note()">{{ note() }}</em></div></div>`,
   styles: `:host { display: block; min-width: 0; }
     .kpi-card { display: flex; gap: .95rem; align-items: center; min-width: 0; height: 100%; padding: 1rem 1.15rem; border-radius: 14px;
       background: linear-gradient(180deg, #fff 55%, #f2f9f5); border: 1px solid var(--ag-line); box-shadow: var(--ag-shadow-1);

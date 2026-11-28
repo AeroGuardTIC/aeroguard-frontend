@@ -3,31 +3,13 @@ import { go, login } from './helpers';
 
 /** Revision 02: topbar search, shared controls, Missions and Flights polish. Mock mode only. */
 test.describe('ui polish revision 02', () => {
-  test('search has ONE focus ring (wrapper), the icon sits inside the field, placeholder is not clipped', async ({ page }) => {
-    await login(page, 'PHI');
-    await page.locator('#gs').focus();
-    const r = await page.evaluate(() => {
-      const i = document.querySelector('#gs') as HTMLElement, w = document.querySelector('form.search') as HTMLElement, ic = w.querySelector('ag-icon') as HTMLElement;
-      const ci = getComputedStyle(i), cw = getComputedStyle(w), bi = i.getBoundingClientRect(), bw = w.getBoundingClientRect(), bic = ic.getBoundingClientRect();
-      return { inOutline: ci.outlineStyle, inShadow: ci.boxShadow, wShadow: cw.boxShadow, wBorder: cw.borderColor, iconInside: bic.left >= bw.left && bic.right <= bi.left + parseFloat(ci.paddingLeft) + 1, h: bw.height, hi: bi.height, clipped: i.scrollWidth > i.clientWidth };
-    });
-    expect(r.inOutline).toBe('none'); expect(r.inShadow).toBe('none');
-    expect(r.wShadow).not.toBe('none'); expect(r.iconInside).toBe(true); expect(r.hi).toBeGreaterThanOrEqual(r.h - 2); expect(r.clipped).toBe(false);
-  });
-
-  test('search is keyboard operable and only searches missions (Enter navigates with the typed query)', async ({ page }) => {
-    await login(page, 'PHI');
-    await page.locator('#gs').focus(); await page.keyboard.type('canal'); await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/missions\?q=canal/);
-    await expect(page.getByRole('link', { name: 'AG-2026-017', exact: true })).toBeVisible();
-  });
+  // The two topbar-search tests were removed with the search box itself (Abi, 24 Nov 2026).
 
   for (const w of [1440, 820, 375]) test(`topbar and Missions/Flights have no overflow or clipping at ${w}px, also at 200% zoom-equivalent`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 900 }); await login(page, 'PHI');
     for (const u of ['/dashboard', '/missions', '/flights']) {
       await page.evaluate(x => { history.pushState({}, '', x); dispatchEvent(new PopStateEvent('popstate')); }, u); await page.waitForTimeout(500);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${u} overflow`).toBeLessThanOrEqual(1);
-      const box = await page.locator('form.search').boundingBox(); expect(box!.width).toBeGreaterThan(150); expect(box!.x + box!.width).toBeLessThanOrEqual(w + 1);
     }
   });
 

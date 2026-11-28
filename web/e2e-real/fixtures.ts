@@ -42,10 +42,15 @@ export async function uiLogin(page: Page, a: Account) {
   await expect(page.locator('.top h1')).toBeVisible({ timeout: 20_000 });
 }
 
+/** A mission date a week ahead: a new mission may not start in the past (Sri Lanka date; Abi, 24 Nov 2026). */
+export const futureDate = () => new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+/** Mission names are unique system-wide (Abi, 24 Nov 2026) and AeroGuard_E2E keeps rows between runs, so names get a suffix. */
+export const uniq = (name: string) => `${name} ${crypto.randomUUID().slice(0, 8)}`;
+
 /** Creates an Active mission with one Planned flight for the given PHI token. */
 export async function activeFlight(ctx: APIRequestContext, t: string, name = 'E2E mission') {
   const m = await ctx.post('/api/v1/missions', { headers: { ...bearer(t), 'Idempotency-Key': crypto.randomUUID() },
-    data: { name, locationName: 'Synthetic ward', missionDate: '2026-11-20' } });
+    data: { name: uniq(name), locationName: 'Synthetic ward', missionDate: futureDate() } });
   expect(m.status()).toBe(201);
   const mission = await m.json();
   const act = await ctx.post(`/api/v1/missions/${mission.code}/transitions`, { headers: bearer(t), data: { targetState: 'Active', expectedVersion: mission.version } });

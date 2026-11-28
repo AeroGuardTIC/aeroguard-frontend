@@ -24,12 +24,14 @@ test.describe('dashboard polish pilot', () => {
     await login(page, 'PHI');
     const strong = page.locator('.kpi-card strong').first();
     expect(await strong.evaluate(e => getComputedStyle(e).fontVariantNumeric)).toContain('tabular-nums');
-    expect(await page.locator('.kpi-card small').first().getAttribute('title')).toBeTruthy();
+    await page.locator('.kpi-card small').first().hover(); // the full label is in a styled tooltip, not a browser title
+    await expect(page.getByRole('tooltip')).toHaveText('Total missions');
   });
 
   test('buttons use specific transition properties (never "all") and give press feedback', async ({ page }) => {
     await login(page, 'PHI');
-    const btn = page.getByRole('link', { name: /Upload evidence/ });
+    const btn = page.getByRole('link', { name: /Review findings/ }); // the Quick actions buttons were removed (Abi, 24 Nov)
+    await btn.scrollIntoViewIfNeeded(); // it sits lower on the page than the old Quick actions button
     expect(await btn.evaluate(e => getComputedStyle(e).transitionProperty)).not.toMatch(/\ball\b/);
     const box = await btn.boundingBox(); await page.mouse.move(box!.x + 20, box!.y + 10); await page.mouse.down();
     await page.waitForTimeout(220);
@@ -41,7 +43,7 @@ test.describe('dashboard polish pilot', () => {
     const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 }, baseURL: 'http://localhost:4400' });
     const page = await ctx.newPage(); await login(page, 'PHI');
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ag-shift').trim())).toBe('0px');
-    const btn = page.getByRole('link', { name: /Upload evidence/ });
+    const btn = page.getByRole('link', { name: /Review findings/ }); await btn.scrollIntoViewIfNeeded();
     const box = await btn.boundingBox(); await page.mouse.move(box!.x + 20, box!.y + 10); await page.mouse.down(); await page.waitForTimeout(100);
     // identity scale (no movement) computes to either 'none' or the identity matrix
     expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(await btn.evaluate(e => getComputedStyle(e).transform));
@@ -53,8 +55,21 @@ test.describe('dashboard polish pilot', () => {
     await page.keyboard.press('Tab'); await page.keyboard.press('Tab');           // skip link, then first sidebar link
     const ring = await page.evaluate(() => { const a = document.activeElement as HTMLElement; const s = getComputedStyle(a); return { tag: a.tagName, color: s.outlineColor, width: s.outlineWidth, inSide: !!a.closest('aside') }; });
     expect(ring.inSide).toBe(true); expect(ring.color).toBe('rgb(255, 255, 255)'); expect(ring.width).toBe('2px');
-    await page.locator('#gs').focus();
-    expect(await page.locator('.search').evaluate(e => getComputedStyle(e).boxShadow)).not.toBe('none');
+    await page.locator('#scope').focus(); // the header search was removed (Abi, 24 Nov); the dashboard picker is the form control here
+    expect(await page.locator('#scope').evaluate(e => { const s = getComputedStyle(e); return s.outlineStyle !== 'none' || s.boxShadow !== 'none'; })).toBe(true);
+  });
+
+  test('with one mission picked, Not reviewed opens its flight review (one flight) or its flight list (several) (Thikal, 25 Nov)', async ({ page }) => {
+    await login(page, 'PHI');
+    await page.locator('#scope').selectOption('code:AG-2026-016');
+    await page.locator('.tiles a', { hasText: 'Not reviewed' }).click();
+    await expect(page).toHaveURL(/\/flights\/AG-FLT-033\/review$/);
+    await page.goBack(); // replaceUrl: Back returns to the dashboard, not to the picker
+    await expect(page).toHaveURL(/\/$|\/dashboard/);
+    await page.locator('#scope').selectOption('code:AG-2026-017');
+    await page.locator('.tiles a', { hasText: 'Not reviewed' }).click();
+    await expect(page).toHaveURL(/\/review\?mission=AG-2026-017$/);
+    await expect(page.getByRole('heading', { name: /Flights in AG-2026-017/ })).toBeVisible();
   });
 
   test('status pills keep their text and add a dot cue; spacing around the MOCK note is not cramped', async ({ page }) => {
