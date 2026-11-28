@@ -26,7 +26,7 @@ import { Icon } from '../shared/ui';
       </div>
     </dialog>`,
   styles: `dialog { padding: 0; border: 1px solid var(--ag-border); border-radius: 20px; width: min(600px, 94vw); overflow: hidden; }
-    header { display: flex; gap: 1rem; align-items: center; padding: 1.1rem 1.4rem; color: #fff; background: linear-gradient(100deg, #0b4a30, #1f9d52); h2 { margin: 0; font-size: 24px; } small { opacity: .9; } }
+    header { display: flex; gap: 1rem; align-items: center; padding: 1.1rem 1.4rem; color: #fff; background: #0b4a30; h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; } small { opacity: .9; } }
     .key { background: rgb(255 255 255 / 15%); border: 2px solid #fff; border-radius: 14px; width: 54px; height: 54px; display: grid; place-items: center; font-size: 28px; flex: none; } .x { margin-left: auto; background: none; border: 0; color: #fff; font-size: 22px; cursor: pointer; min-width: 44px; min-height: 44px; }
     .body { padding: 1.2rem 1.4rem 1rem; display: grid; gap: .4rem; } .done { display: flex; align-items: center; gap: .5rem; margin: 0; color: var(--ag-success); font-weight: 700; font-size: 13px; }
     .sec { display: flex; gap: .4rem; align-items: center; input { flex: 1; font-family: monospace; font-size: 17px; letter-spacing: .06em; } }

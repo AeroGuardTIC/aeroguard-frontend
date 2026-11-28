@@ -25,7 +25,7 @@ import { Hero, MockNote, Panel } from '../shared/ui';
       </app-state>
     </ag-panel>
     <ag-panel title="Read access policy" tag="Read-only"><div class="list-rows"><div><span><b>Current mission readers only</b><small>Owner, supervising SPHI, and current Editor/Viewer grants. A revoked grant loses access at once.</small></span></div><div><span><b>Sensitive fields redacted</b><small>No reasons, file hashes, private paths, credentials or unrelated data.</small></span></div></div></ag-panel>`,
-  styles: `.muted { color: var(--ag-muted); font-size: 12px; margin: .6rem 0 0; } small { display: block; color: var(--ag-muted); }`,
+  styles: `.muted { color: var(--ag-muted); font-size: 13px; margin: .6rem 0 0; } small { display: block; color: var(--ag-muted); }`,
 })
 export class MissionActivity {
   api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!;

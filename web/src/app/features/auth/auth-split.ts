@@ -46,6 +46,16 @@ import { Icon } from '../shared/ui';
     .steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0; margin: 3.4rem 0 1rem; li { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; justify-content: center; min-width: 0; text-align: center; overflow-wrap: anywhere; background: #eef1ef; border: 1px solid var(--ag-border); border-radius: 8px; padding: .4rem; font-size: 12px; font-weight: 600; color: var(--ag-muted); }
       li.on { background: var(--ag-primary-soft); border-color: var(--ag-primary); color: var(--ag-primary-hover); } li.done { color: var(--ag-success); } li span { background: #fff; border: 1px solid var(--ag-border); border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; font-size: 11px; } }
     .dev { position: fixed; bottom: 8px; left: 8px; z-index: 5; p { margin: 0; } }
+    /* Revision 04 (25 Nov): upright display type (Segoe UI has no true italic, so the slant looked synthetic), one radius scale,
+       calm tags and a flat panel ground. Layout, copy and imagery unchanged. */
+    h1 { font-style: normal; font-weight: 750; letter-spacing: -.025em; line-height: 1.06; } em { font-style: normal; }
+    .tagline { font-size: 15px; letter-spacing: .02em; color: #cfe6d8; }
+    .lead { font-size: 15.5px; line-height: 1.6; border-left-width: 3px; }
+    .feat li { border-color: rgb(255 255 255 / 22%); border-radius: 999px; padding: .35rem .85rem; font-size: 13px; background: rgb(255 255 255 / 6%); }
+    .panel { background: #f4f8f5; } .box { border-radius: 16px; border-color: var(--ag-line); box-shadow: 0 1px 2px rgb(16 56 38 / 5%), 0 16px 40px rgb(16 56 38 / 8%); padding: 2.25rem; }
+    .hex { width: 56px; height: 63px; font-size: 26px; background: var(--ag-primary); }
+    .bar { font-size: 13px; } .tags { opacity: .75; }
+    .steps li { font-size: 13px; } .steps li span { font-size: 12px; }
     @media (max-width: 860px) { .split { grid-template-columns: 1fr; } .hero { padding: 1.5rem 1.25rem; min-height: 220px; } .txt { max-width: 62%; } .art { width: 40%; } .lead, .feat, .tags, .ver { display: none; } .bar { gap: .75rem; } .hex { width: 48px; height: 54px; font-size: 22px; } .steps { margin-top: 2.8rem; } .panel { padding: 1rem; } .box { padding: 1.25rem; } .bar { flex-wrap: wrap; } .brand { font-size: 18px; } }`,
 })
 export class AuthSplit {

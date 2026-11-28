@@ -15,6 +15,7 @@ import { PhiDirectory } from './features/admin/phi-directory';
 import { Upload } from './features/evidence/upload';
 import { FIRST_CARDS, PickFlight, orderMissions } from './features/evidence/pick-flight';
 import { Missions } from './features/missions/missions';
+import { MissionFlights } from './features/missions/mission-flights';
 import { MissionShares } from './features/missions/mission-shares';
 import { Reports } from './features/reports/reports';
 import { Analytics, pct } from './features/reports/analytics';
@@ -148,6 +149,22 @@ describe('flight picker: mission cards', () => {
     expect(f.nativeElement.querySelector('.pick-row').getAttribute('href')).toContain('/flights/AG-FLT-034/media');
     c.reset(); await settle(f); expect(f.nativeElement.querySelectorAll('.mcard').length).toBeGreaterThan(0);
   });
+  it('Flights page: Add flight opens the existing flight records page of the chosen mission; not for Viewers, not on the other pickers (mock)', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), pickRoute('flights')] });
+    const f = TestBed.createComponent(PickFlight); await settle(f); const c = f.componentInstance;
+    expect(f.nativeElement.querySelector('a.add')).toBeNull(); // step 1: no mission chosen yet
+    ([...f.nativeElement.querySelectorAll('.mcard')] as HTMLButtonElement[]).find(b => b.textContent!.includes('AG-2026-017'))!.click(); await settle(f);
+    const add = f.nativeElement.querySelector('a.add') as HTMLAnchorElement;
+    expect(add.getAttribute('href')).toBe('/missions/AG-2026-017/flights?add=1');
+    expect(add.getAttribute('aria-label')).toBe('Add a flight to mission AG-2026-017');
+    c.mission.set({ ...c.mission()!, access: 'VIEWER' }); f.detectChanges();
+    expect(f.nativeElement.querySelector('a.add')).toBeNull();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), pickRoute('media')] });
+    const g = TestBed.createComponent(PickFlight); await settle(g);
+    ([...g.nativeElement.querySelectorAll('.mcard')] as HTMLButtonElement[]).find(b => b.textContent!.includes('AG-2026-017'))!.click(); await settle(g);
+    expect(g.nativeElement.querySelector('a.add')).toBeNull();
+  });
   it('a dashboard deep link (?mission=) opens a single flight straight away, or step 2 when the mission has several (mock)', async () => {
     TestBed.configureTestingModule({ providers: [...mockProviders(), pickRoute('review', 'AG-2026-016')] });
     const calls: unknown[][] = []; TestBed.inject(Router).navigate = ((...a: unknown[]) => (calls.push(a), Promise.resolve(true))) as never;
@@ -157,6 +174,26 @@ describe('flight picker: mission cards', () => {
     TestBed.configureTestingModule({ providers: [...mockProviders(), pickRoute('review', 'AG-2026-017')] });
     const f = TestBed.createComponent(PickFlight); await settle(f);
     expect(text(f)).toContain('Flights in AG-2026-017'); expect(f.nativeElement.querySelectorAll('.pick-row').length).toBe(2);
+  });
+});
+
+describe('Add flight from the Flights page (?add=1)', () => {
+  const addRoute = (code: string) => ({ provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => code }, queryParamMap: { get: (k: string) => (k === 'add' ? '1' : null) }, data: {} } } });
+  async function open(code: string) {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), addRoute(code)] });
+    const calls: unknown[][] = []; TestBed.inject(Router).navigate = ((...a: unknown[]) => (calls.push(a), Promise.resolve(true))) as never;
+    const f = TestBed.createComponent(MissionFlights); await settle(f);
+    return { dialog: f.nativeElement.querySelector('dialog[aria-labelledby=af-t]') as HTMLDialogElement, calls };
+  }
+  it('opens the existing Add flight record dialog for an editor and drops the parameter (mock)', async () => {
+    const { dialog, calls } = await open('AG-2026-017');
+    expect(dialog.open || dialog.hasAttribute('open')).toBe(true);
+    expect((calls[0][1] as { queryParams: unknown; replaceUrl: boolean })).toMatchObject({ queryParams: { add: null }, replaceUrl: true });
+  });
+  it('does not open it for a Viewer; the page shows its read-only note instead (mock)', async () => {
+    const { dialog, calls } = await open('AG-2026-016');
+    expect(dialog.open || dialog.hasAttribute('open')).toBe(false);
+    expect(calls.length).toBe(1);
   });
 });
 

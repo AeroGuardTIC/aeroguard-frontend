@@ -48,7 +48,7 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
         </ag-panel>
       }
     </app-state>`,
-  styles: `.grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .75rem; } figure { margin: 0; font-size: 12px; }
+  styles: `.grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .75rem; } figure { margin: 0; font-size: 13px; }
     .mc { display: grid; gap: .3rem; text-align: left; background: #fff; border: 1px solid var(--ag-border); border-radius: 12px; padding: .75rem; cursor: pointer; font: inherit; ag-icon { font-size: 24px; color: var(--ag-primary); } } .mc.sel { border-color: var(--ag-primary); background: var(--ag-primary-soft); }
     dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .4rem 1rem; margin: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }`,
 })

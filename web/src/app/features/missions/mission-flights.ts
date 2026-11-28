@@ -1,5 +1,5 @@
 import { Component, ElementRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
@@ -80,8 +80,8 @@ export const FLIGHT_NEXT: Record<string, string> = {
     .selbtn:active { transform: scale(var(--ag-press)); } .selbtn[aria-pressed='true'] { background: var(--ag-primary); border-color: var(--ag-primary); color: #fff; }
     .sel-table th, .sel-table td { padding-inline: .55rem; } .sel-table td:first-child { white-space: nowrap; } .selbtn { padding: 0 .6rem; }
     .none { text-align: center; color: var(--ag-muted); padding: 1.5rem; } td .pill { margin-left: .4rem; }
-    .fname { display: block; max-width: 16rem; white-space: normal; overflow-wrap: anywhere; color: var(--ag-muted); font-size: 12.5px; font-weight: 600; }
-    dialog small { display: block; color: var(--ag-muted); font-size: 12px; margin-top: .2rem; }
+    .fname { display: block; max-width: 16rem; white-space: normal; overflow-wrap: anywhere; color: var(--ag-muted); font-size: 13px; font-weight: 600; }
+    dialog small { display: block; color: var(--ag-muted); font-size: 13px; margin-top: .2rem; }
     dialog { width: min(480px, 92vw); } dialog h2 { margin-top: 0; } .hint { color: var(--ag-muted); font-size: 14px; margin: 0 0 .5rem; } dialog .acts { justify-content: flex-end; margin: 1rem 0 0; }`,
 })
 export class MissionFlights {
@@ -92,6 +92,19 @@ export class MissionFlights {
   query = signal(''); sel = signal<FlightDto | null>(null); done = signal(''); derr = signal(''); busy = signal(false); cnt = signal(0);
   private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
   denied = () => !!this.mis.data() && !canEditMission(this.mis.data());
+  /**
+   * `?add=1` (the Flights page's Add flight button): open the existing Add flight record dialog once the caller's access
+   * is known, for editors only, then drop the parameter so a reload or Back does not reopen it (same component instance).
+   */
+  private route = inject(ActivatedRoute); private router = inject(Router); private addDone = false;
+  private dlgReady = viewChild<ElementRef<HTMLDialogElement>>('dlg');
+  private addOnOpen = effect(() => {
+    const m = this.mis.data(), ready = !!this.dlgReady(); // re-runs when the access or the dialog element arrives
+    if (!m || !ready || this.addDone || this.route.snapshot.queryParamMap?.get('add') !== '1') return;
+    this.addDone = true;
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { add: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    if (canEditMission(m)) untracked(() => this.openAdd());
+  });
   private isSphi = inject(AuthService).role() === 'SPHI';
   ask = signal(false); fmsg = signal(''); fok = signal(true);
   canClose = () => canManageMission(this.mis.data());

@@ -5,7 +5,7 @@ export const ROLE_LABEL: Record<Role, string> = { SA: 'Super Admin', SPHI: 'SPHI
 export function roleFromKey(key: string): Role | null { return key === 'SUPER_ADMIN' ? 'SA' : key === 'SPH' ? 'SPHI' : key === 'PHI' ? 'PHI' : null; }
 
 /** mustChangePassword: signed in with a temporary password; only the password-change dialog is available. */
-export interface User { uid: string; displayName: string; role: Role; mustChangePassword?: boolean; email?: string | null }
+export interface User { uid: string; displayName: string; role: Role; mustChangePassword?: boolean; email?: string | null; /** As sent in the login/refresh profile (ACTIVE, DISABLED); display only. */ accountStatus?: string }
 export interface Session { accessToken: string; user: User }
 export interface UserProfileDto { publicUid: string; roleKey: string; displayName: string; accountStatus: string; mustChangePassword?: boolean; email?: string | null }
 export interface AuthResponseDto { accessToken: string; accessTokenExpiresAtUtc: string; tokenType: string; user: UserProfileDto }
