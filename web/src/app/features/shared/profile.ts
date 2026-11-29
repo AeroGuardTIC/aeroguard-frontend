@@ -4,44 +4,65 @@ import { AuthService } from '../../core/auth.service';
 import { problemText } from '../../core/load';
 import { ROLE_LABEL } from '../../core/models';
 import { PW_MAX, PW_MIN, passwordsMatch } from '../auth/first-login';
-import { initials } from '../../shell/shell';
+import { RoleIdentity } from './role-identity';
 import { Hero, Icon, Panel } from './ui';
 
 /** Profile & security. Identity comes from the signed-in session; the password change goes to POST /auth/password. */
 @Component({
   selector: 'app-profile',
-  imports: [ReactiveFormsModule, Hero, Panel, Icon],
+  imports: [ReactiveFormsModule, Hero, Panel, Icon, RoleIdentity],
   template: `
     <ag-hero eyebrow="Account · Privacy & access" title="My Profile & Security" sub="Your permanent UserID stays the same across any authorized role change." [tag]="role() + ' profile'" />
-    <div class="split3 two">
+    <div class="two">
       <ag-panel title="Personal information" tag="Identity from authorized session">
-        <div class="id"><span class="av" aria-hidden="true">{{ ini() }}</span><span><b>{{ auth.user()?.displayName }}</b><br><small>{{ label() }}</small><br><span class="pill">ACTIVE</span> <span class="pill info">UID: {{ auth.user()?.uid }}</span></span></div>
-        <dl><dt>Account UID (permanent)</dt><dd>{{ auth.user()?.uid }}</dd><dt>Role</dt><dd>{{ label() }}</dd></dl>
+        @if (auth.role(); as r) { <ag-role-identity class="band" [role]="r" size="lg" [name]="auth.user()?.displayName ?? ''" [label]="label()" /> }
+        <!-- Each fact once: the role is in the band above; UserID and status here. -->
+        <dl class="facts">
+          <div><dt>UserID (permanent)</dt><dd class="mono">{{ auth.user()?.uid }}</dd></div>
+          @if (status()) { <div><dt>Account status</dt><dd><span class="pill" [class.bad]="status() !== 'Active'">{{ status() }}</span></dd></div> }
+        </dl>
         <p class="note-box"><ag-icon name="info" /><span>Name and email changes are not available in this build.</span></p>
       </ag-panel>
       <ag-panel title="Password & security" tag="Protected" tone="blue">
         <form [formGroup]="f" (ngSubmit)="submit()" novalidate>
-          <label for="cur">Current password</label><input id="cur" [type]="show() ? 'text' : 'password'" formControlName="cur" autocomplete="current-password" />
-          <label for="nw">New password</label><input id="nw" [type]="show() ? 'text' : 'password'" formControlName="next" autocomplete="new-password" />
-          <label for="cf">Confirm new password</label><input id="cf" [type]="show() ? 'text' : 'password'" formControlName="confirm" autocomplete="new-password" />
-          <button type="button" class="rowbtn" (click)="show.set(!show())" [attr.aria-pressed]="show()">{{ show() ? 'Hide' : 'Show' }} passwords</button>
-          <p class="hint">{{ min }}–{{ max }} characters. Never share credentials or tokens.</p>
+          <div class="fld"><label for="cur">Current password</label><input id="cur" [type]="show() ? 'text' : 'password'" formControlName="cur" autocomplete="current-password" /></div>
+          <div class="fld"><label for="nw">New password</label><input id="nw" [type]="show() ? 'text' : 'password'" formControlName="next" autocomplete="new-password" aria-describedby="pw-req" />
+            <p class="hint" id="pw-req">{{ min }}–{{ max }} characters. Never share credentials or tokens.</p></div>
+          <div class="fld"><label for="cf">Confirm new password</label><input id="cf" [type]="show() ? 'text' : 'password'" formControlName="confirm" autocomplete="new-password" /></div>
+          <button type="button" class="rowbtn eye" (click)="show.set(!show())" [attr.aria-pressed]="show()"><ag-icon [name]="show() ? 'eyeOff' : 'eye'" />{{ show() ? 'Hide' : 'Show' }} passwords</button>
           @if (err()) { <p class="err" role="alert">{{ err() }}</p> }
           @if (info()) { <p class="note-box" role="status">{{ info() }}</p> }
-          <p><button class="btn" type="submit" [disabled]="busy()"><ag-icon name="key" /> {{ busy() ? 'Updating…' : 'Update password' }}</button></p>
+          <div class="submit"><button class="btn" type="submit" [disabled]="busy()"><ag-icon name="key" /> {{ busy() ? 'Updating…' : 'Update password' }}</button></div>
         </form>
       </ag-panel>
     </div>
-    <ag-panel title="Privacy & data access"><div class="split3"><span><b>Role-aware access</b><br><small>You can open only the resources your role and grants allow.</small></span><span><b>Private evidence</b><br><small>Images and reports require authorized access; storage paths are never exposed.</small></span><span><b>Need assistance?</b><br><small>Contact your supervisor or Super Admin.</small></span></div></ag-panel>`,
-  styles: `.id { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; } .av { background: linear-gradient(145deg, #2faa63, var(--ag-primary)); color: #fff; border-radius: 16px; width: 72px; height: 72px; display: grid; place-items: center; font-size: 24px; font-weight: 700; }
-    .two { grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } } /* Sessions panel removed (Abi, 24 Nov); Sign out stays in the account menu */
-    dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .4rem 1rem; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; } .hint { font-size: 12px; color: var(--ag-muted); }`,
+    <ag-panel title="Privacy & data access"><ul class="privacy">
+      <li><span class="tile-ico"><ag-icon name="shield" /></span><span><b>Role-aware access</b><small>You can open only the resources your role and grants allow.</small></span></li>
+      <li><span class="tile-ico"><ag-icon name="fileLock" /></span><span><b>Private evidence</b><small>Images and reports require authorized access; storage paths are never exposed.</small></span></li>
+      <li><span class="tile-ico"><ag-icon name="support" /></span><span><b>Need assistance?</b><small>Contact your supervisor or Super Admin.</small></span></li>
+    </ul></ag-panel>`,
+  styles: `/* Final Profile & Security refinement (25 Nov): compact band, each fact once, natural card heights, form rhythm, icons. */
+    .two { display: grid; gap: var(--ag-s-4); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; @media (max-width: 1199px) { grid-template-columns: 1fr; } } /* Sessions panel removed (Abi, 24 Nov); Sign out stays in the account menu */
+    .band { display: flex; margin: 0 0 .9rem; }
+    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem 1.25rem; margin: 0 0 .9rem; padding: 0 .1rem;
+      div { display: grid; gap: .2rem; align-content: start; min-width: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; } }
+    .mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+    .note-box { margin: 0; }
+    form { display: grid; gap: .9rem; } .fld { display: grid; gap: .3rem; label { margin: 0; } }
+    .hint { margin: .1rem 0 0; font-size: 13px; color: var(--ag-muted); line-height: 1.45; }
+    .eye { justify-self: start; display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; margin: -.2rem 0 0 -.55rem; ag-icon { font-size: 17px; } }
+    .err, form > .note-box { margin: 0; }
+    .submit { display: flex; padding-top: .9rem; border-top: 1px solid var(--ag-line); @media (max-width: 560px) { .btn { width: 100%; justify-content: center; } } }
+    .privacy { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); @media (max-width: 900px) { grid-template-columns: 1fr; }
+      li { display: flex; gap: .75rem; align-items: flex-start; min-width: 0; } .tile-ico { width: 34px; height: 34px; font-size: 17px; }
+      b { display: block; font-size: 14px; } small { display: block; margin-top: .15rem; color: var(--ag-muted); font-size: 13px; line-height: 1.45; } }`,
 })
 export class Profile {
   auth = inject(AuthService); private fb = inject(FormBuilder); min = PW_MIN; max = PW_MAX;
   role = computed(() => this.auth.role() ?? '');
   label = computed(() => (this.auth.role() ? ROLE_LABEL[this.auth.role()!] : ''));
-  ini = computed(() => initials(this.auth.user()?.displayName ?? ''));
+  /** Account status from the signed-in session (ACTIVE → Active); nothing is shown if the session did not include it. */
+  status = computed(() => { const v = this.auth.user()?.accountStatus; return v ? v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ') : ''; });
   show = signal(false); err = signal(''); info = signal('');
   f = this.fb.nonNullable.group({ cur: ['', Validators.required], next: ['', [Validators.required, Validators.minLength(PW_MIN), Validators.maxLength(PW_MAX)]], confirm: ['', Validators.required] }, { validators: passwordsMatch });
   busy = signal(false);

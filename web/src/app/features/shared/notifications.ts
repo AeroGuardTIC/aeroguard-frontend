@@ -21,7 +21,7 @@ import { Hero, Icon, MockNote, Panel } from './ui';
           @if (!x.read) { <button class="chipbtn" type="button" (click)="svc.markRead(x.id)">Mark read</button> }</span></span></div> }</div>
       </app-state>
     </ag-panel>`,
-  styles: `.nacts { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .15rem; } .nacts .chipbtn { min-height: 32px; font-size: 12.5px; } .muted { color: var(--ag-muted); font-size: 13px; }`,
+  styles: `.nacts { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .15rem; } .nacts .chipbtn { min-height: 32px; font-size: 13px; } .muted { color: var(--ag-muted); font-size: 13px; }`,
 })
 export class Notifications {
   api = inject(DataApi); svc = inject(NotificationsService); private auth = inject(AuthService);

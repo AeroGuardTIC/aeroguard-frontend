@@ -28,7 +28,7 @@ export function readCsrf(cookies: string = document.cookie): string {
 export function toSession(r: AuthResponseDto): Session {
   const role = roleFromKey(r.user.roleKey);
   if (!role) throw { status: 401, code: 'UNKNOWN_ROLE' };
-  return { accessToken: r.accessToken, user: { uid: r.user.publicUid, displayName: r.user.displayName, role, mustChangePassword: r.user.mustChangePassword === true, email: r.user.email ?? null } };
+  return { accessToken: r.accessToken, user: { uid: r.user.publicUid, displayName: r.user.displayName, role, mustChangePassword: r.user.mustChangePassword === true, email: r.user.email ?? null, accountStatus: r.user.accountStatus } };
 }
 
 /** Real adapter: POST /api/v1/auth/{login,refresh,logout,first-login} per AuthController (BE-1). Refresh token is an HttpOnly cookie. */

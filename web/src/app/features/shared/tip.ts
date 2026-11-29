@@ -32,7 +32,8 @@ export class Tip implements OnDestroy {
       this.el.id = this.id; this.el.className = 'ag-tip'; this.el.setAttribute('role', 'tooltip');
       this.el.addEventListener('mouseenter', () => clearTimeout(this.timer));
       this.el.addEventListener('mouseleave', () => this.hideSoon());
-      document.body.append(this.el);
+      // Inside the page's <main> landmark (axe "region"); it is position: fixed, so it renders in the same place.
+      (document.querySelector('main') ?? document.body).append(this.el);
       addEventListener('scroll', this.onScroll, true);
     }
     this.el.textContent = text;

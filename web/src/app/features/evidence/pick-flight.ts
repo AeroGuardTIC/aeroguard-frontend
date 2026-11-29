@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
-import { FlightDto, MissionDto } from '../../core/models';
+import { FlightDto, MissionDto, canEditMission } from '../../core/models';
 import { stateTone } from '../missions/missions';
 import { Hero, Icon, MockNote, Panel } from '../shared/ui';
 import { StateView } from '../shared/state';
@@ -48,9 +48,11 @@ export const FIRST_CARDS = 9;
           @if (flights() === null) {
             <p class="muted-note" role="status">Loading flights…</p>
           } @else if (!flights()!.length) {
-            <div class="empty-state"><span class="tile-ico"><ag-icon name="flights" /></span><h2>No flights in {{ mission()!.code }} yet</h2><p>This mission has no flight records.</p><a class="btn outline" [routerLink]="['/missions', mission()!.code, 'flights']"><ag-icon name="plus" /> Add a flight</a></div>
+            <div class="empty-state"><span class="tile-ico"><ag-icon name="flights" /></span><h2>No flights in {{ mission()!.code }} yet</h2><p>This mission has no flight records.</p><a class="btn outline" [routerLink]="['/missions', mission()!.code, 'flights']" [queryParams]="{ add: 1 }"><ag-icon name="plus" /> Add a flight</a></div>
           } @else {
-            <h2 class="sec">Flights in {{ mission()!.code }} <span class="pill info">{{ flights()!.length }}</span></h2>
+            <div class="sechead"><h2 class="sec">Flights in {{ mission()!.code }} <span class="pill info">{{ flights()!.length }}</span></h2>
+              <!-- Flights page only. Opens the mission's flight records page with ?add=1, which opens its existing Add flight record dialog at once; Viewers cannot add. -->
+              @if (d['to'] === 'flights' && canEdit(mission())) { <a class="btn sm add" [routerLink]="['/missions', mission()!.code, 'flights']" [queryParams]="{ add: 1 }" [attr.aria-label]="'Add a flight to mission ' + mission()!.code"><ag-icon name="plus" /> Add flight</a> }</div>
             <div class="list-grid">@for (f of flights(); track f.code) {
               <a class="pick-row" [routerLink]="target(f)" [attr.aria-label]="'Open ' + d['t'] + ' for flight ' + f.code + (f.name ? ', ' + f.name : '')"><span class="tile-ico"><ag-icon name="flights" /></span>
                 <span class="grow"><b>{{ f.code }} <span class="pill">{{ f.state }}</span></b>@if (f.name) { <small>{{ f.name }}</small> }</span><span class="go">Open {{ d['t'] }} <ag-icon name="arrow" /></span></a> }</div>
@@ -58,7 +60,9 @@ export const FIRST_CARDS = 9;
         </div>
       }
     </ag-panel>`,
-  styles: `.gap { margin-top: var(--ag-s-4); } .sec { font-size: 15px; display: flex; align-items: center; gap: .5rem; margin: 0 0 var(--ag-s-3); }
+  styles: `.gap { margin-top: var(--ag-s-4); } .sec { font-size: 15px; display: flex; align-items: center; gap: .5rem; margin: 0; }
+    .sechead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; margin: 0 0 var(--ag-s-3); }
+    .add { flex: none; } @media (max-width: 560px) { .add { min-height: 44px; } }
     .find { max-width: 520px; margin: 0 0 var(--ag-s-3); label { margin-top: 0; } }
     input[type=search]::-webkit-search-cancel-button { cursor: pointer; }
     .hint { color: var(--ag-muted); font-size: 14px; margin: 0 0 var(--ag-s-3); }
@@ -75,7 +79,7 @@ export const FIRST_CARDS = 9;
       .grow { flex: 1 1 14rem; min-width: 0; display: grid; } small { color: var(--ag-muted); font-size: 13px; } }`,
 })
 export class PickFlight {
-  api = inject(DataApi); d = inject(ActivatedRoute).snapshot.data; tone = stateTone;
+  api = inject(DataApi); d = inject(ActivatedRoute).snapshot.data; tone = stateTone; canEdit = canEditMission;
   search = signal('');
   // shortcut: the newest 50 matching missions (the API allows page sizes 20/50/100); the search box reaches older ones.
   m = loader(() => this.api.missions(this.search(), '', 1, 50));

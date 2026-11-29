@@ -31,7 +31,10 @@ import { Icon } from '../shared/ui';
     .welcome { font-size: 26px; margin: 0; span { display: block; font-size: 46px; font-style: italic; color: var(--ag-primary); } } .sub { color: var(--ag-muted); margin: 0 0 1.25rem; }
     .fld { position: relative; ag-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ag-primary); font-size: 20px; pointer-events: none; } input { padding-left: 42px; } } .pw { position: relative; } .eye { position: absolute; right: 8px; top: 6px; min-height: 32px; border: 0; background: none; color: var(--ag-primary); font-weight: 600; cursor: pointer; }
     .forgot { display: block; text-align: right; margin: .5rem 0 1rem; color: var(--ag-primary); font-weight: 600; }
-    .signin { width: 100%; justify-content: center; font-size: 18px; border-radius: 999px; min-height: 52px; }
+    .signin { width: 100%; justify-content: center; font-size: 16px; min-height: 48px; }
+    /* Revision 04: upright brand word (no synthetic italic), 13px labels from the global scale */
+    .welcome { font-size: 20px; font-weight: 600; color: var(--ag-ink-2, #33423a); letter-spacing: -.01em; span { font-size: 40px; font-style: normal; font-weight: 750; letter-spacing: -.03em; line-height: 1.1; margin-top: .1rem; } }
+    .sub { font-size: 15px; } h3 { font-size: 15px; font-weight: 650; margin: .25rem 0 .25rem; }
     .demo { margin-top: 1rem; white-space: normal; }`,
 })
 export class LoginPage {

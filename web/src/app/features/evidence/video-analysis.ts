@@ -25,7 +25,7 @@ const MAX_FRAMES = 600; // backend AiInference:MaxSelection default
       }</div>`,
   styles: `.bf { position: relative; width: 100%; border-radius: 8px; overflow: hidden; background: linear-gradient(135deg, #2f7d46, #98c9a2); }
     img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    .ph { position: absolute; left: .5rem; bottom: .4rem; font-size: 11px; color: #fff; background: rgb(0 0 0 / 45%); padding: .1rem .4rem; border-radius: 6px; }
+    .ph { position: absolute; left: .5rem; bottom: .4rem; font-size: 12.5px; color: #fff; background: rgb(0 0 0 / 45%); padding: .1rem .4rem; border-radius: 6px; }
     .box { position: absolute; border: 2px solid; border-radius: 2px; } em { position: absolute; left: -2px; top: -1.35em; font: 600 11px/1.3 inherit; font-style: normal; color: #fff; padding: 0 .3rem; border-radius: 3px; white-space: nowrap; }`,
 })
 export class BoxedFrame {
@@ -175,7 +175,7 @@ export class BoxedFrame {
     .timeline { margin-top: .6rem; } .track { position: relative; height: 28px; background: var(--ag-primary-soft); border-radius: 6px; }
     .mark { position: absolute; top: 2px; height: 24px; min-width: 8px; border: 0; border-radius: 3px; padding: 0; cursor: pointer; } .mark.on { outline: 2px solid #111; outline-offset: 1px; }
     .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #111; pointer-events: none; }
-    .ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--ag-muted); }
+    .ticks { display: flex; justify-content: space-between; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--ag-muted); }
     .controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .6rem; }
     .filters { display: grid; gap: .3rem; margin-bottom: .6rem; } .filters input[type=range] { min-height: 0; padding: 0; }
     .list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; max-height: 62vh; overflow: auto; }
@@ -186,7 +186,7 @@ export class BoxedFrame {
     dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: 0; align-content: start; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }
     .review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; } @media (max-width: 760px) { .review { grid-template-columns: 1fr; } }
     fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: 0 0 .6rem; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; }
-    .hint { font-size: 12px; color: var(--ag-muted); } h3 { margin: 0 0 .4rem; font-size: 15px; }
+    .hint { font-size: 13px; color: var(--ag-muted); } h3 { margin: 0 0 .4rem; font-size: 15px; }
     .hist { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; } .hist li { display: grid; gap: .1rem; background: #f3f8f4; border: 1px solid var(--ag-border); border-radius: 8px; padding: .4rem .6rem; }
     .hist li.old { opacity: .7; } .hist small { color: var(--ag-muted); }`,
 })

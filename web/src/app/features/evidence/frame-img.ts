@@ -11,7 +11,7 @@ import { DataApi } from '../../core/data.api';
       @if (url()) { <img [src]="url()" [alt]="alt()" /> } @else { <span class="ph">No preview image{{ api.isMock ? ' (synthetic placeholder)' : '' }}</span> }
       <ng-content /></div>`,
   styles: `.f { position: relative; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg, #2f7d46, #98c9a2); } img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .ph { position: absolute; left: .6rem; bottom: .5rem; font-size: 11px; color: #fff; background: rgb(0 0 0 / 45%); padding: .1rem .5rem; border-radius: 6px; }`,
+    .ph { position: absolute; left: .6rem; bottom: .5rem; font-size: 12.5px; color: #fff; background: rgb(0 0 0 / 45%); padding: .1rem .5rem; border-radius: 6px; }`,
 })
 export class FrameImg {
   api = inject(DataApi); frameId = input.required<string>(); alt = input('Frame');
