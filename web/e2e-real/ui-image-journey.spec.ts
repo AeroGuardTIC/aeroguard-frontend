@@ -5,9 +5,10 @@ import { MEDIA_DIR, activeFlight, api, run, token, uiLogin } from './fixtures';
 
 /**
  * The main workflow end to end on a still image (handover acceptance: upload → inference → human review → report):
- * upload → AI (MOCK) → Human Review → flight Reviewed (system-derived) → flight Completed → FINAL PDF → mission Completed.
+ * upload → AI (MOCK) → Human Review → flight Reviewed (system-derived) → flight Completed → DRAFT PDF → mission Completed.
+ * C-04 4.3 (Abi, 27 Nov): MOCK output is DRAFT only, so this run checks that FINAL stays locked; FINAL needs non-MOCK AI.
  */
-test('PHI takes an image from upload to a FINAL inspection report and a completed mission', async ({ page }) => {
+test('PHI takes an image from upload to a DRAFT inspection report (FINAL locked for MOCK) and a completed mission', async ({ page }) => {
   test.setTimeout(180_000);
   const r = run();
   // Mission + flight through the API (the UI path is covered by the video journey); the UI sign-in below ends this session.
@@ -48,13 +49,14 @@ test('PHI takes an image from upload to a FINAL inspection report and a complete
   await page.getByRole('dialog').getByRole('button', { name: 'Complete flight' }).click();
   await expect(page.getByText(`Flight ${flight.code} completed.`)).toBeVisible();
 
-  // FINAL inspection report: readiness from the server, immutable PDF version.
+  // Inspection report: every finding is reviewed, but the server keeps FINAL locked because the AI output is MOCK.
   await page.goto('/reports');
   await page.locator('#ms').selectOption(mission.code);
-  await expect(page.getByText('FINAL is ready.')).toBeVisible();
-  await page.getByRole('button', { name: /Generate FINAL report/ }).click();
+  await expect(page.getByText('FINAL is not ready.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Generate FINAL report/ })).toBeDisabled();
+  await page.getByRole('button', { name: /Generate DRAFT report/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Generate' }).click();
-  await expect(page.getByText(`FINAL ${mission.code}-R01 created.`)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(`DRAFT ${mission.code}-R01 created.`)).toBeVisible({ timeout: 60_000 });
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: /Download PDF/ }).first().click();
   const file = await dl;
