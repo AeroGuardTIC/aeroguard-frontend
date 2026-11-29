@@ -377,3 +377,23 @@ describe('one-time credential dialog', () => {
     expect(text(f)).toContain('not a real credential'); expect(text(f)).toContain('No copy stored in the browser');
   });
 });
+
+describe('Add flight: the chosen flight site is sent with the flight (migration #9 / D1)', () => {
+  async function page() {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'AG-2026-017' }, queryParamMap: { get: () => null }, data: {} } } }] });
+    const f = TestBed.createComponent(MissionFlights); await settle(f);
+    const sent: unknown[][] = [];
+    (TestBed.inject(DataApi) as { createFlight: unknown }).createFlight = (...a: unknown[]) => (sent.push(a), of());
+    return { c: f.componentInstance, sent };
+  }
+  it('a chosen site goes as a GEOCODER location rounded to 6 decimals; no site sends null', async () => {
+    const { c, sent } = await page();
+    c.site.set({ name: 'Nallur', label: 'Nallur, Jaffna District', lat: 9.67456789, lon: 80.02966401, kind: 'suburb', osmRef: 'N7' });
+    c.create('Morning run', '');
+    expect(sent[0][3]).toEqual({ placeName: 'Nallur', address: 'Nallur, Jaffna District', lat: 9.674568, lon: 80.029664, source: 'GEOCODER', osmRef: 'N7' });
+    c.site.set(null); c.create('', '');
+    expect(sent[1][3]).toBeNull();
+    expect(c.siteText2(null)).toBe('Not recorded');
+  });
+});
