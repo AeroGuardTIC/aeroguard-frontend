@@ -13,7 +13,7 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
   selector: 'app-reports',
   imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, ConfirmDialog],
   template: `
-    <ag-hero eyebrow="Mission reporting · Inspection" title="Evidence-backed inspection reporting" sub="Versioned inspection reports for one mission. FINAL needs every AI finding human-reviewed." tag="Report versions" />
+    <ag-hero eyebrow="Mission reporting · Inspection" title="Evidence-backed inspection reporting" sub="Versioned inspection reports for one mission. FINAL needs complete, human-reviewed, non-MOCK evidence and the sign-off of an SPHI who does not own the mission." tag="Report versions" />
     <ag-mock text="Reports are placeholders. Downloads are text files marked MOCK, never real PDFs." />
     <ag-panel title="Report setup" tag="Select mission">
       <app-state [loading]="m.loading()" [error]="m.error()" (retry)="m.retry()">
@@ -35,6 +35,7 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
               @if (r.missionState !== 'Active') { <p class="note-box warn"><ag-icon name="lock" /><span><b>Reports are generated while the mission is Active.</b> Reopen a Completed mission to create a new version.</span></p> }
               @else if (!r.canGenerate) { <p class="note-box info"><ag-icon name="lock" /><span><b>Only the mission owner or a supervising SPHI can generate Inspection reports.</b> You can download existing versions.</span></p> }
               @else if (r.canGenerateFinal) { <p class="note-box"><ag-icon name="check" /><span><b>FINAL is ready.</b> Every AI finding has a human review and no dispute is open.</span></p> }
+              @else if (!r.blockers.length && !r.canSignOffFinal) { <p class="note-box info"><ag-icon name="lock" /><span><b>The evidence is ready; FINAL needs an SPHI sign-off.</b> FINAL is issued by an SPHI of this unit who does not own the mission. Generate a DRAFT and ask your unit's SPHI to review it and generate FINAL.</span></p> }
               @else { <p class="note-box warn"><ag-icon name="alert" /><span><b>FINAL is not ready.</b> A DRAFT can still be generated; it lists what is pending.</span></p> }
               @if (r.blockers.length) { <h3>Pending before FINAL</h3><ul class="crit">@for (b of r.blockers; track b.code) { <li><span>{{ b.text }}</span><span class="pill warn">PENDING</span></li> }</ul> }
               <h3>Disclosed in every report</h3>
