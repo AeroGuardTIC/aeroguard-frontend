@@ -30,13 +30,24 @@ test.describe('API · limits and lifecycle guards', () => {
   test('dashboard counts are scoped: another unit\'s SPHI does not see this unit\'s missions', async () => {
     const ctx = await api(); const r = run();
     const sum = (d: Record<string, number>) => Object.values(d).reduce((a, b) => a + b, 0);
-    const mine = await (await ctx.get('/api/v1/dashboard', { headers: bearer(await token(ctx, r.sphi)) })).json();
+    const st = await token(ctx, r.sphi);
+    const mine = await (await ctx.get('/api/v1/dashboard', { headers: bearer(st) })).json();
     const other = await (await ctx.get('/api/v1/dashboard', { headers: bearer(await token(ctx, r.sphiOther)) })).json();
     expect([mine.unitCode, other.unitCode]).toEqual([r.unit, r.otherUnit]);
     expect(sum(mine.missionsByState)).toBeGreaterThan(0);       // this unit's PHIs created missions in this run
     expect(sum(other.missionsByState)).toBe(0);                  // nobody in the other unit created any
     expect(other.realDetections + other.mockDetections).toBe(0);
-    expect(mine.realDetections).toBe(0);                         // only the MOCK engine ran: nothing counted as real AI
+    // I-07: AeroGuard_E2E keeps this unit's 854 REAL rows from the 23 Nov replay test (missions AG-M-000353/354) as evidence,
+    // so "MOCK is never counted as REAL" is checked on a mission this run analyses with the MOCK engine.
+    const phi = await token(ctx, r.phi);
+    const { mission, flight } = await activeFlight(ctx, phi, 'E2E dashboard scope');
+    expect((await upload(ctx, phi, flight.code, 'e2e-image.jpg', 'scope.jpg', 'image/jpeg')).status()).toBe(201);
+    expect((await ctx.post(`/api/v1/flights/${flight.code}/ai-jobs`, { headers: bearer(phi), data: { selectionMode: 'ALL' } })).status()).toBe(202);
+    const own = await until(async () => {
+      const d = await (await ctx.get(`/api/v1/dashboard?missionCode=${mission.code}`, { headers: bearer(st) })).json();
+      return d.mockDetections > 0 ? d : null;
+    });
+    expect(own.realDetections).toBe(0);                          // only the MOCK engine ran: nothing counted as real AI
   });
 });
 
