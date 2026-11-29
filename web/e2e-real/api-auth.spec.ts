@@ -98,10 +98,13 @@ test.describe('API · role and data authorization', () => {
     expect((await seen.json()).isOwner).toBe(false);
   });
 
-  test('SPHIs cannot create top-level missions (PERM-G01)', async () => {
+  // C-01 (Abi, 26 Nov; backend PR #12): SPHIs now create top-level missions, so the old PERM-G01 403 expectation is gone.
+  // A past date is refused by validation (400), not by role; api-sphi-operations.spec.ts covers creation, ownership and scope.
+  test('SPHIs pass the mission-creation role check (C-01); the date rule still applies', async () => {
     const ctx = await api(); const r = run();
     const sphi = await token(ctx, r.sphi2);
     const res = await ctx.post('/api/v1/missions', { headers: bearer(sphi), data: { name: 'x', locationName: 'y', missionDate: '2026-11-20' } });
-    expect(res.status()).toBe(403);
+    expect(res.status()).toBe(400);
+    expect(await code(res)).toBe('VALIDATION_FAILED');
   });
 });
