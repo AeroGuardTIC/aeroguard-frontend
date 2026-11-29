@@ -3,14 +3,15 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
 import { problemText } from '../../core/load';
 import { ROLE_LABEL } from '../../core/models';
-import { PW_MAX, PW_MIN, passwordsMatch } from '../auth/first-login';
+import { PasswordChecklist } from '../auth/password-checklist';
+import { PW_MAX, PW_MIN, passwordPolicy, passwordPolicyError, passwordsMatch } from '../auth/password-policy';
 import { RoleIdentity } from './role-identity';
 import { Hero, Icon, Panel } from './ui';
 
 /** Profile & security. Identity comes from the signed-in session; the password change goes to POST /auth/password. */
 @Component({
   selector: 'app-profile',
-  imports: [ReactiveFormsModule, Hero, Panel, Icon, RoleIdentity],
+  imports: [ReactiveFormsModule, Hero, Panel, Icon, RoleIdentity, PasswordChecklist],
   template: `
     <ag-hero eyebrow="Account · Privacy & access" title="My Profile & Security" sub="Your permanent UserID stays the same across any authorized role change." [tag]="role() + ' profile'" />
     <div class="two">
@@ -27,7 +28,8 @@ import { Hero, Icon, Panel } from './ui';
         <form [formGroup]="f" (ngSubmit)="submit()" novalidate>
           <div class="fld"><label for="cur">Current password</label><input id="cur" [type]="show() ? 'text' : 'password'" formControlName="cur" autocomplete="current-password" /></div>
           <div class="fld"><label for="nw">New password</label><input id="nw" [type]="show() ? 'text' : 'password'" formControlName="next" autocomplete="new-password" aria-describedby="pw-req" />
-            <p class="hint" id="pw-req">{{ min }}–{{ max }} characters. Never share credentials or tokens.</p></div>
+            <ag-password-checklist listId="pw-req" [password]="f.controls.next.value" [confirm]="f.controls.confirm.value" [other]="f.controls.cur.value" otherLabel="current password" />
+            <p class="hint">Never share credentials or tokens.</p></div>
           <div class="fld"><label for="cf">Confirm new password</label><input id="cf" [type]="show() ? 'text' : 'password'" formControlName="confirm" autocomplete="new-password" /></div>
           <button type="button" class="rowbtn eye" (click)="show.set(!show())" [attr.aria-pressed]="show()"><ag-icon [name]="show() ? 'eyeOff' : 'eye'" />{{ show() ? 'Hide' : 'Show' }} passwords</button>
           @if (err()) { <p class="err" role="alert">{{ err() }}</p> }
@@ -64,11 +66,17 @@ export class Profile {
   /** Account status from the signed-in session (ACTIVE → Active); nothing is shown if the session did not include it. */
   status = computed(() => { const v = this.auth.user()?.accountStatus; return v ? v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ') : ''; });
   show = signal(false); err = signal(''); info = signal('');
-  f = this.fb.nonNullable.group({ cur: ['', Validators.required], next: ['', [Validators.required, Validators.minLength(PW_MIN), Validators.maxLength(PW_MAX)]], confirm: ['', Validators.required] }, { validators: passwordsMatch });
+  f = this.fb.nonNullable.group({ cur: ['', Validators.required], next: ['', [Validators.required, passwordPolicy]], confirm: ['', Validators.required] }, { validators: passwordsMatch });
   busy = signal(false);
   async submit() {
     this.err.set(''); this.info.set('');
-    if (this.f.invalid) { this.f.markAllAsTouched(); this.err.set(this.f.hasError('mismatch') ? 'New password and confirmation do not match.' : `Use ${PW_MIN}–${PW_MAX} characters and fill every field.`); return; }
+    const v0 = this.f.getRawValue();
+    if (this.f.invalid || v0.next === v0.cur) {
+      this.f.markAllAsTouched();
+      this.err.set(!v0.cur || !v0.next || !v0.confirm ? 'Fill in every field.'
+        : passwordPolicyError(v0.next) ?? (this.f.hasError('mismatch') ? 'New password and confirmation do not match.' : 'The new password must differ from the current one.'));
+      return;
+    }
     const v = this.f.getRawValue(); this.busy.set(true);
     try {
       await this.auth.changeOwnPassword(v.cur, v.next);
