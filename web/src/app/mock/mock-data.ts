@@ -270,7 +270,7 @@ export class MockDataApi extends DataApi {
   reportReadiness(m: string) {
     const counts = { flights: 2, flightsWithoutEvidence: 1, sources: 5, sourcesAnalysed: 5, sourcesFailed: 0, sourcesInProgress: 0, sourcesNotAnalysed: 0, sourcesWithoutBoxes: 2,
       videosExtracting: 0, videosExtractionFailed: 0, detections: 5, detectionsResolved: 2, detectionsNotReviewed: 3, detectionsUnsure: 0, openDisputes: 0, mockDetections: 5, realDetections: 0, mockSources: 5 };
-    return of<ReportReadiness>({ missionCode: m, missionState: 'Active', canGenerate: true, canGenerateDraft: true, canGenerateFinal: false,
+    return of<ReportReadiness>({ missionCode: m, missionState: 'Active', canGenerate: true, canGenerateDraft: true, canGenerateFinal: false, canSignOffFinal: false,
       blockers: [{ code: 'NOT_REVIEWED', text: '3 AI finding(s) have no human review.' }],
       disclosures: [{ code: 'MOCK', text: 'AI results are SYNTHETIC MOCK output, not AI inference.' }], counts }).pipe(delay(60));
   }
