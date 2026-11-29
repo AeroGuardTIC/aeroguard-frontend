@@ -48,11 +48,14 @@ export const FLIGHT_NEXT: Record<string, string> = {
         </ag-panel>
         <ag-panel title="Selected flight context" tag="Evidence / provenance">
           @if (sel(); as s) {
-            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight name</dt><dd>{{ s.name || '—' }}</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>Flight site</dt><dd>{{ siteText2(s.site) }}</dd><dt>GPS source</dt><dd>Not imported (not in this release)</dd></dl></div>
+            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight name</dt><dd>{{ s.name || '—' }}</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>Flight site</dt><dd>{{ siteText2(s.site) }}</dd>@if (s.siteOutsideKm) { <dt>Site warning</dt><dd class="warnv">{{ s.siteOutsideKm }} km from the mission location, beyond the warning radius. Recorded reason: {{ s.siteOverrideReason || 'none recorded' }}</dd> }<dt>GPS source</dt><dd>Not imported (not in this release)</dd></dl></div>
             @if (!denied() && s.state !== 'Completed' && !api.isMock) {
               <p class="acts"><button class="btn outline sm" type="button" (click)="editSite.set(!editSite())"><ag-icon name="pin" /> {{ editSite() ? 'Close the site map' : 'Change flight site' }}</button>
                 @if (s.site) { <button class="btn outline sm" type="button" (click)="saveSite(s, {})">Remove flight site</button> }</p>
-              @if (editSite()) { <ag-place-map [point]="s.site ? { lat: s.site.lat, lon: s.site.lon } : missionPoint()" (moved)="saveSite(s, { lat: +$event.lat.toFixed(6), lon: +$event.lon.toFixed(6), source: 'MAP_PIN', osmRef: null })" /> <small>Moving the pin saves it as the flight site (within 10 km of the mission location).</small> }
+              @if (editSite()) { <ag-place-map [point]="s.site ? { lat: s.site.lat, lon: s.site.lon } : missionPoint()" (moved)="saveSite(s, { lat: +$event.lat.toFixed(6), lon: +$event.lon.toFixed(6), source: 'MAP_PIN', osmRef: null })" /> <small>Moving the pin saves it as the flight site. Beyond the warning radius around the mission location you are asked for a reason.</small> }
+              @if (farSite(); as fs) { <div class="note-box warn" role="alert"><span>{{ farMsg() }}</span>
+                <label for="fs-r">Reason for keeping this site (required)</label><textarea id="fs-r" rows="2" maxlength="500" [value]="farReason()" (input)="farReason.set($any($event.target).value)"></textarea>
+                <p class="acts"><button class="btn sm" type="button" [disabled]="farReason().trim().length < 3" (click)="saveSite(s, fs, farReason())">Save with this reason</button><button class="btn outline sm" type="button" (click)="farSite.set(null)">Cancel</button></p></div> }
             }
             <p class="note-box info"><ag-icon name="info" /><span><b>Next:</b> {{ next(s.state) }}</span></p>
             @if (s.state === 'Reviewed' && canClose()) { <p class="acts"><button class="btn sm" type="button" (click)="ask.set(true)"><ag-icon name="check" /> Mark flight completed</button></p> }
@@ -75,7 +78,8 @@ export const FLIGHT_NEXT: Record<string, string> = {
         <ag-place-search inputId="af-site" placeholder="Search near the mission location" [control]="siteText" [near]="missionPoint()" (picked)="site.set($event); sitePin.set(null)" />
         <button type="button" class="btn outline sm" (click)="siteMap.set(true)"><ag-icon name="pin" /> Pin the site on the map</button>
         @if (siteMap()) { <ag-place-map [point]="sitePin() ?? missionPoint()" (moved)="pinSite($event)" /> }
-        <small id="af-site-h">@if (sitePin(); as q) { Pinned: {{ q.lat.toFixed(6) }}, {{ q.lon.toFixed(6) }}. } @else if (site(); as p) { Chosen: {{ p.label }} ({{ p.lat.toFixed(6) }}, {{ p.lon.toFixed(6) }}). } A place you choose, never drone GPS. With a mission location it must be within 10 km of it.</small>
+        <small id="af-site-h">@if (sitePin(); as q) { Pinned: {{ q.lat.toFixed(6) }}, {{ q.lon.toFixed(6) }}. } @else if (site(); as p) { Chosen: {{ p.label }} ({{ p.lat.toFixed(6) }}, {{ p.lon.toFixed(6) }}). } A place you choose, never drone GPS. Beyond the warning radius around the mission location, a reason is required.</small>
+        @if (askReason()) { <label for="af-r">Reason for a site beyond the warning radius (required)</label><textarea id="af-r" rows="2" maxlength="500" [value]="farReason()" (input)="farReason.set($any($event.target).value)"></textarea> }
         <label for="af-n">Notes (optional)</label>
         <textarea id="af-n" #n rows="3" [maxLength]="max" (input)="cnt.set(n.value.length)" [attr.aria-invalid]="!!derr()" aria-describedby="af-c"></textarea>
         <small id="af-c">{{ cnt() }} / {{ max }}</small>
@@ -83,7 +87,7 @@ export const FLIGHT_NEXT: Record<string, string> = {
         <p class="acts"><button class="btn outline" type="button" (click)="close()">Cancel</button><button class="btn" type="submit" [disabled]="busy()"><ag-icon name="plus" /> {{ busy() ? 'Adding…' : 'Add flight record' }}</button></p>
       </form>
     </dialog>`,
-  styles: `dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .45rem 1rem; margin: 0 0 1rem; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; } .acts { display: flex; gap: .5rem; flex-wrap: wrap; }
+  styles: `dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .45rem 1rem; margin: 0 0 1rem; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; } dd.warnv { color: var(--ag-warn-ink, #8a5a00); } .acts { display: flex; gap: .5rem; flex-wrap: wrap; }
     .tb2 { grid-template-columns: minmax(0, 1fr) auto; } .note-box { margin: 0 0 var(--ag-s-3); }
     .sel-table tbody tr { cursor: pointer; box-shadow: inset 3px 0 0 transparent; transition: background-color var(--ag-t-fast) ease, box-shadow var(--ag-t-fast) var(--ag-ease-out); }
     .sel-table tbody tr.sel { background: var(--ag-primary-soft); box-shadow: inset 3px 0 0 var(--ag-primary); }
@@ -130,7 +134,7 @@ export class MissionFlights {
     });
   }
   shown = () => { const q = this.query().toLowerCase(); return (this.f.data() ?? []).filter(x => x.code.toLowerCase().includes(q) || !!x.name?.toLowerCase().includes(q)); };
-  openAdd() { this.derr.set(''); this.cnt.set(0); this.site.set(null); this.siteText.setValue(''); this.sitePin.set(null); this.siteMap.set(false); const d = this.dlg().nativeElement; (d.querySelector('textarea') as HTMLTextAreaElement).value = ''; (d.querySelector('#af-name') as HTMLInputElement).value = ''; d.showModal ? d.showModal() : d.setAttribute('open', ''); }
+  openAdd() { this.derr.set(''); this.cnt.set(0); this.askReason.set(false); this.farReason.set(''); this.site.set(null); this.siteText.setValue(''); this.sitePin.set(null); this.siteMap.set(false); const d = this.dlg().nativeElement; (d.querySelector('textarea') as HTMLTextAreaElement).value = ''; (d.querySelector('#af-name') as HTMLInputElement).value = ''; d.showModal ? d.showModal() : d.setAttribute('open', ''); }
   /** Add-flight dialog: the chosen site (search result) and the text in its box. */
   site = signal<PlaceDto | null>(null); siteText = new FormControl('', { nonNullable: true });
   missionPoint = () => { const l = this.mis.data()?.location; return l ? { lat: l.lat, lon: l.lon } : null; };
@@ -138,13 +142,15 @@ export class MissionFlights {
   sitePin = signal<LatLon | null>(null); siteMap = signal(false); editSite = signal(false);
   pinSite(p: LatLon) { this.sitePin.set(p); this.site.set(null); this.siteText.setValue(''); }
   /** C-03 flight location: change or clear (empty object) an existing flight's site; name and notes are sent unchanged. */
-  saveSite(s: FlightDto, site: LocationInput) {
+  saveSite(s: FlightDto, site: LocationInput, reason = '') {
     this.derr.set('');
-    this.api.updateFlight(s.code, { name: s.name ?? null, notes: s.notes ?? '', site }, s.version).subscribe({
-      next: r => { this.sel.set(r); this.editSite.set(false); this.done.set(r.site ? `Flight site of ${r.code} saved.` : `Flight site of ${r.code} removed.`); this.f.retry(); },
-      error: e => this.done.set(problemText(e)),
+    this.api.updateFlight(s.code, { name: s.name ?? null, notes: s.notes ?? '', site, ...(reason.trim() ? { siteOverrideReason: reason.trim() } : {}) }, s.version).subscribe({
+      next: r => { this.sel.set(r); this.editSite.set(false); this.farSite.set(null); this.farReason.set(''); this.done.set(r.site ? `Flight site of ${r.code} saved.` : `Flight site of ${r.code} removed.`); this.f.retry(); },
+      error: e => { if (outsideRadius(e)) { this.farSite.set(site); this.farMsg.set(problemText(e)); } else this.done.set(problemText(e)); },
     });
   }
+  /** Configurable 10 km warning (Abi): the server refuses a far site until a reason is given, then records it. */
+  farSite = signal<LocationInput | null>(null); farMsg = signal(''); farReason = signal(''); askReason = signal(false);
   close() { const d = this.dlg().nativeElement; d.close ? d.close() : d.removeAttribute('open'); }
   create(name: string, notes: string) {
     if (name.trim().length > 100) { this.derr.set('The flight name may not exceed 100 characters.'); return; }
@@ -153,9 +159,14 @@ export class MissionFlights {
     const p = this.site(), q = this.sitePin();
     const site = q ? { placeName: null, address: null, lat: +q.lat.toFixed(6), lon: +q.lon.toFixed(6), source: 'MAP_PIN' as const, osmRef: null }
       : p ? { placeName: p.name, address: p.label, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), source: 'GEOCODER' as const, osmRef: p.osmRef } : null;
-    this.api.createFlight(this.code, name.trim(), notes.trim(), site).subscribe({
-      next: nf => { this.busy.set(false); this.close(); this.done.set(`Flight ${nf.code}${nf.name ? ' “' + nf.name + '”' : ''} added${this.api.isMock ? ' in this tab only (mock). Not saved to a server.' : '.'}`); this.f.retry(); this.sel.set(nf); },
-      error: e => { this.busy.set(false); this.derr.set(problemText(e)); },
+    const reason = this.askReason() ? this.farReason().trim() : '';
+    if (this.askReason() && reason.length < 3) { this.busy.set(false); this.derr.set('Give a reason (at least 3 characters) for a site beyond the warning radius, or choose a nearer site.'); return; }
+    this.api.createFlight(this.code, name.trim(), notes.trim(), site, reason || undefined).subscribe({
+      next: nf => { this.askReason.set(false); this.farReason.set(''); this.busy.set(false); this.close(); this.done.set(`Flight ${nf.code}${nf.name ? ' “' + nf.name + '”' : ''} added${this.api.isMock ? ' in this tab only (mock). Not saved to a server.' : '.'}`); this.f.retry(); this.sel.set(nf); },
+      error: e => { this.busy.set(false); this.derr.set(problemText(e)); if (outsideRadius(e)) this.askReason.set(true); },
     });
   }
 }
+
+/** The server's configurable-radius warning (SITE_OUTSIDE_MISSION_AREA): the site can still be saved with a reason. */
+export const outsideRadius = (e: unknown) => problemText(e).includes('SITE_OUTSIDE_MISSION_AREA');

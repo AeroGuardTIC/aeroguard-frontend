@@ -8,7 +8,7 @@ import { AuthApi, HttpAuthApi } from './core/auth.api';
 import { authInterceptor } from './core/auth.interceptor';
 import { AuthService } from './core/auth.service';
 import { DataApi, HttpDataApi } from './core/data.api';
-import { MissionDto, Session } from './core/models';
+import { FlightDto, MissionDto, Session } from './core/models';
 import { Directory } from './features/admin/directory';
 import { AccountStatusPage } from './features/admin/account-status';
 import { PhiDirectory } from './features/admin/phi-directory';
@@ -422,5 +422,38 @@ describe('Location fixes L-1 and L-2 (migration #9 / D1)', () => {
     c.pinned({ lat: 9.1, lon: 80.2 }); c.save(x);
     expect(bodies[2]['location']).toEqual({ placeName: null, address: null, lat: 9.1, lon: 80.2, source: 'MAP_PIN', osmRef: null });
     expect(c.locText(x)).toContain('new pin 9.100000, 80.200000');
+  });
+});
+
+describe('Configurable 10 km warning with a recorded reason (Abi)', () => {
+  const far = { status: 400, error: { detail: 'site: the flight site is 49.6 km from the mission location, beyond the 10 km warning radius. If this is correct, save it again with a reason (siteOverrideReason) (SITE_OUTSIDE_MISSION_AREA).' } };
+  async function page() {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'AG-2026-017' }, queryParamMap: { get: () => null }, data: {} } } }] });
+    const f = TestBed.createComponent(MissionFlights); await settle(f);
+    return { f, c: f.componentInstance, api: TestBed.inject(DataApi) as unknown as Record<string, unknown> };
+  }
+  it('Add flight: a far site asks for a reason and resends it; a short reason is refused locally', async () => {
+    const { c, api } = await page();
+    const sent: unknown[][] = [];
+    api['createFlight'] = (...a: unknown[]) => (sent.push(a), sent.length === 1 ? throwError(() => far) : of());
+    c.pinSite({ lat: 9.39, lon: 80.4 }); c.create('', '');
+    expect(c.askReason()).toBe(true);
+    expect(c.derr()).toContain('beyond the 10 km warning radius');
+    c.farReason.set('x'); c.create('', '');
+    expect(sent.length).toBe(1); // not sent: too short
+    c.farReason.set('Second ward survey agreed with the MOH'); c.create('', '');
+    expect(sent[1][4]).toBe('Second ward survey agreed with the MOH');
+  });
+  it('Change site: a far pin opens the reason box and "Save with this reason" sends it', async () => {
+    const { c, api } = await page();
+    const bodies: Record<string, unknown>[] = [];
+    api['updateFlight'] = (_c: string, b: Record<string, unknown>) => (bodies.push(b), bodies.length === 1 ? throwError(() => far) : of());
+    const s = { code: 'AG-F-1', name: null, notes: null, version: 'v1' } as unknown as FlightDto, pin = { lat: 9.39, lon: 80.4, source: 'MAP_PIN' as const, osmRef: null };
+    c.saveSite(s, pin);
+    expect(c.farSite()).toEqual(pin);
+    expect('siteOverrideReason' in bodies[0]).toBe(false);
+    c.saveSite(s, pin, ' Second ward survey ');
+    expect(bodies[1]['siteOverrideReason']).toBe('Second ward survey');
   });
 });

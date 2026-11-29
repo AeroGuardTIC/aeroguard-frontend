@@ -25,7 +25,9 @@ export interface PlaceDto { name: string; label: string; lat: number; lon: numbe
 /** Where a chosen point came from: a search result, or a pin the user placed or moved on the map. */
 export type PlaceSource = 'GEOCODER' | 'MAP_PIN';
 export interface PagedResult<T> { items: T[]; page: number; pageSize: number; totalCount: number }
-export interface FlightDto { /** Migration #9 / D1 flight site; null = none recorded. */ site?: LocationDto | null; code: string; missionCode: string; flightNo: number; /** Optional display name; not unique (the code is the identity). */ name?: string | null; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
+export interface FlightDto { /** Migration #9 / D1 flight site; null = none recorded. */ site?: LocationDto | null;
+  /** Set only while the site lies beyond the configurable warning radius around the mission location, with the recorded reason. */
+  siteOutsideKm?: number | null; siteOverrideReason?: string | null; code: string; missionCode: string; flightNo: number; /** Optional display name; not unique (the code is the identity). */ name?: string | null; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
 export interface MediaDto { id: string; flightCode: string; missionCode: string; kind: string; contentType: string; originalFileName: string; sizeBytes: number; evidenceSource: string; capturedAtUtc: string | null; processingState: string; frameIntervalMs: number | null; processingError: string | null; frameCount: number; duplicateOfMediaId: string | null }
 export interface FrameDto { id: string; mediaId: string; frameIndex: number; timestampMs: number; sizeBytes: number }
 /** Short-lived same-origin URL a &lt;video&gt; element can load without the Bearer header. */
