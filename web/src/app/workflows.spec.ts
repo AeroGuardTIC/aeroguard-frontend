@@ -8,7 +8,7 @@ import { AuthApi, HttpAuthApi } from './core/auth.api';
 import { authInterceptor } from './core/auth.interceptor';
 import { AuthService } from './core/auth.service';
 import { DataApi, HttpDataApi } from './core/data.api';
-import { MissionDto, Session } from './core/models';
+import { MissionDto, Session, classLabel } from './core/models';
 import { Directory } from './features/admin/directory';
 import { AccountStatusPage } from './features/admin/account-status';
 import { PhiDirectory } from './features/admin/phi-directory';
@@ -241,6 +241,21 @@ describe('real mode (no mock): server-backed screens and honest deferred states'
     const notes = firstValueFrom(api.notifications());
     ctl.expectOne('/api/v1/notifications').flush([{ id: 'n1', category: 'REVIEW', text: 't', link: '/sphi/work-center', missionCode: null, read: false }]);
     expect((await notes)[0]).toMatchObject({ id: 'n1', category: 'REVIEW', read: false, missionCode: undefined });
+    ctl.verify();
+  });
+  it('D33: the AI class "Breeding Place" is shown as "Potential Breeding Place" in detections, disputes and analytics; other classes stay', async () => {
+    expect([classLabel('Breeding Place'), classLabel(' breeding place '), classLabel('Tire'), classLabel('Drain-Inlet')])
+      .toEqual(['Potential Breeding Place', 'Potential Breeding Place', 'Tire', 'Drain-Inlet']);
+    real(); const api = TestBed.inject(DataApi); const ctl = TestBed.inject(HttpTestingController);
+    const dets = firstValueFrom(api.detections('j1'));
+    ctl.expectOne('/api/v1/ai-jobs/j1/detections').flush([{ id: 1, className: 'Breeding Place' }, { id: 2, className: 'Tire' }]);
+    expect((await dets).map(d => d.className)).toEqual(['Potential Breeding Place', 'Tire']);
+    const disputes = firstValueFrom(api.disputes('Open'));
+    ctl.expectOne('/api/v1/review-disputes?state=Open').flush([{ id: 'd1', className: 'Breeding Place' }]);
+    expect((await disputes)[0].className).toBe('Potential Breeding Place');
+    const a = firstValueFrom(api.analytics('AG-2026-001'));
+    ctl.expectOne('/api/v1/missions/AG-2026-001/analytics').flush({ missionCode: 'AG-2026-001', byClass: { 'Breeding Place': 3, Tire: 1 } });
+    expect((await a).byClass).toEqual({ 'Potential Breeding Place': 3, Tire: 1 });
     ctl.verify();
   });
 });
