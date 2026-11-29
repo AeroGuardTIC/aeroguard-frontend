@@ -9,6 +9,7 @@ import { StateView } from '../shared/state';
 import { Tip } from '../shared/tip';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { boxStyle } from './analysis';
+import { NoBoxReview } from './no-box';
 
 export const DECISIONS: { v: Decision; label: string }[] = [
   { v: 'CORRECT', label: 'Correct detection' }, { v: 'FALSE_POSITIVE', label: 'False positive' },
@@ -36,7 +37,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
  */
 @Component({
   selector: 'app-review',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink, Tip],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink, Tip, NoBoxReview],
   template: `
     <ag-hero [subject]="'Flight ' + code" eyebrow="Human verification · Flight-scoped" title="Review candidate evidence" sub="Compare the source frame with the AI annotation, then record a reviewer decision for every detection." [tag]="'Flight ' + code" />
       <ag-mock text="Decisions are kept in this tab only. They are NOT saved to any server and are lost on reload." />
@@ -100,7 +101,9 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
             <a class="btn" routerLink="/reports"><ag-icon name="reports" /> Open Reports</a>
           </ag-panel>
         </div>
-      </app-state>`,
+      </app-state>
+      <!-- C-04 4.1: outside the state view, so a flight whose frames all lack AI boxes still shows it. -->
+      <app-no-box-review />`,
   styles: `.split2c { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } } .wf { list-style: none; margin: 0; padding: 0; li { display: grid; padding: .5rem 0 .5rem 1.4rem; border-left: 3px solid var(--ag-border); position: relative; &::before { content: ""; position: absolute; left: -9px; top: .7rem; width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--ag-border); } &.ok { border-color: var(--ag-primary); &::before { background: var(--ag-primary); border-color: var(--ag-primary); } } &.cur::before { border-color: var(--ag-primary); } small { color: var(--ag-muted); } } } .inc { margin: .3rem 0 1rem; padding-left: 1.2rem; } .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 0; figure { margin: 0; font-size: 12px; } @media (max-width: 700px) { grid-template-columns: 1fr; } } .stage { position: relative; } .box { position: absolute; border: 3px solid #c62820; b { position: absolute; top: -1.4em; left: -3px; background: #c62820; color: #fff; font-size: 11px; padding: 0 .3rem; white-space: nowrap; } } .box.sel { border-color: #3ddc57; b { background: #1f9d52; } }
     .nav { position: absolute; top: 45%; background: #fff; border: 1px solid var(--ag-border); border-radius: 50%; width: 40px; height: 40px; cursor: pointer; display: grid; place-items: center; &:disabled { opacity: .4; } } .prev { left: 8px; transform: scaleX(-1); } .next { right: 8px; }
     legend .rowbtn { text-decoration: none; font-weight: 700; } fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .6rem 0; } fieldset.on { border-color: var(--ag-primary); background: #f3faf5; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; } .opt input[type=radio], .opt input[type=checkbox] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--ag-primary); flex: none; } .acts { display: flex; gap: .6rem; } .meta { font-size: 13px; }

@@ -78,6 +78,8 @@ export interface ReadinessCounts {
   flights: number; flightsWithoutEvidence: number; sources: number; sourcesAnalysed: number; sourcesFailed: number; sourcesInProgress: number; sourcesNotAnalysed: number; sourcesWithoutBoxes: number;
   videosExtracting: number; videosExtractionFailed: number; detections: number; detectionsResolved: number; detectionsNotReviewed: number; detectionsUnsure: number; openDisputes: number;
   mockDetections: number; realDetections: number; mockSources: number;
+  /** C-04 4.1: no-box images/frames without a decision, unresolved (UNSURE or disagreement), and with a reported missed risk. */
+  noBoxNotReviewed?: number; noBoxUnresolved?: number; noBoxMissedRisk?: number;
 }
 /** Server-computed readiness: Angular never decides FINAL eligibility itself. */
 export interface ReportReadiness { missionCode: string; missionState: string; canGenerate: boolean; canGenerateDraft: boolean; canGenerateFinal: boolean; blockers: ReadinessItem[]; disclosures: ReadinessItem[]; counts: ReadinessCounts;
@@ -95,6 +97,13 @@ export interface ShareCandidate { uid: string; name: string }
 
 // ---- S09 human review (backend ReviewController) ----
 export interface ReviewVersionDto { reviewerPublicUid: string; versionNo: number; verdict: Verdict; comment: string | null; createdAtUtc: string; isCurrent: boolean; isMine: boolean }
+/** C-04 4.1: decision on an analysed image/frame without an AI box. */
+export type SourceVerdict = 'CORRECT' | 'INCORRECT' | 'UNSURE';
+export type SourceReviewVersionDto = Omit<ReviewVersionDto, 'verdict'> & { verdict: SourceVerdict };
+/** One no-box image/frame (its current AI run); myCurrentVersion is the expectedVersion for the caller's next save. */
+export interface SourceReviewsDto { attemptId: string; mediaId: string; frameId: string | null; mediaName: string; timestampMs: number | null; provenance: string | null;
+  myCurrentVersion: number; versions: SourceReviewVersionDto[]; effective: SourceVerdict | null }
+export interface BatchSourceReviewDto { batchId: string; count: number; sources: SourceReviewsDto[] }
 export interface DisputeSummaryDto { id: string; state: 'Open' | 'Resolved'; effectiveVerdict: Verdict | null; openedAtUtc: string; updatedAtUtc: string; version: string }
 /** All review evidence for one detection; myCurrentVersion is the expectedVersion for the caller's next save. */
 export interface DetectionReviewsDto { detectionId: number; myCurrentVersion: number; versions: ReviewVersionDto[]; dispute: DisputeSummaryDto | null }
