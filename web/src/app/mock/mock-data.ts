@@ -168,6 +168,7 @@ export class MockDataApi extends DataApi {
   flights(missionCode: string) { return of<FlightDto[]>([...this.seedFlights(missionCode), ...this.flightsAdded.filter(f => f.missionCode === missionCode)]).pipe(delay(60)); }
   /** Mock flights never reach Reviewed (no mock evidence flow), so there is nothing to complete. */
   transitionFlight() { return fail(409, 'INVALID_STATE'); }
+  updateFlight(): Observable<FlightDto> { return fail(400, 'MOCK_NO_FLIGHT_SITE'); } // flight sites are saved in real mode only (migration #9)
   createFlight(missionCode: string, name: string, notes: string, _site?: unknown) { // the mock keeps no flight site
     const m = this.missionsDb.find(x => x.code === missionCode);
     if (!m) return fail(404, 'NOT_FOUND');

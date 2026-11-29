@@ -5,7 +5,8 @@ import { tap } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
-import { FlightDto, MissionDto, canEditMission } from '../../core/models';
+import { FlightDto, LocationInput, MissionDto, canEditMission } from '../../core/models';
+import { LatLon, PlaceMap } from '../shared/place-map';
 import { StateView } from '../shared/state';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { stateTone } from './missions';
@@ -37,7 +38,7 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
 
 @Component({
   selector: 'app-mission-detail',
-  imports: [ReactiveFormsModule, Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog],
+  imports: [ReactiveFormsModule, Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog, PlaceMap],
   template: `
     <ag-hero [subject]="'Mission ' + code" eyebrow="Mission overview · Post-flight evidence" [title]="'Mission ' + code" sub="Trace mission flights, captured imagery and authorized sharing in one workspace." [tag]="m.data()?.isOwner ? 'PHI owner' : 'Unit access'" link="/missions" linkLabel="View all missions" />
     <ag-mock />
@@ -61,6 +62,10 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
                 <label for="date">Mission date</label><input id="date" type="date" formControlName="missionDate" />
                 <label for="notes">Notes</label><textarea id="notes" rows="2" formControlName="notes"></textarea>
               </fieldset>
+              <p class="muted">Map location: {{ locText(x) }} The place you choose, never drone GPS.</p>
+              @if (edit(x) && !api.isMock) { <p><button type="button" class="btn outline sm" (click)="showMap.set(!showMap())"><ag-icon name="pin" /> {{ showMap() ? 'Close the map' : 'Change map location' }}</button>
+                @if (x.location || locEdit()) { <button type="button" class="btn outline sm" (click)="locEdit.set(null)">Remove map location</button> }</p>
+                @if (showMap()) { <ag-place-map [point]="mapPoint(x)" (moved)="pinned($event)" /> } }
               <p class="muted">Mission ID <b>{{ x.code }}</b> · Unit {{ x.organizationUnitCode }}</p>
               @if (msg()) { <p [class]="ok() ? 'pill' : 'err'" role="status">{{ msg() }}</p> }
               @if (edit(x)) { <p><button class="btn" type="submit" [disabled]="f.invalid || f.pristine">Save changes</button></p> }
@@ -113,8 +118,18 @@ export class MissionDetail {
   actions = (x: MissionDto) => lifecycleActions(x, this.isSphi, this.flights.data());
   edit = (x: MissionDto) => canEditMission(x) && (x.state === 'Draft' || x.state === 'Active');
   private patch(x: MissionDto) { this.f.setValue({ name: x.name, locationName: x.locationName, missionDate: x.missionDate, notes: x.notes ?? '' }); this.f.markAsPristine(); }
-  private done(x: MissionDto, text: string) { this.m.data.set(x); this.patch(x); this.msg.set(text); this.ok.set(true); }
+  private done(x: MissionDto, text: string) { this.m.data.set(x); this.patch(x); this.locEdit.set(undefined); this.showMap.set(false); this.msg.set(text); this.ok.set(true); }
+  /** L-2: undefined = unchanged, null = remove, a value = the new pin (saved with Save). */
+  locEdit = signal<LocationInput | null | undefined>(undefined); showMap = signal(false);
+  mapPoint = (x: MissionDto): LatLon | null => { const l = this.locEdit(); return l === null ? null : l ? { lat: l.lat!, lon: l.lon! } : x.location ? { lat: x.location.lat, lon: x.location.lon } : null; };
+  pinned(p: LatLon) { this.locEdit.set({ placeName: null, address: null, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), source: 'MAP_PIN', osmRef: null }); }
+  locText = (x: MissionDto) => {
+    const l = this.locEdit();
+    if (l === null) return 'will be removed when you save.';
+    if (l) return `new pin ${l.lat!.toFixed(6)}, ${l.lon!.toFixed(6)} (saved when you save).`;
+    return x.location ? `${x.location.lat.toFixed(6)}, ${x.location.lon.toFixed(6)} (${x.location.source === 'MAP_PIN' ? 'map pin' : x.location.placeName ?? 'chosen place'}).` : 'Location unavailable (no coordinates recorded).';
+  };
   private fail(e: unknown) { this.msg.set(problemText(e)); this.ok.set(false); }
-  save(x: MissionDto) { this.ask.set(false); this.api.updateMission(x.code, this.f.getRawValue(), x.version).subscribe({ next: r => this.done(r, 'Saved.'), error: e => this.fail(e) }); }
+  save(x: MissionDto) { this.ask.set(false); this.api.updateMission(x.code, { ...this.f.getRawValue(), ...(this.locEdit() === undefined ? {} : { location: this.locEdit() ?? {} }) }, x.version).subscribe({ next: r => this.done(r, 'Saved.'), error: e => this.fail(e) }); }
   move(x: MissionDto) { const [t, r] = this.pending()!; this.pending.set(null); this.api.transitionMission(x.code, t, r, x.version).subscribe({ next: res => { this.reason.set(''); this.done(res, 'State updated.'); }, error: e => this.fail(e) }); }
 }

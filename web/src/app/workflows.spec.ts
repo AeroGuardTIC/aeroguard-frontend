@@ -394,6 +394,33 @@ describe('Add flight: the chosen flight site is sent with the flight (migration 
     expect(sent[0][3]).toEqual({ placeName: 'Nallur', address: 'Nallur, Jaffna District', lat: 9.674568, lon: 80.029664, source: 'GEOCODER', osmRef: 'N7' });
     c.site.set(null); c.create('', '');
     expect(sent[1][3]).toBeNull();
-    expect(c.siteText2(null)).toBe('Not recorded');
+    expect(c.siteText2(null)).toBe('Location unavailable');
+  });
+});
+
+describe('Location fixes L-1 and L-2 (migration #9 / D1)', () => {
+  it('L-1: a site pinned on the map in the Add flight dialog goes as MAP_PIN without an OSM reference', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'AG-2026-017' }, queryParamMap: { get: () => null }, data: {} } } }] });
+    const f = TestBed.createComponent(MissionFlights); await settle(f);
+    const sent: unknown[][] = [];
+    (TestBed.inject(DataApi) as { createFlight: unknown }).createFlight = (...a: unknown[]) => (sent.push(a), of());
+    const c = f.componentInstance;
+    c.pinSite({ lat: 9.6612345, lon: 80.0154321 }); c.create('', '');
+    expect(sent[0][3]).toEqual({ placeName: null, address: null, lat: 9.661235, lon: 80.015432, source: 'MAP_PIN', osmRef: null });
+  });
+  it('L-2: Save sends no location when untouched, an empty location to remove it, and a MAP_PIN for a new pin', async () => {
+    const { MissionDetail } = await import('./features/missions/mission-detail');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'AG-2026-017' }, queryParamMap: { get: () => null }, data: {} } } }] });
+    const f = TestBed.createComponent(MissionDetail); await settle(f);
+    const bodies: Record<string, unknown>[] = [];
+    (TestBed.inject(DataApi) as { updateMission: unknown }).updateMission = (_c: string, b: Record<string, unknown>) => (bodies.push(b), of());
+    const c = f.componentInstance, x = { code: 'AG-2026-017', version: 'v1', location: null } as unknown as MissionDto;
+    c.save(x); expect('location' in bodies[0]).toBe(false);
+    c.locEdit.set(null); c.save(x); expect(bodies[1]['location']).toEqual({});
+    c.pinned({ lat: 9.1, lon: 80.2 }); c.save(x);
+    expect(bodies[2]['location']).toEqual({ placeName: null, address: null, lat: 9.1, lon: 80.2, source: 'MAP_PIN', osmRef: null });
+    expect(c.locText(x)).toContain('new pin 9.100000, 80.200000');
   });
 });

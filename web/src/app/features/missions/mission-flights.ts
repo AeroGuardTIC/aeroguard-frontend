@@ -4,8 +4,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
-import { FlightDto, LocationDto, PlaceDto, canEditMission, canManageMission } from '../../core/models';
+import { FlightDto, LocationDto, LocationInput, PlaceDto, canEditMission, canManageMission } from '../../core/models';
 import { PlaceSearch } from '../shared/place-search';
+import { LatLon, PlaceMap } from '../shared/place-map';
 import { StateView } from '../shared/state';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 
@@ -22,7 +23,7 @@ export const FLIGHT_NEXT: Record<string, string> = {
 
 @Component({
   selector: 'app-mission-flights',
-  imports: [Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog, PlaceSearch],
+  imports: [Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog, PlaceSearch, PlaceMap],
   template: `
     <ag-hero [subject]="'Mission ' + code" eyebrow="Flight records · Post-flight capture" title="Mission Flight Records" sub="Mission-scoped flight history. This screen never controls or launches the drone." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
     <ag-mock />
@@ -48,6 +49,11 @@ export const FLIGHT_NEXT: Record<string, string> = {
         <ag-panel title="Selected flight context" tag="Evidence / provenance">
           @if (sel(); as s) {
             <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight name</dt><dd>{{ s.name || '—' }}</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>Flight site</dt><dd>{{ siteText2(s.site) }}</dd><dt>GPS source</dt><dd>Not imported (not in this release)</dd></dl></div>
+            @if (!denied() && s.state !== 'Completed' && !api.isMock) {
+              <p class="acts"><button class="btn outline sm" type="button" (click)="editSite.set(!editSite())"><ag-icon name="pin" /> {{ editSite() ? 'Close the site map' : 'Change flight site' }}</button>
+                @if (s.site) { <button class="btn outline sm" type="button" (click)="saveSite(s, {})">Remove flight site</button> }</p>
+              @if (editSite()) { <ag-place-map [point]="s.site ? { lat: s.site.lat, lon: s.site.lon } : missionPoint()" (moved)="saveSite(s, { lat: +$event.lat.toFixed(6), lon: +$event.lon.toFixed(6), source: 'MAP_PIN', osmRef: null })" /> <small>Moving the pin saves it as the flight site (within 10 km of the mission location).</small> }
+            }
             <p class="note-box info"><ag-icon name="info" /><span><b>Next:</b> {{ next(s.state) }}</span></p>
             @if (s.state === 'Reviewed' && canClose()) { <p class="acts"><button class="btn sm" type="button" (click)="ask.set(true)"><ag-icon name="check" /> Mark flight completed</button></p> }
             @if (fmsg()) { <p [class]="fok() ? 'pill' : 'err'" role="status">{{ fmsg() }}</p> }
@@ -66,8 +72,10 @@ export const FLIGHT_NEXT: Record<string, string> = {
         <input id="af-name" #nm maxlength="100" placeholder="For example: Morning canal run" aria-describedby="af-name-h" />
         <small id="af-name-h">Up to 100 characters. Several flights may share a name; the flight ID stays unique.</small>
         <label for="af-site">Flight site (optional)</label>
-        <ag-place-search inputId="af-site" placeholder="Search near the mission location" [control]="siteText" [near]="missionPoint()" (picked)="site.set($event)" />
-        <small id="af-site-h">@if (site(); as p) { Chosen: {{ p.label }} ({{ p.lat.toFixed(6) }}, {{ p.lon.toFixed(6) }}). } A place you choose, never drone GPS. With a mission location it must be within 10 km of it.</small>
+        <ag-place-search inputId="af-site" placeholder="Search near the mission location" [control]="siteText" [near]="missionPoint()" (picked)="site.set($event); sitePin.set(null)" />
+        <button type="button" class="btn outline sm" (click)="siteMap.set(true)"><ag-icon name="pin" /> Pin the site on the map</button>
+        @if (siteMap()) { <ag-place-map [point]="sitePin() ?? missionPoint()" (moved)="pinSite($event)" /> }
+        <small id="af-site-h">@if (sitePin(); as q) { Pinned: {{ q.lat.toFixed(6) }}, {{ q.lon.toFixed(6) }}. } @else if (site(); as p) { Chosen: {{ p.label }} ({{ p.lat.toFixed(6) }}, {{ p.lon.toFixed(6) }}). } A place you choose, never drone GPS. With a mission location it must be within 10 km of it.</small>
         <label for="af-n">Notes (optional)</label>
         <textarea id="af-n" #n rows="3" [maxLength]="max" (input)="cnt.set(n.value.length)" [attr.aria-invalid]="!!derr()" aria-describedby="af-c"></textarea>
         <small id="af-c">{{ cnt() }} / {{ max }}</small>
@@ -122,18 +130,29 @@ export class MissionFlights {
     });
   }
   shown = () => { const q = this.query().toLowerCase(); return (this.f.data() ?? []).filter(x => x.code.toLowerCase().includes(q) || !!x.name?.toLowerCase().includes(q)); };
-  openAdd() { this.derr.set(''); this.cnt.set(0); this.site.set(null); this.siteText.setValue(''); const d = this.dlg().nativeElement; (d.querySelector('textarea') as HTMLTextAreaElement).value = ''; (d.querySelector('#af-name') as HTMLInputElement).value = ''; d.showModal ? d.showModal() : d.setAttribute('open', ''); }
+  openAdd() { this.derr.set(''); this.cnt.set(0); this.site.set(null); this.siteText.setValue(''); this.sitePin.set(null); this.siteMap.set(false); const d = this.dlg().nativeElement; (d.querySelector('textarea') as HTMLTextAreaElement).value = ''; (d.querySelector('#af-name') as HTMLInputElement).value = ''; d.showModal ? d.showModal() : d.setAttribute('open', ''); }
   /** Add-flight dialog: the chosen site (search result) and the text in its box. */
   site = signal<PlaceDto | null>(null); siteText = new FormControl('', { nonNullable: true });
   missionPoint = () => { const l = this.mis.data()?.location; return l ? { lat: l.lat, lon: l.lon } : null; };
-  siteText2 = (l: LocationDto | null | undefined) => l ? `${l.placeName ?? 'Pinned site'} · ${l.lat.toFixed(6)}, ${l.lon.toFixed(6)}` : 'Not recorded';
+  siteText2 = (l: LocationDto | null | undefined) => l ? `${l.placeName ?? 'Pinned site'} · ${l.lat.toFixed(6)}, ${l.lon.toFixed(6)}` : 'Location unavailable';
+  sitePin = signal<LatLon | null>(null); siteMap = signal(false); editSite = signal(false);
+  pinSite(p: LatLon) { this.sitePin.set(p); this.site.set(null); this.siteText.setValue(''); }
+  /** C-03 flight location: change or clear (empty object) an existing flight's site; name and notes are sent unchanged. */
+  saveSite(s: FlightDto, site: LocationInput) {
+    this.derr.set('');
+    this.api.updateFlight(s.code, { name: s.name ?? null, notes: s.notes ?? '', site }, s.version).subscribe({
+      next: r => { this.sel.set(r); this.editSite.set(false); this.done.set(r.site ? `Flight site of ${r.code} saved.` : `Flight site of ${r.code} removed.`); this.f.retry(); },
+      error: e => this.done.set(problemText(e)),
+    });
+  }
   close() { const d = this.dlg().nativeElement; d.close ? d.close() : d.removeAttribute('open'); }
   create(name: string, notes: string) {
     if (name.trim().length > 100) { this.derr.set('The flight name may not exceed 100 characters.'); return; }
     if (notes.length > this.max) { this.derr.set(`Notes may not exceed ${this.max} characters.`); return; }
     this.busy.set(true); this.derr.set('');
-    const p = this.site();
-    const site = p ? { placeName: p.name, address: p.label, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), source: 'GEOCODER' as const, osmRef: p.osmRef } : null;
+    const p = this.site(), q = this.sitePin();
+    const site = q ? { placeName: null, address: null, lat: +q.lat.toFixed(6), lon: +q.lon.toFixed(6), source: 'MAP_PIN' as const, osmRef: null }
+      : p ? { placeName: p.name, address: p.label, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), source: 'GEOCODER' as const, osmRef: p.osmRef } : null;
     this.api.createFlight(this.code, name.trim(), notes.trim(), site).subscribe({
       next: nf => { this.busy.set(false); this.close(); this.done.set(`Flight ${nf.code}${nf.name ? ' “' + nf.name + '”' : ''} added${this.api.isMock ? ' in this tab only (mock). Not saved to a server.' : '.'}`); this.f.retry(); this.sel.set(nf); },
       error: e => { this.busy.set(false); this.derr.set(problemText(e)); },

@@ -15,6 +15,8 @@ export abstract class DataApi {
   abstract updateMission(code: string, m: MissionInput, version: string): Observable<MissionDto>;
   abstract transitionMission(code: string, target: string, reason: string, version: string): Observable<MissionDto>;
   abstract flights(missionCode: string): Observable<FlightDto[]>;
+  /** PATCH replaces name and notes (send the current ones); a missing site leaves it unchanged, an empty site clears it. */
+  abstract updateFlight(code: string, body: { name: string | null; notes: string; site?: LocationInput }, version: string): Observable<FlightDto>;
   /** `site`: the flight site a person chose (migration #9 / D1), never drone GPS. */
   abstract createFlight(missionCode: string, name: string, notes: string, site?: LocationInput | null): Observable<FlightDto>;
   /** Manual flight steps only (Reviewed → Completed, Completed → Reviewed with a reason); the other states are system-derived. */
@@ -104,6 +106,7 @@ export class HttpDataApi extends DataApi {
   updateMission(code: string, m: MissionInput, version: string) { return this.http.patch<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}`, { ...m, expectedVersion: version }); }
   transitionMission(code: string, targetState: string, reason: string, version: string) { return this.http.post<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
   flights(m: string) { return this.http.get<FlightDto[]>(`${this.b}/missions/${encodeURIComponent(m)}/flights`); }
+  updateFlight(code: string, body: { name: string | null; notes: string; site?: LocationInput }, version: string) { return this.http.patch<FlightDto>(`${this.b}/flights/${encodeURIComponent(code)}`, { ...body, expectedVersion: version }); }
   transitionFlight(code: string, targetState: string, reason: string, version: string) { return this.http.post<FlightDto>(`${this.b}/flights/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
   createFlight(m: string, name: string, notes: string, site?: LocationInput | null) { return this.http.post<FlightDto>(`${this.b}/missions/${encodeURIComponent(m)}/flights`, { name: name || null, notes, site: site ?? null }, { headers: this.idem() }); }
   media(f: string) { return this.http.get<MediaDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/media`); }
