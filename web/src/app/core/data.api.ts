@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { buildReviewQueue } from './review-queue';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, localStamp, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -161,7 +161,8 @@ export class HttpDataApi extends DataApi {
   analytics(m: string) { return this.http.get<AnalyticsDto>(`${this.b}/missions/${encodeURIComponent(m)}/analytics`); }
   accountAudit() {
     return this.http.get<{ occurredAtUtc: string; actorUid: string | null; targetUid: string | null; eventType: string; detail: string | null }[]>(`${this.b}/account-audit`)
-      .pipe(map(l => l.map(e => ({ time: e.occurredAtUtc.slice(0, 16).replace('T', ' '), actor: e.actorUid ?? 'system', target: e.targetUid ?? '—', action: e.eventType, status: e.detail ?? 'RECORDED' }))));
+      // F10 A2: a null actor means no in-app actor was recorded (self-service sign-in/out, offline recovery); never "system".
+      .pipe(map(l => l.map(e => ({ time: localStamp(e.occurredAtUtc), utc: asUtc(e.occurredAtUtc), actor: e.actorUid ?? 'not recorded', target: e.targetUid ?? '—', action: e.eventType, status: 'RECORDED', detail: e.detail ?? '' }))));
   }
   jobReviews(id: string) { return this.http.get<DetectionReviewsDto[]>(`${this.b}/ai-jobs/${id}/reviews`); }
   submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number) {
