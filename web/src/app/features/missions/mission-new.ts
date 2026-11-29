@@ -28,7 +28,7 @@ export const sriLankaToday = (now = new Date()) => new Intl.DateTimeFormat('en-C
             <div><label for="date">Planned survey date *</label><input id="date" type="date" formControlName="missionDate" [min]="today" aria-describedby="date-hint" [attr.aria-invalid]="bad('missionDate')" /><small id="date-hint" class="hint">Today or later (Sri Lanka date).</small>@if (bad('missionDate')) { <p class="err" role="alert">{{ f.controls.missionDate.hasError('past') ? 'Choose today or a later date. A new mission cannot start in the past.' : 'Choose a date.' }}</p> }</div></div>
           <label for="loc">Area / site name *</label><input id="loc" formControlName="locationName" maxlength="200" [attr.aria-invalid]="bad('locationName')" />@if (bad('locationName')) { <p class="err" role="alert">Area or site name is required.</p> }
           <label for="notes">Purpose / notes</label><textarea id="notes" rows="3" formControlName="notes" maxlength="1000"></textarea>
-          <div class="note-box"><ag-icon name="pin" /><span><b>GPS is optional.</b> A drone or camera location never identifies the ground target or breeding activity, so none is collected here.</span></div>
+          <div class="note-box"><ag-icon name="pin" /><span><b>GPS is not collected in this release.</b> A drone or camera location never identifies the ground target or breeding activity.</span></div>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <p class="acts"><a class="btn outline" routerLink="/missions"><ag-icon name="arrow" /> Cancel</a><button class="btn" type="submit" [disabled]="busy()"><ag-icon name="plus" /> {{ busy() ? 'Creating…' : 'Create mission' }}</button></p>
         </form>

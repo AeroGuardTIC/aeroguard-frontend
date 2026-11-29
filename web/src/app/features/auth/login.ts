@@ -9,7 +9,7 @@ import { Icon } from '../shared/ui';
   selector: 'app-login',
   imports: [ReactiveFormsModule, RouterLink, AuthSplit, Icon],
   template: `
-    <app-auth-split [features]="['Aerial Survey', 'AI Detection', 'GPS Mapping', 'Inspection Reports']">
+    <app-auth-split [features]="['Aerial Survey', 'AI Detection', 'Human Review', 'Inspection Reports']">
       <h2 class="welcome">Welcome to <span>AeroGuard</span></h2>
       <p class="sub">Mosquito Breeding-Risk Monitoring System</p>
       <h3>Sign in to your account</h3>
