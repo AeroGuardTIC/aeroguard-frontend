@@ -71,7 +71,9 @@ export interface ReadinessCounts {
   mockDetections: number; realDetections: number; mockSources: number;
 }
 /** Server-computed readiness: Angular never decides FINAL eligibility itself. */
-export interface ReportReadiness { missionCode: string; missionState: string; canGenerate: boolean; canGenerateDraft: boolean; canGenerateFinal: boolean; blockers: ReadinessItem[]; disclosures: ReadinessItem[]; counts: ReadinessCounts }
+export interface ReportReadiness { missionCode: string; missionState: string; canGenerate: boolean; canGenerateDraft: boolean; canGenerateFinal: boolean; blockers: ReadinessItem[]; disclosures: ReadinessItem[]; counts: ReadinessCounts;
+  /** C-04 4.4: the caller is an SPHI of the unit who does not own the mission, so its FINAL is the supervisory sign-off. */
+  canSignOffFinal: boolean }
 export interface AuditRow { time: string; actor: string; target: string; action: string; status: string }
 export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MISSION' | 'FLIGHT' | 'AI' | 'REVIEW' | 'REPORT';
 /** A notification as delivered to the signed-in user (the server decides audience; the frontend re-checks defensively). */

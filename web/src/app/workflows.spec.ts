@@ -112,6 +112,16 @@ describe('reports and analytics', () => {
     expect(await (await firstValueFrom(c.api.reportPdf(c.rows()[0].id))).text()).toContain('MOCK PLACEHOLDER - NOT A REAL INSPECTION REPORT');
     const before = c.rows().length; c.ask.set('DRAFT'); c.gen(); await settle(f); expect(c.rows().length).toBe(before + 1);
   });
+  it('ready evidence without an eligible signatory shows the SPHI sign-off note and keeps FINAL locked (C-04 4.4)', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const api = TestBed.inject(DataApi); const base = await firstValueFrom(api.reportReadiness('AG-2026-017'));
+    api.reportReadiness = () => of({ ...base, blockers: [], canGenerateFinal: false, canSignOffFinal: false });
+    const f = TestBed.createComponent(Reports); await settle(f); f.componentInstance.choose('AG-2026-017'); await settle(f);
+    expect(text(f)).toContain('The evidence is ready; FINAL needs an SPHI sign-off.');
+    expect(text(f)).not.toContain('FINAL is not ready');
+    const finalBtn = Array.from(f.nativeElement.querySelectorAll('button')).find((b: any) => b.textContent.includes('Generate FINAL')) as HTMLButtonElement;
+    expect(finalBtn.disabled).toBe(true);
+  });
   it('percentage helper is safe for zero', () => { expect(pct(1, 0)).toBe(0); expect(pct(1, 4)).toBe(25); });
   it('analytics renders figures from the adapter with a MOCK label', async () => {
     TestBed.configureTestingModule({ providers: mockProviders() });
