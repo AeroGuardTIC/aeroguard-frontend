@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { buildReviewQueue } from './review-queue';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict } from './models';
+import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -65,6 +65,11 @@ export abstract class DataApi {
   abstract submitDetectionReview(detectionId: number, verdict: Verdict, comment: string, expectedVersion: number): Observable<DetectionReviewsDto>;
   abstract disputes(state?: 'Open' | 'Resolved'): Observable<DisputeDto[]>;
   abstract resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string): Observable<DisputeDto>;
+  /** Location search prototype (Abi, 25 Nov): suggestions while typing, optionally ranked around a point. */
+  abstract placeSearch(q: string, near?: { lat: number; lon: number } | null): Observable<PlaceDto[]>;
+  abstract placeReverse(lat: number, lon: number): Observable<PlaceDto>;
+  /** URL of the offline Sri Lanka basemap (one PMTiles file), or null when this adapter has none. */
+  abstract basemapUrl(): string | null;
 }
 
 interface AccountRowApi { uid: string; name: string; email: string | null; roleKey: string; status: AccountStatus; lastLoginUtc: string | null; unit: string | null }
@@ -171,4 +176,11 @@ export class HttpDataApi extends DataApi {
   resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string) {
     return this.http.post<DisputeDto>(`${this.b}/review-disputes/${id}/resolution`, { effectiveVerdict, reason, expectedVersion });
   }
+  placeSearch(q: string, near?: { lat: number; lon: number } | null) {
+    const p = new URLSearchParams({ q });
+    if (near) { p.set('lat', near.lat.toFixed(5)); p.set('lon', near.lon.toFixed(5)); }
+    return this.http.get<PlaceDto[]>(`${this.b}/places/search?${p}`);
+  }
+  placeReverse(lat: number, lon: number) { return this.http.get<PlaceDto>(`${this.b}/places/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`); }
+  basemapUrl() { return `${this.b}/map/basemap.pmtiles`; }
 }

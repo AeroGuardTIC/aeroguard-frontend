@@ -47,6 +47,8 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
           <ag-kpi icon="flights" label="Flight records" [value]="x.flightCount" note="Post-flight capture context" />
           <ag-kpi icon="review" label="Mission state" [value]="x.state" note="Lifecycle" />
           <ag-kpi icon="user" label="Your access" [value]="x.access" [note]="'Owner ' + x.createdByPublicUid" />
+          <ag-kpi icon="pin" label="Map location" [value]="x.location ? x.location.lat.toFixed(6) + ', ' + x.location.lon.toFixed(6) : 'Location unavailable'"
+                  [note]="x.location ? (x.location.source === 'MAP_PIN' ? 'Pin placed on the map' : (x.location.placeName ?? 'Chosen place')) + ' · not drone GPS' : 'No coordinates recorded'" />
           <ag-kpi icon="pin" label="GPS" value="Not imported" note="Never shown as confirmed" />
         </div>
         <div class="split2">
