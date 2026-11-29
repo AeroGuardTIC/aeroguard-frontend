@@ -165,6 +165,18 @@ describe('flight picker: mission cards', () => {
     ([...g.nativeElement.querySelectorAll('.mcard')] as HTMLButtonElement[]).find(b => b.textContent!.includes('AG-2026-017'))!.click(); await settle(g);
     expect(g.nativeElement.querySelector('a.add')).toBeNull();
   });
+  it('an empty mission offers "Add a flight" to an editor only; a Viewer gets the read-only note (Abi 29 Nov item 5, mock)', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), pickRoute('flights')] });
+    const f = TestBed.createComponent(PickFlight); await settle(f); const c = f.componentInstance;
+    ([...f.nativeElement.querySelectorAll('.mcard')] as HTMLButtonElement[]).find(b => b.textContent!.includes('AG-2026-017'))!.click(); await settle(f);
+    const link = () => ([...f.nativeElement.querySelectorAll('.empty-state a')] as HTMLAnchorElement[]).find(a => a.textContent!.includes('Add a flight'));
+    c.flights.set([]); c.mission.set({ ...c.mission()!, access: 'EDITOR' }); f.detectChanges();
+    expect(text(f)).toContain('No flights in AG-2026-017 yet');
+    expect(link()?.getAttribute('href')).toBe('/missions/AG-2026-017/flights?add=1');
+    c.mission.set({ ...c.mission()!, access: 'VIEWER' }); f.detectChanges();
+    expect(link()).toBeUndefined();
+    expect(text(f)).toContain('You have read-only (Viewer) access to this mission.');
+  });
   it('a dashboard deep link (?mission=) opens a single flight straight away, or step 2 when the mission has several (mock)', async () => {
     TestBed.configureTestingModule({ providers: [...mockProviders(), pickRoute('review', 'AG-2026-016')] });
     const calls: unknown[][] = []; TestBed.inject(Router).navigate = ((...a: unknown[]) => (calls.push(a), Promise.resolve(true))) as never;

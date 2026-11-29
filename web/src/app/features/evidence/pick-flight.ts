@@ -48,7 +48,10 @@ export const FIRST_CARDS = 9;
           @if (flights() === null) {
             <p class="muted-note" role="status">Loading flights…</p>
           } @else if (!flights()!.length) {
-            <div class="empty-state"><span class="tile-ico"><ag-icon name="flights" /></span><h2>No flights in {{ mission()!.code }} yet</h2><p>This mission has no flight records.</p><a class="btn outline" [routerLink]="['/missions', mission()!.code, 'flights']" [queryParams]="{ add: 1 }"><ag-icon name="plus" /> Add a flight</a></div>
+            <div class="empty-state"><span class="tile-ico"><ag-icon name="flights" /></span><h2>No flights in {{ mission()!.code }} yet</h2><p>This mission has no flight records.</p>
+              <!-- Abi 29 Nov item 5: Viewers cannot add flights, so they get the flight records page's read-only note instead of the link. -->
+              @if (canEdit(mission())) { <a class="btn outline" [routerLink]="['/missions', mission()!.code, 'flights']" [queryParams]="{ add: 1 }"><ag-icon name="plus" /> Add a flight</a> }
+              @else { <p class="note-box info"><ag-icon name="info" /><span>You have read-only (Viewer) access to this mission.</span></p> }</div>
           } @else {
             <div class="sechead"><h2 class="sec">Flights in {{ mission()!.code }} <span class="pill info">{{ flights()!.length }}</span></h2>
               <!-- Flights page only. Opens the mission's flight records page with ?add=1, which opens its existing Add flight record dialog at once; Viewers cannot add. -->

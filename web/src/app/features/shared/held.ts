@@ -10,9 +10,11 @@ import { Panel } from './ui';
     <ag-panel title="Feature held — approval required" tag="Planned · not enabled">
       <ul>@for (h of held; track h) { <li>{{ h }} <span class="pill warn">HELD</span></li> }</ul>
       <p class="note-box warn">No active controls, routes or API requests exist for these workflows until a separate scope release.</p>
+      <!-- Farming is cancelled, not held (project scope), so it is not listed as a planned feature. -->
+      <p class="muted-note">Farming AI and paddy monitoring are cancelled and are not part of AeroGuard.</p>
     </ag-panel>`,
 })
-export class Held { held = ['Field Inspection', 'Corrective Actions', 'Reinspection', 'Case Closure', 'Farming AI', 'Paddy monitoring']; }
+export class Held { held = ['Field Inspection', 'Corrective Actions', 'Reinspection', 'Case Closure']; }
 
 /** The page heading lives in the content (the image banner was removed, 2026-11-20). */
 @Component({
