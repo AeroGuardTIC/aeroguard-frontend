@@ -28,7 +28,7 @@ export const FLIGHT_NEXT: Record<string, string> = {
       <div class="kpis">
         <ag-kpi icon="flights" label="Flight records" [value]="f.data()?.length ?? 0" note="Selected authorized mission" />
         <ag-kpi icon="ai" label="AI inference" value="MANUAL" note="No automatic start on upload" />
-        <ag-kpi icon="pin" label="GPS accuracy" value="UNKNOWN" note="Drone position ≠ ground target" />
+        <ag-kpi icon="pin" label="GPS" value="Not imported" note="Drone position ≠ ground target" />
       </div>
       <div class="split2">
         <ag-panel title="Flights" tag="Mission-scoped">
@@ -37,15 +37,15 @@ export const FLIGHT_NEXT: Record<string, string> = {
           @if (denied()) { <p id="addwhy" class="note-box info"><ag-icon name="info" /><span>You have read-only (Viewer) access to this mission.</span></p> }
           @if (done()) { <p class="note-box" role="status"><ag-icon name="check" /><span>{{ done() }}</span></p> }
           <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table class="sel-table"><caption class="sr-only">Flights. Click a row or use its Select button to show its context.</caption>
-            <thead><tr><th>Flight</th><th>Captured</th><th>GPS provenance</th><th>State</th><th>Action</th></tr></thead>
+            <thead><tr><th>Flight</th><th>Captured</th><th>GPS</th><th>State</th><th>Action</th></tr></thead>
             <tbody>@for (x of shown(); track x.code) { <tr [class.sel]="sel()?.code === x.code" (click)="sel.set(x)">
-              <td><b>{{ x.code }}</b>@if (x.synthetic) { <span class="pill info">MOCK</span> }@if (x.name) { <small class="fname">{{ x.name }}</small> }</td><td class="nw">{{ x.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill warn">UNVERIFIED</span></td><td><span class="pill">{{ x.state }}</span></td>
+              <td><b>{{ x.code }}</b>@if (x.synthetic) { <span class="pill info">MOCK</span> }@if (x.name) { <small class="fname">{{ x.name }}</small> }</td><td class="nw">{{ x.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill">Not imported</span></td><td><span class="pill">{{ x.state }}</span></td>
               <td><button class="selbtn" type="button" [attr.aria-pressed]="sel()?.code === x.code" [attr.aria-label]="'Select flight ' + x.code" (click)="$event.stopPropagation(); sel.set(x)">@if (sel()?.code === x.code) { <ag-icon name="check" /> Selected } @else { Select <ag-icon name="arrow" /> }</button></td></tr> }
               @if (!shown().length) { <tr><td colspan="5" class="none">No flight matches this search.</td></tr> }</tbody></table></div>
         </ag-panel>
         <ag-panel title="Selected flight context" tag="Evidence / provenance">
           @if (sel(); as s) {
-            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight name</dt><dd>{{ s.name || '—' }}</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>GPS source</dt><dd>Not established</dd></dl></div>
+            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight name</dt><dd>{{ s.name || '—' }}</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>GPS source</dt><dd>Not imported (not in this release)</dd></dl></div>
             <p class="note-box info"><ag-icon name="info" /><span><b>Next:</b> {{ next(s.state) }}</span></p>
             @if (s.state === 'Reviewed' && canClose()) { <p class="acts"><button class="btn sm" type="button" (click)="ask.set(true)"><ag-icon name="check" /> Mark flight completed</button></p> }
             @if (fmsg()) { <p [class]="fok() ? 'pill' : 'err'" role="status">{{ fmsg() }}</p> }
@@ -54,7 +54,7 @@ export const FLIGHT_NEXT: Record<string, string> = {
         </ag-panel>
       </div>
       <ag-confirm [open]="ask()" title="Mark this flight completed?" [message]="'Flight ' + (sel()?.code ?? '') + ' will be closed. Completing it is a manual decision; the server checks it is still Reviewed.'" confirmLabel="Complete flight" (confirmed)="complete()" (cancelled)="ask.set(false)" />
-      <ag-panel title="GPS / audit QA" tag="QA pending"><div class="note-box warn"><ag-icon name="alert" /><span><b>Ground coordinates are not established.</b> Camera position must never be presented as the detected breeding target.</span></div></ag-panel>
+      <ag-panel title="GPS" tag="Not in this release"><div class="note-box warn"><ag-icon name="alert" /><span><b>GPS is not imported in this release.</b> Camera position must never be presented as the detected breeding target.</span></div></ag-panel>
     </app-state>
     <dialog #dlg aria-labelledby="af-t" (cancel)="$event.preventDefault(); close()">
       <form (submit)="$event.preventDefault(); create(nm.value, n.value)">

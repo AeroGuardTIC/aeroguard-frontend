@@ -16,7 +16,7 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
   selector: 'app-gallery',
   imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink],
   template: `
-    <ag-hero [subject]="'Flight ' + code" eyebrow="Evidence · Media & extracted frames" [title]="'Evidence · ' + code" sub="Uploaded media and frames extracted from video, with timestamps. GPS is shown only when the server supplies it." tag="Private evidence" [link]="'/flights/' + code + '/upload'" linkLabel="Upload more" />
+    <ag-hero [subject]="'Flight ' + code" eyebrow="Evidence · Media & extracted frames" [title]="'Evidence · ' + code" sub="Uploaded media and frames extracted from video, with timestamps. GPS is not imported in this release." tag="Private evidence" [link]="'/flights/' + code + '/upload'" linkLabel="Upload more" />
     <ag-mock />
     <app-state [loading]="media.loading()" [error]="media.error()" [empty]="media.data()?.length === 0" (retry)="media.retry()">
       <div class="kpis">
@@ -34,7 +34,7 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
         <ag-panel title="Media details" tag="Evidence / provenance">
           @if (sel(); as m) {
             <dl><dt>File</dt><dd>{{ m.originalFileName }}</dd><dt>Type</dt><dd>{{ m.kind }} · {{ m.contentType }}</dd><dt>Size</dt><dd>{{ (m.sizeBytes / 1000000).toFixed(1) }} MB</dd>
-              <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill warn">UNVERIFIED</span> not established</dd><dt>Processing</dt><dd>{{ m.processingState === 'NotRequired' ? 'Not needed (still image)' : procLabel(m.processingState) }}</dd></dl>
+              <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill">Not imported</span> not in this release</dd><dt>Processing</dt><dd>{{ m.processingState === 'NotRequired' ? 'Not needed (still image)' : procLabel(m.processingState) }}</dd></dl>
             @if (m.processingError) { <p class="err" role="alert">{{ m.processingError }}</p> }
             <p>@if (m.kind === 'Video') { <a class="btn" [routerLink]="['/flights', code, 'media', m.id, 'analysis']"><ag-icon name="ai" /> Open video analysis</a> }
               @else { <a class="btn outline" [routerLink]="['/flights', code, 'analysis']"><ag-icon name="ai" /> AI analysis</a> }</p>

@@ -8,7 +8,7 @@ import { Icon } from '../shared/ui';
   imports: [Icon],
   template: `
     <header class="bar">
-      <span class="brand"><ag-icon name="drone" /><b>AeroGuard<sup>™</sup></b></span>
+      <span class="brand"><img class="ag" src="assets/brand/ag-mark-dark.png" alt="" width="63" height="34" /><b>AeroGuard</b></span>
       <span class="tags"><span>Drone</span><span>AI Detection</span><span>Public Health</span></span>
       <span class="right"><span class="ver"><ag-icon name="info" /> v0.1</span><span class="ver"><ag-icon name="calendar" /> {{ now() }}</span></span>
     </header>
@@ -23,7 +23,8 @@ import { Icon } from '../shared/ui';
         </div>
       </section>
       <main class="panel"><div class="card box">
-        <span class="hex" aria-hidden="true"><ag-icon [name]="icon()" /></span>
+        @if (icon() === 'brand') { <img class="mono" src="assets/brand/ag-mark-light.png" alt="" width="120" height="65" /> }
+        @else { <span class="hex" aria-hidden="true"><ag-icon [name]="icon()" /></span> }
         @if (steps().length) { <ol class="steps" aria-label="Progress">@for (s of steps(); track s; let i = $index) { <li [class.on]="i + 1 === step()" [class.done]="i + 1 < step()"><span>{{ i + 1 < step() ? '✓' : i + 1 }}</span>{{ s }}</li> }</ol> }
         <ng-content />
       </div></main>
@@ -32,7 +33,7 @@ import { Icon } from '../shared/ui';
   styles: `
     :host { display: block; }
     .bar { display: flex; align-items: center; gap: 1.5rem; padding: .6rem 1.5rem; background: #06311f; color: #fff; flex-wrap: wrap; font-size: 14px; }
-    .brand { display: inline-flex; align-items: center; gap: .6rem; font-size: 22px; ag-icon { font-size: 34px; } } .tags { display: flex; gap: 1rem; opacity: .85; flex: 1; span + span { border-left: 1px solid rgb(255 255 255 / 35%); padding-left: 1rem; } }
+    .brand { display: inline-flex; align-items: center; gap: .6rem; font-size: 22px; .ag { height: 34px; width: auto; display: block; } } .tags { display: flex; gap: 1rem; opacity: .85; flex: 1; span + span { border-left: 1px solid rgb(255 255 255 / 35%); padding-left: 1rem; } }
     .right { display: flex; gap: 1rem; align-items: center; } .phase { background: #0f7a45; border: 1px solid #3ddc57; border-radius: 999px; padding: .15rem .8rem; font-weight: 600; } .ver { display: inline-flex; gap: .35rem; align-items: center; }
     .split { display: grid; grid-template-columns: 1.1fr 1fr; min-height: calc(100vh - 56px); }
     .hero { color: #fff; padding: 3rem; position: relative; overflow: hidden; background: radial-gradient(circle at 30% 70%, #1c8a3e 0%, #0b4a30 45%, #052b1b 100%); }
@@ -54,13 +55,16 @@ import { Icon } from '../shared/ui';
     .feat li { border-color: rgb(255 255 255 / 22%); border-radius: 999px; padding: .35rem .85rem; font-size: 13px; background: rgb(255 255 255 / 6%); }
     .panel { background: #f4f8f5; } .box { border-radius: 16px; border-color: var(--ag-line); box-shadow: 0 1px 2px rgb(16 56 38 / 5%), 0 16px 40px rgb(16 56 38 / 8%); padding: 2.25rem; }
     .hex { width: 56px; height: 63px; font-size: 26px; background: var(--ag-primary); }
+    /* Step 5b (AG branding): the sign-in card shows the AG monogram where the brand hexagon was; step pages keep their hexagon icon */
+    .mono { position: absolute; top: 1.2rem; right: 1.2rem; width: 120px; height: auto; }
     .bar { font-size: 13px; } .tags { opacity: .75; }
     .steps li { font-size: 13px; } .steps li span { font-size: 12px; }
-    @media (max-width: 860px) { .split { grid-template-columns: 1fr; } .hero { padding: 1.5rem 1.25rem; min-height: 220px; } .txt { max-width: 62%; } .art { width: 40%; } .lead, .feat, .tags, .ver { display: none; } .bar { gap: .75rem; } .hex { width: 48px; height: 54px; font-size: 22px; } .steps { margin-top: 2.8rem; } .panel { padding: 1rem; } .box { padding: 1.25rem; } .bar { flex-wrap: wrap; } .brand { font-size: 18px; } }`,
+    @media (max-width: 860px) { .split { grid-template-columns: 1fr; } .hero { padding: 1.5rem 1.25rem; min-height: 220px; } .txt { max-width: 62%; } .art { width: 40%; } .lead, .feat, .tags, .ver { display: none; } .bar { gap: .75rem; } .hex { width: 48px; height: 54px; font-size: 22px; } .mono { width: 84px; } .brand .ag { height: 28px; } .steps { margin-top: 2.8rem; } .panel { padding: 1rem; } .box { padding: 1.25rem; } .bar { flex-wrap: wrap; } .brand { font-size: 18px; } }`,
 })
 export class AuthSplit {
   features = input<string[]>(['Aerial Survey', 'AI Detection', 'Breeding Site Review']);
-  icon = input('drone'); steps = input<string[]>([]); step = input(1);
+  /** 'brand' (sign-in) shows the AG monogram; step pages pass a functional icon (lock, key, shield, mail) for the hexagon. */
+  icon = input('brand'); steps = input<string[]>([]); step = input(1);
   hint = environment.devHint;
   now = signal(new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
   constructor() { const t = setInterval(() => this.now.set(new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })), 30_000); inject(DestroyRef).onDestroy(() => clearInterval(t)); }

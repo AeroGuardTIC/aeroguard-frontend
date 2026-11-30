@@ -12,6 +12,7 @@ import { Panel } from './ui';
       <p class="note-box warn">No active controls, routes or API requests exist for these workflows until a separate scope release.</p>
       <!-- Farming is cancelled, not held (project scope), so it is not listed as a planned feature. -->
       <p class="muted-note">Farming AI and paddy monitoring are cancelled and are not part of AeroGuard.</p>
+      <p class="muted-note">GPS integration (drone GPS telemetry, GPS metadata import, GPS-video synchronization and GPS-based tracking) is outside the approved scope of this release. Missions use their recorded location.</p>
     </ag-panel>`,
 })
 export class Held { held = ['Field Inspection', 'Corrective Actions', 'Reinspection', 'Case Closure']; }

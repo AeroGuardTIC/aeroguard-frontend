@@ -96,7 +96,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
           </ag-panel>
           <ag-panel title="Report generation" tag="Next step">
             <p>After review, generate the inspection report from the Reports screen. It will include:</p>
-            <ul class="inc"><li>Reviewed findings ({{ count('REVIEWED') }} frames)</li><li>AI summary ({{ totalDets() }} candidates{{ anyMock() ? ', synthetic' : '' }})</li><li>Original and annotated evidence</li><li>GPS availability states (never a confirmed location)</li></ul>
+            <ul class="inc"><li>Reviewed findings ({{ count('REVIEWED') }} frames)</li><li>AI summary ({{ totalDets() }} candidates{{ anyMock() ? ', synthetic' : '' }})</li><li>Original and annotated evidence</li></ul>
             <a class="btn" routerLink="/reports"><ag-icon name="reports" /> Open Reports</a>
           </ag-panel>
         </div>
