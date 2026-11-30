@@ -71,13 +71,13 @@ export class Icon { name = input.required<string>(); d = () => ICONS[this.name()
     small, strong, em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* text values (for example "Not asserted") wrap in two lines instead of being cut off; numbers stay on one line */
     strong:not(.num) { font-size: 22px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-    small { font-weight: 600; font-size: 13px; color: var(--ag-muted); letter-spacing: 0; }
-    strong { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: .15rem 0 .1rem; color: var(--ag-text); }
-    em { font-style: normal; font-size: 13px; color: var(--ag-muted); }
-    /* Revision 04: a KPI is not a link, so it does not lift on hover (Taste: card without a link has no hover); calm flat ground and a soft icon tile */
-    .kpi-card { background: #fff; border-radius: var(--ag-r-lg, 12px); align-items: flex-start; }
-    .tile { background: var(--ag-primary-soft); color: var(--ag-primary); box-shadow: inset 0 0 0 1px #cfe5d6; width: 40px; height: 40px; border-radius: var(--ag-r-md, 10px); font-size: 20px; }
-    @media (max-width: 560px) { .kpi-card { padding: .7rem .75rem; gap: .6rem; } .tile { width: 32px; height: 32px; font-size: 16px; border-radius: 8px; } strong { font-size: 24px; } strong:not(.num) { font-size: 18px; } }
+    small { font-weight: 600; font-size: 12.5px; color: var(--ag-muted); letter-spacing: .01em; }
+    strong { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; margin: .1rem 0; }
+    em { font-style: normal; font-size: 12px; color: var(--ag-muted); }
+    .kpi-card { transition: transform var(--ag-t-fast) var(--ag-ease-out), box-shadow var(--ag-t-fast) var(--ag-ease-out), border-color var(--ag-t-fast) ease; }
+    @media (hover: hover) and (pointer: fine) { .kpi-card:hover { transform: translateY(-2px); box-shadow: var(--ag-shadow-2); border-color: #bcd9c6; } }
+    @media (prefers-reduced-motion: reduce) { .kpi-card:hover { transform: none; } }
+    @media (max-width: 560px) { .kpi-card { padding: .7rem .75rem; gap: .6rem; } .tile { width: 36px; height: 36px; font-size: 18px; border-radius: 10px; } strong { font-size: 24px; } strong:not(.num) { font-size: 18px; } }
     @keyframes kpi-rise { from { opacity: 0; transform: translateY(var(--ag-shift)); } }`,
 })
 export class Kpi {
@@ -92,13 +92,13 @@ export class Kpi {
   selector: 'ag-panel',
   template: `<section class="panel"><header><h2>{{ title() }}</h2>@if (tag()) { <span class="ptag" [class.blue]="tone() === 'blue'">{{ tag() }}</span> }</header><div class="body"><ng-content /></div></section>`,
   styles: `:host { display: block; min-width: 0; }
-    .panel { background: #fff; border: 1px solid var(--ag-line); border-radius: var(--ag-r-lg, 12px); box-shadow: var(--ag-shadow-1); overflow: hidden; height: 100%; }
-    /* Revision 04: flat header, no decorative bar; hierarchy comes from weight and the hairline */
-    header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-height: 52px; padding: .75rem 1.25rem; border-bottom: 1px solid var(--ag-line); background: #fff; }
-    h2 { margin: 0; font-size: 15.5px; font-weight: 650; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
-    .body { padding: 1.1rem 1.25rem 1.2rem; min-width: 0; }
-    .ptag { font-size: 13px; font-weight: 600; color: var(--ag-muted); text-align: right; flex: none; max-width: 55%; }
-    .ptag.blue { background: #e6f0fb; color: #1d4f91; border-radius: 999px; padding: .1rem .6rem; }`,
+    .panel { background: #fff; border: 1px solid var(--ag-line); border-radius: 14px; box-shadow: var(--ag-shadow-1); overflow: hidden; height: 100%; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .85rem 1.15rem; border-bottom: 1px solid var(--ag-line); background: linear-gradient(180deg, #fff, #fafcfa); }
+    h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: .005em; min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: .6rem; }
+    h2::before { content: ''; width: 4px; height: 16px; border-radius: 2px; background: linear-gradient(180deg, #2faa63, var(--ag-primary)); flex: none; }
+    .body { padding: 1.05rem 1.15rem; min-width: 0; }
+    .ptag { font-size: 11.5px; font-weight: 700; letter-spacing: .02em; color: var(--ag-primary-hover); text-align: right; flex: none; max-width: 55%; }
+    .ptag.blue { background: #e6f0fb; color: #1d4f91; border-radius: 999px; padding: .12rem .65rem; }`,
 })
 export class Panel { title = input.required<string>(); tag = input(''); tone = input<'green' | 'blue'>('green'); }
 
