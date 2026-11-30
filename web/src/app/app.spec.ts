@@ -79,12 +79,12 @@ describe('login form', () => {
 });
 
 describe('first-login form', () => {
-  it('enforces 15-128 characters, matching confirmation and difference from the temporary password', async () => {
+  it('enforces the D56-A1 policy, matching confirmation and difference from the temporary password', async () => {
     setup(); const f = TestBed.createComponent(FirstLogin); f.detectChanges(); const c = f.componentInstance;
     c.form.setValue({ identifier: 'PHI-1', temp: 'TempSecret123456', next: 'short', confirm: 'short' }); expect(c.form.controls.next.valid).toBe(false);
-    c.form.setValue({ identifier: 'PHI-1', temp: 'TempSecret123456', next: 'a-long-new-passphrase', confirm: 'different-passphrase' }); expect(c.form.hasError('mismatch')).toBe(true);
-    c.form.setValue({ identifier: 'PHI-1', temp: 'a-long-new-passphrase', next: 'a-long-new-passphrase', confirm: 'a-long-new-passphrase' }); expect(c.differs()).toBe(false);
-    c.form.setValue({ identifier: 'PHI-1', temp: 'TempSecret123456', next: 'a-long-new-passphrase', confirm: 'a-long-new-passphrase' });
+    c.form.setValue({ identifier: 'PHI-1', temp: 'TempSecret123456', next: 'A-long-new-passphrase-1', confirm: 'Different-passphrase-1' }); expect(c.form.hasError('mismatch')).toBe(true);
+    c.form.setValue({ identifier: 'PHI-1', temp: 'A-long-new-passphrase-1', next: 'A-long-new-passphrase-1', confirm: 'A-long-new-passphrase-1' }); expect(c.differs()).toBe(false);
+    c.form.setValue({ identifier: 'PHI-1', temp: 'TempSecret123456', next: 'A-long-new-passphrase-1', confirm: 'A-long-new-passphrase-1' });
     expect(c.form.valid && c.differs() && c.len() && c.match()).toBe(true);
     await c.submit(); expect(c.done()).toBe(true);
   });

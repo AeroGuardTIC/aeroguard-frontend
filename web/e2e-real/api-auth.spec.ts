@@ -51,7 +51,7 @@ test.describe('API · authentication', () => {
       data: { currentPassword: created.temporaryPassword, newPassword: 'short', email: `e2e.${r.runId}.pending@gmail.com` } });
     expect(weak.status()).toBe(400);
     const notGmail = await ctx.post('/api/v1/auth/change-password', { headers: bearer(body.accessToken),
-      data: { currentPassword: created.temporaryPassword, newPassword: 'a-long-enough-passphrase-42', email: 'someone@example.com' } });
+      data: { currentPassword: created.temporaryPassword, newPassword: 'A-long-enough-passphrase-42', email: 'someone@example.com' } });
     expect(notGmail.status()).toBe(400);
   });
 });

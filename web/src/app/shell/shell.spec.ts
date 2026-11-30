@@ -92,20 +92,21 @@ describe('temporary password: password-change dialog', () => {
   });
   it('enforces every password rule and the Gmail rule before sending, then continues after a valid change', async () => {
     const { f, api, el } = await start('login');
-    type(el, 'cp-current', 'temp-password-xyz');
-    for (const [pw, why] of [['short-pw', 'under 15'], ['aaaaaaaaaaaaaab', '2 different characters'], ['temp-password-xyz', 'same as temporary'], ['x'.repeat(129) + 'abc', 'over 128']]) {
+    type(el, 'cp-current', 'Temp-password-1xyz');
+    for (const [pw, why] of [['Sh0rt!x', 'under 8'], ['no-uppercase-1', 'no uppercase'], ['NO-LOWERCASE-1', 'no lowercase'], ['No-number-here', 'no number'],
+      ['NoSpecial123', 'no special character'], ['Temp-password-1xyz', 'same as temporary'], ['Vq7!' + 'x'.repeat(126), 'over 128']]) {
       type(el, 'cp-next', pw); type(el, 'cp-confirm', pw);
       expect(await submit(f, el), why).toContain('password requirements');
     }
-    type(el, 'cp-next', 'my-own-long-password-1'); type(el, 'cp-confirm', 'my-own-long-password-2');
+    type(el, 'cp-next', 'My-own-long-password-1'); type(el, 'cp-confirm', 'My-own-long-password-2');
     expect(await submit(f, el), 'mismatch').toContain('password requirements');
-    type(el, 'cp-confirm', 'my-own-long-password-1');
+    type(el, 'cp-confirm', 'My-own-long-password-1');
     const gmailOnly = await submit(f, el);
     expect(gmailOnly, 'non-Gmail').toContain('Gmail'); expect(gmailOnly).not.toContain('password requirements');
     expect(el.querySelectorAll('ag-change-password [role=alert]').length, 'one message, not two').toBe(1);
     type(el, 'cp-gmail', 'test.phi@gmail.com');
     await submit(f, el);
-    expect(api.changed).toEqual(['temp-password-xyz>my-own-long-password-1>test.phi@gmail.com']);
+    expect(api.changed).toEqual(['Temp-password-1xyz>My-own-long-password-1>test.phi@gmail.com']);
     expect(el.querySelector('ag-change-password')).toBeNull(); expect(el.querySelector('main router-outlet')).not.toBeNull();
   });
 });
