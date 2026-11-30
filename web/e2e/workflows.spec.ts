@@ -27,7 +27,7 @@ test.describe('authentication', () => {
     await page.getByLabel('New password', { exact: true }).fill('short'); await page.getByLabel('Confirm new password').fill('short');
     await page.getByRole('button', { name: 'Update Password & Continue' }).click();
     await expect(page.getByRole('alert')).toContainText('Check the password requirements');
-    await page.getByLabel('New password', { exact: true }).fill('a-long-new-passphrase'); await page.getByLabel('Confirm new password').fill('a-long-new-passphrase');
+    await page.getByLabel('New password', { exact: true }).fill('A-long-new-passphrase-1'); await page.getByLabel('Confirm new password').fill('A-long-new-passphrase-1');
     await page.getByRole('button', { name: 'Update Password & Continue' }).click();
     await expect(page.getByText('Password updated')).toBeVisible();
   });
