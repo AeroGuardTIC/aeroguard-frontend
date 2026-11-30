@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable, delay, of, throwError } from 'rxjs';
 import { AuthApi } from '../core/auth.api';
 import { Session, User } from '../core/models';
+import { passwordPolicyError } from '../features/auth/password-policy';
 
 /** DEV-ONLY. This folder is excluded from production bundles via the adapters file replacement. */
 export const MOCK_ACCOUNTS: Record<string, { password: string; user: User }> = {
@@ -27,5 +28,6 @@ export class MockAuthApi extends AuthApi {
   changePassword(_current: string, _next: string, _email: string): Observable<Session> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
   /** Mock: nothing is stored, so the password cannot really change. */
   changeOwnPassword(_current: string, _next: string): Observable<Session> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
-  firstLogin(_i: string, _t: string, n: string) { return n.length >= 15 ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
+  /** Same D56-A1 rules as the backend (minus the server-side common-password list), with the backend's 400 shape and message. */
+  firstLogin(_i: string, _t: string, n: string) { const e = passwordPolicyError(n); return !e ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED', detail: e } })); }
 }

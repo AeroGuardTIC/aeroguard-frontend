@@ -16,12 +16,22 @@ export type MissionAccess = 'OWNER' | 'SUPERVISOR' | 'EDITOR' | 'VIEWER';
 export const canEditMission = (m: { access: MissionAccess } | null | undefined) => !!m && m.access !== 'VIEWER';
 /** Share, change states, generate Inspection reports: Owner or supervising SPHI only. */
 export const canManageMission = (m: { access: MissionAccess } | null | undefined) => !!m && (m.access === 'OWNER' || m.access === 'SUPERVISOR');
+/**
+ * D33 (Abi, 26 Nov): the AI class "Breeding Place" is displayed as "Potential Breeding Place", because AI findings are potential
+ * risks only. Display only: the stored class name and class ID stay exactly as the model returned them.
+ */
+export const classLabel = (name: string) => (name.trim().toLowerCase() === 'breeding place' ? 'Potential Breeding Place' : name);
+
 export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string; /** Omitted = unchanged on update; no coordinates = cleared. */ location?: LocationInput | null }
+
 /** A stored location (migration #9 / D1). WGS84, the place a person chose or pinned, never drone GPS. */
 export interface LocationDto { placeName: string | null; address: string | null; lat: number; lon: number; source: PlaceSource; osmRef: string | null; dataVersion: string | null }
+
 export interface LocationInput { placeName?: string | null; address?: string | null; lat?: number | null; lon?: number | null; source?: PlaceSource | null; osmRef?: string | null }
+
 /** A place from the self-hosted OpenStreetMap geocoder (prototype). lat/lon are the map's point for the place, never drone GPS. */
 export interface PlaceDto { name: string; label: string; lat: number; lon: number; kind: string; osmRef: string }
+
 /** Where a chosen point came from: a search result, or a pin the user placed or moved on the map. */
 export type PlaceSource = 'GEOCODER' | 'MAP_PIN';
 export interface PagedResult<T> { items: T[]; page: number; pageSize: number; totalCount: number }
@@ -85,7 +95,15 @@ export interface ReadinessCounts {
 export interface ReportReadiness { missionCode: string; missionState: string; canGenerate: boolean; canGenerateDraft: boolean; canGenerateFinal: boolean; blockers: ReadinessItem[]; disclosures: ReadinessItem[]; counts: ReadinessCounts;
   /** C-04 4.4: the caller is an SPHI of the unit who does not own the mission, so its FINAL is the supervisory sign-off. */
   canSignOffFinal: boolean }
-export interface AuditRow { time: string; actor: string; target: string; action: string; status: string }
+/** F10 A1/A4: time = the reader's local time, utc = the exact UTC instant (kept for evidence); detail shown in full. */
+export interface AuditRow { time: string; utc?: string; actor: string; target: string; action: string; status: string; detail?: string }
+/** Server timestamps are UTC; some arrive without a zone suffix, so one is added before converting. */
+export const asUtc = (s: string) => (/([zZ]|[+-]\d\d:\d\d)$/.test(s) ? s : s + 'Z');
+/** "YYYY-MM-DD HH:mm" in the reader's local time zone. */
+export function localStamp(utc: string): string {
+  const d = new Date(asUtc(utc)), p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MISSION' | 'FLIGHT' | 'AI' | 'REVIEW' | 'REPORT';
 /** A notification as delivered to the signed-in user (the server decides audience; the frontend re-checks defensively). */
 export interface NotificationRow { id: string; text: string; read: boolean; link: string; category: NotificationCategory; audience: Role[]; recipients?: string[]; missionCode?: string }

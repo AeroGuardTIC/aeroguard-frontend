@@ -3,7 +3,10 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { buildReviewQueue } from './review-queue';
-import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto } from './models';
+import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, localStamp, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel } from './models';
+
+/** D33: every API response that carries an AI class name is relabelled once here, so every screen shows the same label. */
+const labelled = <T extends { className: string }>(x: T): T => ({ ...x, className: classLabel(x.className) });
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -124,7 +127,7 @@ export class HttpDataApi extends DataApi {
   createJob(f: string, mode: 'ALL' | 'SINGLE' | 'SELECTED', mediaIds: string[], frameIds: string[]) {
     return this.http.post<AnalysisJobDto>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`, { selectionMode: mode, mediaIds, frameIds }, { headers: this.idem() });
   }
-  detections(id: string) { return this.http.get<DetectionDto[]>(`${this.b}/ai-jobs/${id}/detections`); }
+  detections(id: string) { return this.http.get<DetectionDto[]>(`${this.b}/ai-jobs/${id}/detections`).pipe(map(l => l.map(labelled))); }
   mediaJobs(id: string) { return this.http.get<AnalysisJobDto[]>(`${this.b}/media/${id}/ai-jobs`); }
   job(id: string) { return this.http.get<AnalysisJobDto>(`${this.b}/ai-jobs/${id}`); }
   playbackUrl(id: string) { return this.http.post<PlaybackUrlDto>(`${this.b}/media/${id}/playback-url`, {}); }
@@ -173,10 +176,14 @@ export class HttpDataApi extends DataApi {
   reportReadiness(m: string) { return this.http.get<ReportReadiness>(`${this.b}/missions/${encodeURIComponent(m)}/reports/readiness`); }
   generateReport(m: string, kind: 'DRAFT' | 'FINAL') { return this.http.post<ReportRow>(`${this.b}/missions/${encodeURIComponent(m)}/reports`, { kind }); }
   reportPdf(id: string) { return this.http.get(`${this.b}/reports/${encodeURIComponent(id)}/pdf`, { responseType: 'blob' }); }
-  analytics(m: string) { return this.http.get<AnalyticsDto>(`${this.b}/missions/${encodeURIComponent(m)}/analytics`); }
+  analytics(m: string) {
+    return this.http.get<AnalyticsDto>(`${this.b}/missions/${encodeURIComponent(m)}/analytics`).pipe(map(a => ({ ...a,
+      byClass: Object.entries(a.byClass).reduce<Record<string, number>>((o, [k, n]) => ((o[classLabel(k)] = (o[classLabel(k)] ?? 0) + n), o), {}) })));
+  }
   accountAudit() {
     return this.http.get<{ occurredAtUtc: string; actorUid: string | null; targetUid: string | null; eventType: string; detail: string | null }[]>(`${this.b}/account-audit`)
-      .pipe(map(l => l.map(e => ({ time: e.occurredAtUtc.slice(0, 16).replace('T', ' '), actor: e.actorUid ?? 'system', target: e.targetUid ?? '—', action: e.eventType, status: e.detail ?? 'RECORDED' }))));
+      // F10 A2: a null actor means no in-app actor was recorded (self-service sign-in/out, offline recovery); never "system".
+      .pipe(map(l => l.map(e => ({ time: localStamp(e.occurredAtUtc), utc: asUtc(e.occurredAtUtc), actor: e.actorUid ?? 'not recorded', target: e.targetUid ?? '—', action: e.eventType, status: 'RECORDED', detail: e.detail ?? '' }))));
   }
   jobReviews(id: string) { return this.http.get<DetectionReviewsDto[]>(`${this.b}/ai-jobs/${id}/reviews`); }
   noBoxSources(flight: string): Observable<SourceReviewsDto[]> {
@@ -192,9 +199,9 @@ export class HttpDataApi extends DataApi {
   submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number) {
     return this.http.post<DetectionReviewsDto>(`${this.b}/detections/${id}/reviews`, { verdict, comment: comment.trim() || null, expectedVersion });
   }
-  disputes(state?: 'Open' | 'Resolved') { return this.http.get<DisputeDto[]>(`${this.b}/review-disputes${state ? '?state=' + state : ''}`); }
+  disputes(state?: 'Open' | 'Resolved') { return this.http.get<DisputeDto[]>(`${this.b}/review-disputes${state ? '?state=' + state : ''}`).pipe(map(l => l.map(labelled))); }
   resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string) {
-    return this.http.post<DisputeDto>(`${this.b}/review-disputes/${id}/resolution`, { effectiveVerdict, reason, expectedVersion });
+    return this.http.post<DisputeDto>(`${this.b}/review-disputes/${id}/resolution`, { effectiveVerdict, reason, expectedVersion }).pipe(map(labelled));
   }
   placeSearch(q: string, near?: { lat: number; lon: number } | null) {
     const p = new URLSearchParams({ q });

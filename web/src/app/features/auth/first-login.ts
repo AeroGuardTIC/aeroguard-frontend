@@ -1,18 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { AuthSplit } from './auth-split';
+import { PasswordChecklist } from './password-checklist';
+import { PW_MAX, PW_MIN, passwordPolicy, passwordPolicyError, passwordsMatch } from './password-policy';
 
-/** Backend PasswordRules (BE-1): 15-128 characters. */
-export const PW_MIN = 15;
-export const PW_MAX = 128;
-export const passwordsMatch = (g: AbstractControl): ValidationErrors | null =>
-  g.get('next')?.value === g.get('confirm')?.value ? null : { mismatch: true };
+/** D56-A1 rules live in password-policy.ts (mirrors backend PasswordRules.cs); re-exported for existing imports. */
+export { PW_MAX, PW_MIN, passwordsMatch } from './password-policy';
 
 @Component({
   selector: 'app-first-login',
-  imports: [ReactiveFormsModule, RouterLink, AuthSplit],
+  imports: [ReactiveFormsModule, RouterLink, AuthSplit, PasswordChecklist],
   template: `
     <app-auth-split icon="lock" [steps]="['Identity check', 'New password', 'Continue']" [step]="done() ? 3 : 2">
       <p class="eyebrow">ACCOUNT ONBOARDING</p>
@@ -28,8 +27,8 @@ export const passwordsMatch = (g: AbstractControl): ValidationErrors | null =>
           <label for="next">New password</label><input id="next" [type]="show() ? 'text' : 'password'" formControlName="next" autocomplete="new-password" [attr.aria-describedby]="'req'" />
           <label for="confirm">Confirm new password</label><input id="confirm" [type]="show() ? 'text' : 'password'" formControlName="confirm" autocomplete="new-password" />
           <button type="button" class="rowbtn" (click)="show.set(!show())" [attr.aria-pressed]="show()">{{ show() ? 'Hide' : 'Show' }} passwords</button>
-          <div class="req" id="req"><b>Password requirements</b>
-            <ul><li [class.met]="len()">{{ min }}–{{ max }} characters</li><li [class.met]="match()">New and confirmation entries match</li><li [class.met]="differs()">Different from the temporary credential</li></ul></div>
+          <div class="req"><b>Password requirements</b>
+            <ag-password-checklist listId="req" [password]="form.controls.next.value" [confirm]="form.controls.confirm.value" [other]="form.controls.temp.value" otherLabel="temporary password" /></div>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <button class="btn go" type="submit" [disabled]="busy()">{{ busy() ? 'Updating…' : 'Update Password & Continue' }}</button>
         </form>
@@ -47,9 +46,11 @@ export class FirstLogin {
   show = signal(false); busy = signal(false); done = signal(false); error = signal('');
   form = this.fb.nonNullable.group({
     identifier: ['', Validators.required], temp: ['', Validators.required],
-    next: ['', [Validators.required, Validators.minLength(PW_MIN), Validators.maxLength(PW_MAX)]], confirm: ['', Validators.required],
+    next: ['', [Validators.required, passwordPolicy]], confirm: ['', Validators.required],
   }, { validators: passwordsMatch });
   len = () => { const n = this.form.controls.next.value.length; return n >= PW_MIN && n <= PW_MAX; };
+  /** All D56-A1 rules the browser can check (the common-password list is checked by the server). */
+  policyOk = () => passwordPolicyError(this.form.controls.next.value) === null;
   match = () => !!this.form.controls.next.value && !this.form.hasError('mismatch');
   differs = () => !!this.form.controls.next.value && this.form.controls.next.value !== this.form.controls.temp.value;
 
@@ -59,9 +60,13 @@ export class FirstLogin {
     this.busy.set(true);
     try { const v = this.form.getRawValue(); await this.auth.firstLogin(v.identifier, v.temp, v.next); this.done.set(true); }
     catch (e) {
-      const s = (e as { status?: number })?.status;
-      // Backend returns one generic failure for every temporary-credential problem (no enumeration).
-      this.error.set(s === 429 ? 'Too many attempts. Try again later.' : s === 400 ? 'The new password does not meet the policy.' : 'Could not complete setup. Check your UserID and temporary password.');
+      const x = e as { status?: number; error?: { detail?: unknown } };
+      // 400 = the new password broke a rule; the server checks it before looking up any account, so its reason is safe to show.
+      // Every temporary-credential problem stays one generic failure (no enumeration).
+      const detail = typeof x.error?.detail === 'string' ? x.error.detail : '';
+      this.error.set(x.status === 429 ? 'Too many attempts. Try again later.'
+        : x.status === 400 ? (detail || 'The new password does not meet the password requirements.')
+        : 'Could not complete setup. Check your UserID and temporary password.');
     } finally { this.busy.set(false); }
   }
 }

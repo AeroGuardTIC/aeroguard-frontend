@@ -58,8 +58,8 @@ test.describe('UI · sign-in, roles and session', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeVisible(); // cannot be dismissed
     await dialog.getByLabel('Temporary password').fill(created.temporaryPassword);
-    await dialog.getByLabel('New password', { exact: true }).fill(`e2e-${r.runId}-popup-passphrase`);
-    await dialog.getByLabel('Confirm new password').fill(`e2e-${r.runId}-popup-passphrase`);
+    await dialog.getByLabel('New password', { exact: true }).fill(`E2e-${r.runId}-Popup-passphrase`);
+    await dialog.getByLabel('Confirm new password').fill(`E2e-${r.runId}-Popup-passphrase`);
     await dialog.getByLabel('Gmail address').fill(`e2e.${r.runId}.popup@gmail.com`);
     await dialog.getByRole('button', { name: /Save & continue/ }).click();
     await expect(dialog).toBeHidden();
