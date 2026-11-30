@@ -156,16 +156,16 @@ export function toFilter(value: string): DashboardFilter {
           <ag-panel title="Post-flight processing workflow" [tag]="tag(x)">
             <!-- Each step is also its action (Abi, 24 Nov: the separate Quick actions panel is gone). -->
             <ol class="flow">
-              <li><a routerLink="/evidence" [queryParams]="scopeQ(x)" agTip="Upload evidence" [attr.aria-label]="'Upload: ' + (x.images + x.videos) + ' items. Upload evidence'"><span class="dot" [class.ok]="x.images + x.videos > 0"><ag-icon name="check" /></span>Upload<small>{{ x.images + x.videos }} items</small></a></li>
-              <li><a routerLink="/evidence" [queryParams]="scopeQ(x)" agTip="Open evidence and video frames" [attr.aria-label]="'Frames: ' + x.extractedFrames + ' extracted. Open evidence and video frames'"><span class="dot" [class.ok]="x.extractedFrames > 0"><ag-icon name="frame" /></span>Frames<small>{{ x.extractedFrames }}</small></a></li>
-              <li><a routerLink="/analysis" [queryParams]="scopeQ(x)" agTip="Start AI analysis" [attr.aria-label]="'AI: ' + x.reviewOutcomes.findings + ' findings. Start AI analysis'"><span class="dot" [class.ok]="x.reviewOutcomes.findings > 0"><ag-icon name="ai" /></span>AI<small>{{ x.reviewOutcomes.findings }} findings</small></a></li>
-              <li><a routerLink="/review" [queryParams]="scopeQ(x)" agTip="Review detections" [attr.aria-label]="'Review: ' + reviewed(x.reviewOutcomes) + ' of ' + x.reviewOutcomes.findings + ' reviewed. Review detections'"><span class="dot" [class.ok]="x.reviewOutcomes.findings > 0 && x.reviewOutcomes.notReviewed === 0"><ag-icon name="review" /></span>Review<small>{{ reviewed(x.reviewOutcomes) }} / {{ x.reviewOutcomes.findings }} reviewed</small></a></li>
-              <li><a routerLink="/reports" agTip="Generate report" aria-label="Report: DRAFT or FINAL on Reports. Generate report"><span class="dot"><ag-icon name="reports" /></span>Report<small>DRAFT / FINAL on Reports</small></a></li>
+              <li><a routerLink="/evidence" [queryParams]="scopeQ(x)" [attr.aria-label]="'Upload: ' + (x.images + x.videos) + ' items. Upload evidence'"><span class="dot" [class.ok]="x.images + x.videos > 0"><ag-icon name="check" /></span>Upload<small>{{ x.images + x.videos }} items</small></a></li>
+              <li><a routerLink="/evidence" [queryParams]="scopeQ(x)" [attr.aria-label]="'Frames: ' + x.extractedFrames + ' extracted. Open evidence and video frames'"><span class="dot" [class.ok]="x.extractedFrames > 0"><ag-icon name="frame" /></span>Frames<small>{{ x.extractedFrames }}</small></a></li>
+              <li><a routerLink="/analysis" [queryParams]="scopeQ(x)" [attr.aria-label]="'AI: ' + x.reviewOutcomes.findings + ' findings. Start AI analysis'"><span class="dot" [class.ok]="x.reviewOutcomes.findings > 0"><ag-icon name="ai" /></span>AI<small>{{ x.reviewOutcomes.findings }} findings</small></a></li>
+              <li><a routerLink="/review" [queryParams]="scopeQ(x)" [attr.aria-label]="'Review: ' + reviewed(x.reviewOutcomes) + ' of ' + x.reviewOutcomes.findings + ' reviewed. Review detections'"><span class="dot" [class.ok]="x.reviewOutcomes.findings > 0 && x.reviewOutcomes.notReviewed === 0"><ag-icon name="review" /></span>Review<small>{{ reviewed(x.reviewOutcomes) }} / {{ x.reviewOutcomes.findings }} reviewed</small></a></li>
+              <li><a routerLink="/reports" aria-label="Report: DRAFT or FINAL on Reports. Generate report"><span class="dot"><ag-icon name="reports" /></span>Report<small>DRAFT / FINAL on Reports</small></a></li>
             </ol>
             <p class="note-box">Not available yet: a breakdown by object class (no verified model class map).</p>
           </ag-panel>
         </div>
-        <div class="split2b">
+        <div class="split2b row1">
           <ag-panel title="Breeding-risk summary" [tag]="tag(x)" [tone]="x.mockDetections && !x.realDetections ? 'blue' : 'green'">
             @if (x.reviewOutcomes; as o) {
               @if (o.findings) {
@@ -186,7 +186,7 @@ export function toFilter(value: string): DashboardFilter {
                   <h3 class="grp">{{ g.title }}</h3>
                   <!-- Each tile opens its page (Abi, 24 Nov) and lights up its slice of the circle on hover or focus. -->
                   <ul class="tiles">@for (s of g.items; track s.key) { @let to = tileLink(s.key);
-                    <li [class.zero]="!o[s.key]"><a [routerLink]="to.link" [queryParams]="to.link === '/review' ? scopeQ(x) : null" [agTip]="'Open ' + to.page" (mouseenter)="hot.set(s.key)" (mouseleave)="hot.set(null)" (focus)="hot.set(s.key)" (blur)="hot.set(null)">
+                    <li [class.zero]="!o[s.key]"><a [routerLink]="to.link" [queryParams]="to.link === '/review' ? scopeQ(x) : null" (mouseenter)="hot.set(s.key)" (mouseleave)="hot.set(null)" (focus)="hot.set(s.key)" (blur)="hot.set(null)">
                       <i [style.background]="s.color"></i><b>{{ o[s.key] }}<em>{{ share(o, s.key) }}%</em></b><span>{{ s.label }}</span><small>{{ s.hint }}</small><ag-icon class="go" name="arrow" /></a></li> }</ul>
                 }
                 <p class="note-box" [class.info]="x.mockDetections && !x.realDetections">
@@ -242,7 +242,7 @@ export function toFilter(value: string): DashboardFilter {
       a i { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; } a b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; } a span { font-weight: 600; font-size: 14px; } a small { color: var(--ag-muted); font-size: 13px; }
       .go { position: absolute; right: .6rem; top: .75rem; color: var(--ag-muted); } a:hover .go, a:focus-visible .go { color: var(--ag-primary); }
       li.zero b { color: var(--ag-muted); } }
-    .act { list-style: none; padding: 0; margin: 0; li { padding: .6rem 0; border-top: 1px solid var(--ag-border); display: flex; gap: .75rem; align-items: flex-start; &:first-child { border-top: 0; padding-top: 0; } }
+    .act { list-style: none; padding: 0 .4rem 0 0; margin: 0; max-height: 30rem; overflow-y: auto; li { padding: .6rem 0; border-top: 1px solid var(--ag-border); display: flex; gap: .75rem; align-items: flex-start; &:first-child { border-top: 0; padding-top: 0; } }
       .ai { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 15px; background: var(--ag-primary-soft); color: var(--ag-primary); }
       .ai[data-tone=evidence] { background: #e6f0fb; color: #1d4f91; } .ai[data-tone=ai] { background: #f1e9fb; color: #6b2fa3; } .ai[data-tone=review] { background: #fdf3df; color: #7a4a0c; }
       .ai[data-tone=alert] { background: #fdecea; color: #a8241a; } .ai[data-tone=done] { background: #e3f4e9; color: #166534; }
