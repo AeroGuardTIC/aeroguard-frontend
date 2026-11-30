@@ -16,6 +16,11 @@ export type MissionAccess = 'OWNER' | 'SUPERVISOR' | 'EDITOR' | 'VIEWER';
 export const canEditMission = (m: { access: MissionAccess } | null | undefined) => !!m && m.access !== 'VIEWER';
 /** Share, change states, generate Inspection reports: Owner or supervising SPHI only. */
 export const canManageMission = (m: { access: MissionAccess } | null | undefined) => !!m && (m.access === 'OWNER' || m.access === 'SUPERVISOR');
+/**
+ * D33 (Abi, 26 Nov): the AI class "Breeding Place" is displayed as "Potential Breeding Place", because AI findings are potential
+ * risks only. Display only: the stored class name and class ID stay exactly as the model returned them.
+ */
+export const classLabel = (name: string) => (name.trim().toLowerCase() === 'breeding place' ? 'Potential Breeding Place' : name);
 export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string }
 export interface PagedResult<T> { items: T[]; page: number; pageSize: number; totalCount: number }
 export interface FlightDto { code: string; missionCode: string; flightNo: number; /** Optional display name; not unique (the code is the identity). */ name?: string | null; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
