@@ -47,7 +47,7 @@ export interface AnalysisJobDto { id: string; flightCode: string; missionCode: s
   provenances?: string[] }
 /** One frozen source of a job (GET /ai-jobs/{id} only; lists omit items). */
 export interface AnalysisItemDto { id: string; ordinal: number; mediaId: string | null; frameId: string | null }
-export interface DetectionDto { id: number; jobId: string; sourceMediaId: string | null; sourceFrameId: string | null; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; coordinateFrame: string; provenance: string; engineName: string | null; modelName: string | null; modelVersion: string | null }
+export interface DetectionDto { /** D34: below the test/demo review threshold (kept on the server, not a finding). */ belowReviewThreshold?: boolean; id: number; jobId: string; sourceMediaId: string | null; sourceFrameId: string | null; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; coordinateFrame: string; provenance: string; engineName: string | null; modelName: string | null; modelVersion: string | null }
 export interface DashboardDto {
   scope: string; unitCode: string; missionsByState: Record<string, number>; flightsByState: Record<string, number>; images: number; videos: number; extractedFrames: number;
   /** Current findings only: per image/frame the newest run that analysed it. */
