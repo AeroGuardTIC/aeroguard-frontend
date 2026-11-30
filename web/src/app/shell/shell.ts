@@ -52,7 +52,7 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
     <a class="skip" href="#main">Skip to content</a>
     <div class="app" [class.rail]="rail()">
       <aside class="side" [class.open]="open()" aria-label="Primary">
-        <div class="brand"><span class="logo"><ag-icon name="drone" /></span><span><b>AeroGuard<sup>™</sup></b></span>
+        <div class="brand"><span class="logo"><img src="assets/brand/ag-mark-dark.png" alt="" width="52" height="28" /></span><span><b>AeroGuard</b></span>
           <button class="rail-btn" type="button" (click)="toggleRail()" [attr.aria-expanded]="!rail()" [attr.aria-label]="rail() ? 'Expand navigation' : 'Collapse navigation'" [agTip]="rail() ? 'Expand navigation' : 'Collapse navigation'" agTipSide="right"><ag-icon name="chevron" [style.rotate]="rail() ? '-90deg' : '90deg'" /></button></div>
         <nav>
           @for (sec of sections(); track sec.name) {
@@ -63,7 +63,7 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
             }
           }
         </nav>
-        <div class="foot"><span class="mq"><ag-icon name="drone" /></span><p>DRONE · AI · PUBLIC HEALTH</p><small>Frontend build · v0.1</small></div>
+        <div class="foot"><span class="mq"><img src="assets/brand/ag-mark-dark.png" alt="" width="56" height="30" /></span><p>DRONE · AI · PUBLIC HEALTH</p><small>Frontend build · v0.1</small></div>
       </aside>
       @if (open()) { <button class="scrim" type="button" aria-label="Close navigation" (click)="open.set(false)"></button> }
       <div class="main">

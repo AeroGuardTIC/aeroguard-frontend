@@ -8,7 +8,7 @@ import { AuthApi, HttpAuthApi } from './core/auth.api';
 import { authInterceptor } from './core/auth.interceptor';
 import { AuthService } from './core/auth.service';
 import { DataApi, HttpDataApi } from './core/data.api';
-import { FlightDto, MissionDto, Session } from './core/models';
+import { FlightDto, MissionDto, Session, asUtc, localStamp, classLabel } from './core/models';
 import { Directory } from './features/admin/directory';
 import { AccountStatusPage } from './features/admin/account-status';
 import { PhiDirectory } from './features/admin/phi-directory';
@@ -259,10 +259,28 @@ describe('real mode (no mock): server-backed screens and honest deferred states'
     expect(await dir).toEqual([{ uid: 'AG-000003', name: 'P', email: '—', role: 'SPHI', status: 'PENDING', lastLogin: '2026-11-21 08:15', unit: 'MOH-1' }]);
     const audit = firstValueFrom(api.accountAudit());
     ctl.expectOne('/api/v1/account-audit').flush([{ occurredAtUtc: '2026-11-21T08:15:30Z', actorUid: null, targetUid: 'AG-000003', eventType: 'ACCOUNT_RESET', detail: null }]);
-    expect(await audit).toEqual([{ time: '2026-11-21 08:15', actor: 'system', target: 'AG-000003', action: 'ACCOUNT_RESET', status: 'RECORDED' }]);
+    expect(await audit).toEqual([{ time: localStamp('2026-11-21T08:15:30Z'), utc: '2026-11-21T08:15:30Z', actor: 'not recorded', target: 'AG-000003', action: 'ACCOUNT_RESET', status: 'RECORDED', detail: '' }]);
+    // F10 A1: a server time without a zone suffix is UTC, not local.
+    expect(asUtc('2026-11-27T12:13:00')).toBe('2026-11-27T12:13:00Z');
+    expect(localStamp('2026-11-27T12:13:00')).toBe(localStamp('2026-11-27T12:13:00Z'));
     const notes = firstValueFrom(api.notifications());
     ctl.expectOne('/api/v1/notifications').flush([{ id: 'n1', category: 'REVIEW', text: 't', link: '/sphi/work-center', missionCode: null, read: false }]);
     expect((await notes)[0]).toMatchObject({ id: 'n1', category: 'REVIEW', read: false, missionCode: undefined });
+    ctl.verify();
+  });
+  it('D33: the AI class "Breeding Place" is shown as "Potential Breeding Place" in detections, disputes and analytics; other classes stay', async () => {
+    expect([classLabel('Breeding Place'), classLabel(' breeding place '), classLabel('Tire'), classLabel('Drain-Inlet')])
+      .toEqual(['Potential Breeding Place', 'Potential Breeding Place', 'Tire', 'Drain-Inlet']);
+    real(); const api = TestBed.inject(DataApi); const ctl = TestBed.inject(HttpTestingController);
+    const dets = firstValueFrom(api.detections('j1'));
+    ctl.expectOne('/api/v1/ai-jobs/j1/detections').flush([{ id: 1, className: 'Breeding Place' }, { id: 2, className: 'Tire' }]);
+    expect((await dets).map(d => d.className)).toEqual(['Potential Breeding Place', 'Tire']);
+    const disputes = firstValueFrom(api.disputes('Open'));
+    ctl.expectOne('/api/v1/review-disputes?state=Open').flush([{ id: 'd1', className: 'Breeding Place' }]);
+    expect((await disputes)[0].className).toBe('Potential Breeding Place');
+    const a = firstValueFrom(api.analytics('AG-2026-001'));
+    ctl.expectOne('/api/v1/missions/AG-2026-001/analytics').flush({ missionCode: 'AG-2026-001', byClass: { 'Breeding Place': 3, Tire: 1 } });
+    expect((await a).byClass).toEqual({ 'Potential Breeding Place': 3, Tire: 1 });
     ctl.verify();
   });
 });

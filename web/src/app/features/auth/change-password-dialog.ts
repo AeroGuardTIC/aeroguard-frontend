@@ -1,12 +1,12 @@
 import { AfterViewInit, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
-import { PW_MAX, PW_MIN, passwordsMatch } from './first-login';
+import { PasswordChecklist } from './password-checklist';
+import { PW_MAX, PW_MIN, PW_MIN_DISTINCT, passwordPolicy, passwordPolicyError, passwordsMatch } from './password-policy';
 
-/** Same rules as the backend (PasswordRules.cs D56, GmailRules.cs); the server re-checks everything, including the common-password list. */
-export const PW_MIN_DISTINCT = 4;
+/** Same rules as the backend (PasswordRules.cs D56-A1, GmailRules.cs); the server re-checks everything, including the common-password list. */
+export { PW_MIN_DISTINCT, distinctChars } from './password-policy';
 export const GMAIL = /^[A-Za-z0-9][A-Za-z0-9.+_-]*@gmail\.com$/i;
-export const distinctChars = (s: string) => new Set(s.split('')).size;
 
 /**
  * Shown in place of every screen while the account still has its temporary password (Abi, 2026-11-17).
@@ -15,7 +15,7 @@ export const distinctChars = (s: string) => new Set(s.split('')).size;
  */
 @Component({
   selector: 'ag-change-password',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, PasswordChecklist],
   template: `
     <dialog #dlg aria-labelledby="cp-t" aria-describedby="cp-d" (cancel)="$event.preventDefault()">
       <h2 id="cp-t">Set your password and Gmail</h2>
@@ -28,13 +28,7 @@ export const distinctChars = (s: string) => new Set(s.split('')).size;
         <label for="cp-confirm">Confirm new password</label>
         <input id="cp-confirm" [type]="show() ? 'text' : 'password'" formControlName="confirm" autocomplete="new-password" />
         <button type="button" class="rowbtn" (click)="show.set(!show())" [attr.aria-pressed]="show()">{{ show() ? 'Hide' : 'Show' }} passwords</button>
-        <ul class="req" id="cp-req" aria-label="Password requirements">
-          <li [class.met]="len()">{{ min }} to {{ max }} characters</li>
-          <li [class.met]="distinct()">At least {{ minDistinct }} different characters</li>
-          <li [class.met]="match()">New password and confirmation match</li>
-          <li [class.met]="differs()">Different from the temporary password</li>
-          <li class="info">Not a common password (checked when you continue)</li>
-        </ul>
+        <ag-password-checklist class="req" listId="cp-req" [password]="form.controls.next.value" [confirm]="form.controls.confirm.value" [other]="form.controls.current.value" otherLabel="temporary password" />
         <label for="cp-gmail">Gmail address</label>
         <input id="cp-gmail" type="email" formControlName="email" autocomplete="email" placeholder="name@gmail.com" aria-describedby="cp-gmail-note"
           [attr.aria-invalid]="gmailBad()" />
@@ -49,7 +43,7 @@ export const distinctChars = (s: string) => new Set(s.split('')).size;
     </dialog>`,
   styles: `
     form { display: grid; gap: .35rem; min-width: min(420px, 78vw); } h2 { margin: 0 0 .25rem; } #cp-d { color: var(--ag-muted); margin: 0 0 .75rem; }
-    .req { margin: .25rem 0 .5rem; padding-left: 1.2rem; font-size: 14px; color: var(--ag-muted); li.met { color: var(--ag-success); } }
+    .req { margin: .1rem 0 .5rem; }
     .note { color: var(--ag-muted); font-size: 13px; }
     .acts { display: flex; gap: .6rem; justify-content: flex-end; margin: .75rem 0 0; }`,
 })
@@ -61,13 +55,14 @@ export class ChangePasswordDialog implements AfterViewInit {
   show = signal(false); busy = signal(false); error = signal('');
   form = this.fb.nonNullable.group({
     current: ['', Validators.required],
-    next: ['', [Validators.required, Validators.minLength(PW_MIN), Validators.maxLength(PW_MAX)]],
+    next: ['', [Validators.required, passwordPolicy]],
     confirm: ['', Validators.required],
     email: [this.auth.user()?.email ?? '', [Validators.required, Validators.pattern(GMAIL)]],
   }, { validators: passwordsMatch });
   private next = () => this.form.controls.next.value;
   len = () => this.next().length >= PW_MIN && this.next().length <= PW_MAX;
-  distinct = () => distinctChars(this.next()) >= PW_MIN_DISTINCT;
+  /** Every D56-A1 rule the browser can check; the common-password list is checked by the server. */
+  policyOk = () => passwordPolicyError(this.next()) === null;
   match = () => !!this.next() && !this.form.hasError('mismatch');
   differs = () => !!this.next() && this.next() !== this.form.controls.current.value;
   /** Shown once the field was touched or holds a value (a prefilled non-Gmail address is flagged at once). */
@@ -80,7 +75,7 @@ export class ChangePasswordDialog implements AfterViewInit {
 
   async submit() {
     this.error.set('');
-    const passwordOk = !!this.form.controls.current.value && this.len() && this.distinct() && this.match() && this.differs();
+    const passwordOk = !!this.form.controls.current.value && this.policyOk() && this.match() && this.differs();
     if (!passwordOk || this.form.controls.email.invalid) {
       this.form.markAllAsTouched(); // the Gmail field shows its own message, so only a password problem needs the alert
       if (!passwordOk) this.error.set('Check the password requirements and try again.');
