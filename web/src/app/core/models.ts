@@ -10,7 +10,7 @@ export interface Session { accessToken: string; user: User }
 export interface UserProfileDto { publicUid: string; roleKey: string; displayName: string; accountStatus: string; mustChangePassword?: boolean; email?: string | null }
 export interface AuthResponseDto { accessToken: string; accessTokenExpiresAtUtc: string; tokenType: string; user: UserProfileDto }
 
-export interface MissionDto { code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string; /** S06 relation of the caller */ access: MissionAccess }
+export interface MissionDto { /** Migration #9 / D1: the chosen or pinned place; null = "Location unavailable" (never drone GPS). */ location?: LocationDto | null; code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string; /** S06 relation of the caller */ access: MissionAccess }
 export type MissionAccess = 'OWNER' | 'SUPERVISOR' | 'EDITOR' | 'VIEWER';
 /** Editor writes evidence (S06); Viewer reads only. */
 export const canEditMission = (m: { access: MissionAccess } | null | undefined) => !!m && m.access !== 'VIEWER';
@@ -21,9 +21,23 @@ export const canManageMission = (m: { access: MissionAccess } | null | undefined
  * risks only. Display only: the stored class name and class ID stay exactly as the model returned them.
  */
 export const classLabel = (name: string) => (name.trim().toLowerCase() === 'breeding place' ? 'Potential Breeding Place' : name);
-export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string }
+
+export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string; /** Omitted = unchanged on update; no coordinates = cleared. */ location?: LocationInput | null }
+
+/** A stored location (migration #9 / D1). WGS84, the place a person chose or pinned, never drone GPS. */
+export interface LocationDto { placeName: string | null; address: string | null; lat: number; lon: number; source: PlaceSource; osmRef: string | null; dataVersion: string | null }
+
+export interface LocationInput { placeName?: string | null; address?: string | null; lat?: number | null; lon?: number | null; source?: PlaceSource | null; osmRef?: string | null }
+
+/** A place from the self-hosted OpenStreetMap geocoder (prototype). lat/lon are the map's point for the place, never drone GPS. */
+export interface PlaceDto { name: string; label: string; lat: number; lon: number; kind: string; osmRef: string }
+
+/** Where a chosen point came from: a search result, or a pin the user placed or moved on the map. */
+export type PlaceSource = 'GEOCODER' | 'MAP_PIN';
 export interface PagedResult<T> { items: T[]; page: number; pageSize: number; totalCount: number }
-export interface FlightDto { code: string; missionCode: string; flightNo: number; /** Optional display name; not unique (the code is the identity). */ name?: string | null; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
+export interface FlightDto { /** Migration #9 / D1 flight site; null = none recorded. */ site?: LocationDto | null;
+  /** Set only while the site lies beyond the configurable warning radius around the mission location, with the recorded reason. */
+  siteOutsideKm?: number | null; siteOverrideReason?: string | null; code: string; missionCode: string; flightNo: number; /** Optional display name; not unique (the code is the identity). */ name?: string | null; state: string; notes: string | null; capturedAtUtc: string | null; version: string; /** set only by the development mock adapter for session-local records */ synthetic?: boolean }
 export interface MediaDto { id: string; flightCode: string; missionCode: string; kind: string; contentType: string; originalFileName: string; sizeBytes: number; evidenceSource: string; capturedAtUtc: string | null; processingState: string; frameIntervalMs: number | null; processingError: string | null; frameCount: number; duplicateOfMediaId: string | null }
 export interface FrameDto { id: string; mediaId: string; frameIndex: number; timestampMs: number; sizeBytes: number }
 /** Short-lived same-origin URL a &lt;video&gt; element can load without the Bearer header. */

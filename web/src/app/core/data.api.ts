@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { buildReviewQueue } from './review-queue';
-import { AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, localStamp, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, classLabel } from './models';
+import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, localStamp, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, classLabel } from './models';
 
 /** D33: every API response that carries an AI class name is relabelled once here, so every screen shows the same label. */
 const labelled = <T extends { className: string }>(x: T): T => ({ ...x, className: classLabel(x.className) });
@@ -18,7 +18,11 @@ export abstract class DataApi {
   abstract updateMission(code: string, m: MissionInput, version: string): Observable<MissionDto>;
   abstract transitionMission(code: string, target: string, reason: string, version: string): Observable<MissionDto>;
   abstract flights(missionCode: string): Observable<FlightDto[]>;
-  abstract createFlight(missionCode: string, name: string, notes: string): Observable<FlightDto>;
+  /** PATCH replaces name and notes (send the current ones); a missing site leaves it unchanged, an empty site clears it. */
+  abstract updateFlight(code: string, body: { name: string | null; notes: string; site?: LocationInput; siteOverrideReason?: string }, version: string): Observable<FlightDto>;
+  /** `site`: the flight site a person chose (migration #9 / D1), never drone GPS. */
+  /** siteOverrideReason: required by the server only when the site lies beyond the warning radius (SITE_OUTSIDE_MISSION_AREA). */
+  abstract createFlight(missionCode: string, name: string, notes: string, site?: LocationInput | null, siteOverrideReason?: string): Observable<FlightDto>;
   /** Manual flight steps only (Reviewed → Completed, Completed → Reviewed with a reason); the other states are system-derived. */
   abstract transitionFlight(code: string, target: string, reason: string, version: string): Observable<FlightDto>;
   abstract media(flightCode: string): Observable<MediaDto[]>;
@@ -68,6 +72,11 @@ export abstract class DataApi {
   abstract submitDetectionReview(detectionId: number, verdict: Verdict, comment: string, expectedVersion: number): Observable<DetectionReviewsDto>;
   abstract disputes(state?: 'Open' | 'Resolved'): Observable<DisputeDto[]>;
   abstract resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string): Observable<DisputeDto>;
+  /** Location search prototype (Abi, 25 Nov): suggestions while typing, optionally ranked around a point. */
+  abstract placeSearch(q: string, near?: { lat: number; lon: number } | null): Observable<PlaceDto[]>;
+  abstract placeReverse(lat: number, lon: number): Observable<PlaceDto>;
+  /** URL of the offline Sri Lanka basemap (one PMTiles file), or null when this adapter has none. */
+  abstract basemapUrl(): string | null;
 }
 
 interface AccountRowApi { uid: string; name: string; email: string | null; roleKey: string; status: AccountStatus; lastLoginUtc: string | null; unit: string | null }
@@ -101,8 +110,9 @@ export class HttpDataApi extends DataApi {
   updateMission(code: string, m: MissionInput, version: string) { return this.http.patch<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}`, { ...m, expectedVersion: version }); }
   transitionMission(code: string, targetState: string, reason: string, version: string) { return this.http.post<MissionDto>(`${this.b}/missions/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
   flights(m: string) { return this.http.get<FlightDto[]>(`${this.b}/missions/${encodeURIComponent(m)}/flights`); }
+  updateFlight(code: string, body: { name: string | null; notes: string; site?: LocationInput; siteOverrideReason?: string }, version: string) { return this.http.patch<FlightDto>(`${this.b}/flights/${encodeURIComponent(code)}`, { ...body, expectedVersion: version }); }
   transitionFlight(code: string, targetState: string, reason: string, version: string) { return this.http.post<FlightDto>(`${this.b}/flights/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
-  createFlight(m: string, name: string, notes: string) { return this.http.post<FlightDto>(`${this.b}/missions/${encodeURIComponent(m)}/flights`, { name: name || null, notes }, { headers: this.idem() }); }
+  createFlight(m: string, name: string, notes: string, site?: LocationInput | null, siteOverrideReason?: string) { return this.http.post<FlightDto>(`${this.b}/missions/${encodeURIComponent(m)}/flights`, { ...(siteOverrideReason ? { siteOverrideReason } : {}), name: name || null, notes, site: site ?? null }, { headers: this.idem() }); }
   media(f: string) { return this.http.get<MediaDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/media`); }
   uploadMedia(f: string, file: File) { const fd = new FormData(); fd.append('file', file, file.name); return this.http.post<MediaDto>(`${this.b}/flights/${encodeURIComponent(f)}/media`, fd, { headers: this.idem() }); }
   frames(id: string) { return this.http.get<FrameDto[]>(`${this.b}/media/${id}/frames`); }
@@ -178,4 +188,11 @@ export class HttpDataApi extends DataApi {
   resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string) {
     return this.http.post<DisputeDto>(`${this.b}/review-disputes/${id}/resolution`, { effectiveVerdict, reason, expectedVersion }).pipe(map(labelled));
   }
+  placeSearch(q: string, near?: { lat: number; lon: number } | null) {
+    const p = new URLSearchParams({ q });
+    if (near) { p.set('lat', near.lat.toFixed(5)); p.set('lon', near.lon.toFixed(5)); }
+    return this.http.get<PlaceDto[]>(`${this.b}/places/search?${p}`);
+  }
+  placeReverse(lat: number, lon: number) { return this.http.get<PlaceDto>(`${this.b}/places/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`); }
+  basemapUrl() { return `${this.b}/map/basemap.pmtiles`; }
 }
