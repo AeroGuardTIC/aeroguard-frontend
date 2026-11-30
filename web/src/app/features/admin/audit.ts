@@ -13,9 +13,11 @@ import { Hero, MockNote, Panel } from '../shared/ui';
     <ag-mock text="Entries are illustrative examples." />
     <ag-panel title="Recent account-only history" tag="No operational records">
       <app-state [loading]="r.loading()" [error]="r.error()" [empty]="r.data()?.length === 0" (retry)="r.retry()">
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Account audit</caption><thead><tr><th>Time</th><th>Actor</th><th>Target UID</th><th>Account action</th><th>Status</th></tr></thead>
-          <tbody>@for (x of r.data(); track $index) { <tr><td>{{ x.time }}</td><td>{{ x.actor }}</td><td>{{ x.target }}</td><td>{{ x.action }}</td><td><span class="pill info">{{ x.status }}</span></td></tr> }</tbody></table></div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Account audit</caption><thead><tr><th>Time (your local time)</th><th>Actor</th><th>Target UID</th><th>Account action</th><th>Detail</th></tr></thead>
+          <tbody>@for (x of r.data(); track $index) { <tr><td class="nw" [attr.title]="x.utc ? 'UTC ' + x.utc : null">{{ x.time }}</td><td>{{ x.actor }}</td><td class="nw">{{ x.target }}</td><td>{{ x.action }}</td><td class="det">{{ x.detail || x.status }}</td></tr> }</tbody></table></div>
+        <p class="muted">Hover a time for the exact UTC instant. "not recorded" means the event has no in-app actor (for example a self-service sign-in or an offline recovery).</p>
       </app-state>
     </ag-panel>`,
+  styles: `.nw { white-space: nowrap; } .det { white-space: normal; overflow-wrap: anywhere; min-width: 16rem; }`,
 })
 export class AccountAudit { api = inject(DataApi); r = loader(() => this.api.accountAudit()); }
