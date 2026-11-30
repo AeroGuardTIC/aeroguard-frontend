@@ -4,7 +4,7 @@ import { AuthService } from '../core/auth.service';
 import { DataApi, blocked } from '../core/data.api';
 import { isVisible } from '../core/notifications';
 
-import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportReadiness, ReportRow, Role, ActivityRow, ReviewFrame, ReviewVersionDto, ShareRow, Verdict } from '../core/models';
+import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportReadiness, ReportRow, Role, ActivityRow, ReviewFrame, ReviewVersionDto, ShareRow, Verdict, SourceReviewsDto, BatchSourceReviewDto } from '../core/models';
 
 const now = () => new Date().toISOString();
 const fail = (status: number, code: string) => throwError(() => ({ status, error: { code } }));
@@ -168,6 +168,10 @@ export class MockDataApi extends DataApi {
   flights(missionCode: string) { return of<FlightDto[]>([...this.seedFlights(missionCode), ...this.flightsAdded.filter(f => f.missionCode === missionCode)]).pipe(delay(60)); }
   /** Mock flights never reach Reviewed (no mock evidence flow), so there is nothing to complete. */
   transitionFlight() { return fail(409, 'INVALID_STATE'); }
+  /** The MOCK engine always draws at least one box, so there is never a no-box image to decide (C-04 4.1 is real mode only). */
+  noBoxSources(): Observable<SourceReviewsDto[]> { return of<SourceReviewsDto[]>([]).pipe(delay(40)); }
+  submitSourceReview(): Observable<SourceReviewsDto> { return fail(400, 'MOCK_NO_SOURCE_REVIEW'); }
+  batchSourceReview(): Observable<BatchSourceReviewDto> { return fail(400, 'MOCK_NO_SOURCE_REVIEW'); }
   updateFlight(): Observable<FlightDto> { return fail(400, 'MOCK_NO_FLIGHT_SITE'); } // flight sites are saved in real mode only (migration #9)
   createFlight(missionCode: string, name: string, notes: string, _site?: unknown) { // the mock keeps no flight site
     const m = this.missionsDb.find(x => x.code === missionCode);

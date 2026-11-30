@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { buildReviewQueue } from './review-queue';
-import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto } from './models';
+import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto } from './models';
 
 /** Backend integration port. Real adapter = HttpDataApi (verified endpoints only); anything without an endpoint reports 501 BLOCKED. */
 export abstract class DataApi {
@@ -68,6 +68,11 @@ export abstract class DataApi {
   abstract jobReviews(jobId: string): Observable<DetectionReviewsDto[]>;
   abstract submitDetectionReview(detectionId: number, verdict: Verdict, comment: string, expectedVersion: number): Observable<DetectionReviewsDto>;
   abstract disputes(state?: 'Open' | 'Resolved'): Observable<DisputeDto[]>;
+  /** C-04 4.1: the flight's analysed images/frames without an AI box (current runs) with every reviewer's decisions. */
+  abstract noBoxSources(flightCode: string): Observable<SourceReviewsDto[]>;
+  abstract submitSourceReview(attemptId: string, verdict: SourceVerdict, comment: string, expectedVersion: number): Observable<SourceReviewsDto>;
+  /** CORRECT only, for an explicit list the reviewer has looked at (no select-all); all or nothing on the server. */
+  abstract batchSourceReview(attemptIds: string[]): Observable<BatchSourceReviewDto>;
   abstract resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string): Observable<DisputeDto>;
   /** Location search prototype (Abi, 25 Nov): suggestions while typing, optionally ranked around a point. */
   abstract placeSearch(q: string, near?: { lat: number; lon: number } | null): Observable<PlaceDto[]>;
@@ -174,6 +179,16 @@ export class HttpDataApi extends DataApi {
       .pipe(map(l => l.map(e => ({ time: e.occurredAtUtc.slice(0, 16).replace('T', ' '), actor: e.actorUid ?? 'system', target: e.targetUid ?? '—', action: e.eventType, status: e.detail ?? 'RECORDED' }))));
   }
   jobReviews(id: string) { return this.http.get<DetectionReviewsDto[]>(`${this.b}/ai-jobs/${id}/reviews`); }
+  noBoxSources(flight: string): Observable<SourceReviewsDto[]> {
+    // Each job lists only the sources whose CURRENT run it holds, so the union over the flight's jobs has no duplicates.
+    return this.jobs(flight).pipe(switchMap(jobs => jobs.length
+      ? forkJoin(jobs.map(j => this.http.get<SourceReviewsDto[]>(`${this.b}/ai-jobs/${j.id}/source-reviews`))).pipe(map(l => l.flat()))
+      : of<SourceReviewsDto[]>([])));
+  }
+  submitSourceReview(id: string, verdict: SourceVerdict, comment: string, expectedVersion: number) {
+    return this.http.post<SourceReviewsDto>(`${this.b}/analysis-attempts/${id}/source-reviews`, { verdict, comment: comment.trim() || null, expectedVersion });
+  }
+  batchSourceReview(attemptIds: string[]) { return this.http.post<BatchSourceReviewDto>(`${this.b}/source-reviews/batch`, { verdict: 'CORRECT', attemptIds }); }
   submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number) {
     return this.http.post<DetectionReviewsDto>(`${this.b}/detections/${id}/reviews`, { verdict, comment: comment.trim() || null, expectedVersion });
   }
