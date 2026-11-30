@@ -33,14 +33,14 @@ export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'F
       </ag-panel>
       <ag-panel title="Mission, flight & capture context" tag="PHI / authorized editor">
         <dl class="ctx"><dt>Flight (required)</dt><dd>{{ code }}</dd><dt>Evidence source</dt><dd>Post-flight transfer (recorded by the server)</dd><dt>Mission</dt><dd>Resolved from the flight by the server</dd></dl>
-        <div class="note-box"><ag-icon name="shield" /><span><b>Private evidence custody.</b> Original files are preserved. GPS and time provenance is captured separately; derived coordinates are not invented.</span></div>
+        <div class="note-box"><ag-icon name="shield" /><span><b>Private evidence custody.</b> Original files are preserved. GPS is not imported in this release; no coordinates are derived or invented.</span></div>
         <p class="acts"><button class="btn outline" type="button" (click)="validate()"><ag-icon name="check" /> Validate selection</button></p>
         @if (vmsg()) { <p class="pill" role="status">{{ vmsg() }}</p> }
       </ag-panel>
       <ag-panel title="Processing & validation rules" tag="Backend-aligned">
         <div class="list-rows"><div><span class="tile-ico"><ag-icon name="alert" /></span><span><b>Per-file outcomes</b><small>One failed file never invalidates accepted files.</small></span></div>
           <div><span class="tile-ico"><ag-icon name="ai" /></span><span><b>AI is started separately</b><small>After upload, choose records and start analysis manually.</small></span></div>
-          <div><span class="tile-ico"><ag-icon name="pin" /></span><span><b>No GPS is invented</b><small>Location provenance is shown only when the server supplies it.</small></span></div></div>
+          <div><span class="tile-ico"><ag-icon name="pin" /></span><span><b>No GPS is invented</b><small>GPS import is not part of this release.</small></span></div></div>
       </ag-panel>
     </div>
     <ag-panel title="Upload queue" [tag]="items().length + ' file(s)'">
