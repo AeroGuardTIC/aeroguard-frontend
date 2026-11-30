@@ -8,7 +8,7 @@ import { AuthApi, HttpAuthApi } from './core/auth.api';
 import { authInterceptor } from './core/auth.interceptor';
 import { AuthService } from './core/auth.service';
 import { DataApi, HttpDataApi } from './core/data.api';
-import { MissionDto, Session } from './core/models';
+import { FlightDto, MissionDto, Session } from './core/models';
 import { Directory } from './features/admin/directory';
 import { AccountStatusPage } from './features/admin/account-status';
 import { PhiDirectory } from './features/admin/phi-directory';
@@ -375,5 +375,85 @@ describe('one-time credential dialog', () => {
     const input = f.nativeElement.querySelector('#ts-sec') as HTMLInputElement; expect(input.type).toBe('password');
     f.componentInstance.reveal.set(true); f.detectChanges(); expect(input.type).toBe('text');
     expect(text(f)).toContain('not a real credential'); expect(text(f)).toContain('No copy stored in the browser');
+  });
+});
+
+describe('Add flight: the chosen flight site is sent with the flight (migration #9 / D1)', () => {
+  async function page() {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'AG-2026-017' }, queryParamMap: { get: () => null }, data: {} } } }] });
+    const f = TestBed.createComponent(MissionFlights); await settle(f);
+    const sent: unknown[][] = [];
+    (TestBed.inject(DataApi) as { createFlight: unknown }).createFlight = (...a: unknown[]) => (sent.push(a), of());
+    return { c: f.componentInstance, sent };
+  }
+  it('a chosen site goes as a GEOCODER location rounded to 6 decimals; no site sends null', async () => {
+    const { c, sent } = await page();
+    c.site.set({ name: 'Nallur', label: 'Nallur, Jaffna District', lat: 9.67456789, lon: 80.02966401, kind: 'suburb', osmRef: 'N7' });
+    c.create('Morning run', '');
+    expect(sent[0][3]).toEqual({ placeName: 'Nallur', address: 'Nallur, Jaffna District', lat: 9.674568, lon: 80.029664, source: 'GEOCODER', osmRef: 'N7' });
+    c.site.set(null); c.create('', '');
+    expect(sent[1][3]).toBeNull();
+    expect(c.siteText2(null)).toBe('Location unavailable');
+  });
+});
+
+describe('Location fixes L-1 and L-2 (migration #9 / D1)', () => {
+  it('L-1: a site pinned on the map in the Add flight dialog goes as MAP_PIN without an OSM reference', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'AG-2026-017' }, queryParamMap: { get: () => null }, data: {} } } }] });
+    const f = TestBed.createComponent(MissionFlights); await settle(f);
+    const sent: unknown[][] = [];
+    (TestBed.inject(DataApi) as { createFlight: unknown }).createFlight = (...a: unknown[]) => (sent.push(a), of());
+    const c = f.componentInstance;
+    c.pinSite({ lat: 9.6612345, lon: 80.0154321 }); c.create('', '');
+    expect(sent[0][3]).toEqual({ placeName: null, address: null, lat: 9.661235, lon: 80.015432, source: 'MAP_PIN', osmRef: null });
+  });
+  it('L-2: Save sends no location when untouched, an empty location to remove it, and a MAP_PIN for a new pin', async () => {
+    const { MissionDetail } = await import('./features/missions/mission-detail');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'AG-2026-017' }, queryParamMap: { get: () => null }, data: {} } } }] });
+    const f = TestBed.createComponent(MissionDetail); await settle(f);
+    const bodies: Record<string, unknown>[] = [];
+    (TestBed.inject(DataApi) as { updateMission: unknown }).updateMission = (_c: string, b: Record<string, unknown>) => (bodies.push(b), of());
+    const c = f.componentInstance, x = { code: 'AG-2026-017', version: 'v1', location: null } as unknown as MissionDto;
+    c.save(x); expect('location' in bodies[0]).toBe(false);
+    c.locEdit.set(null); c.save(x); expect(bodies[1]['location']).toEqual({});
+    c.pinned({ lat: 9.1, lon: 80.2 }); c.save(x);
+    expect(bodies[2]['location']).toEqual({ placeName: null, address: null, lat: 9.1, lon: 80.2, source: 'MAP_PIN', osmRef: null });
+    expect(c.locText(x)).toContain('new pin 9.100000, 80.200000');
+  });
+});
+
+describe('Configurable 10 km warning with a recorded reason (Abi)', () => {
+  const far = { status: 400, error: { detail: 'site: the flight site is 49.6 km from the mission location, beyond the 10 km warning radius. If this is correct, save it again with a reason (siteOverrideReason) (SITE_OUTSIDE_MISSION_AREA).' } };
+  async function page() {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'AG-2026-017' }, queryParamMap: { get: () => null }, data: {} } } }] });
+    const f = TestBed.createComponent(MissionFlights); await settle(f);
+    return { f, c: f.componentInstance, api: TestBed.inject(DataApi) as unknown as Record<string, unknown> };
+  }
+  it('Add flight: a far site asks for a reason and resends it; a short reason is refused locally', async () => {
+    const { c, api } = await page();
+    const sent: unknown[][] = [];
+    api['createFlight'] = (...a: unknown[]) => (sent.push(a), sent.length === 1 ? throwError(() => far) : of());
+    c.pinSite({ lat: 9.39, lon: 80.4 }); c.create('', '');
+    expect(c.askReason()).toBe(true);
+    expect(c.derr()).toContain('beyond the 10 km warning radius');
+    c.farReason.set('x'); c.create('', '');
+    expect(sent.length).toBe(1); // not sent: too short
+    c.farReason.set('Second ward survey agreed with the MOH'); c.create('', '');
+    expect(sent[1][4]).toBe('Second ward survey agreed with the MOH');
+  });
+  it('Change site: a far pin opens the reason box and "Save with this reason" sends it', async () => {
+    const { c, api } = await page();
+    const bodies: Record<string, unknown>[] = [];
+    api['updateFlight'] = (_c: string, b: Record<string, unknown>) => (bodies.push(b), bodies.length === 1 ? throwError(() => far) : of());
+    const s = { code: 'AG-F-1', name: null, notes: null, version: 'v1' } as unknown as FlightDto, pin = { lat: 9.39, lon: 80.4, source: 'MAP_PIN' as const, osmRef: null };
+    c.saveSite(s, pin);
+    expect(c.farSite()).toEqual(pin);
+    expect('siteOverrideReason' in bodies[0]).toBe(false);
+    c.saveSite(s, pin, ' Second ward survey ');
+    expect(bodies[1]['siteOverrideReason']).toBe('Second ward survey');
   });
 });
