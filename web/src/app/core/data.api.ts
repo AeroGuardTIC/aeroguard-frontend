@@ -124,7 +124,8 @@ export class HttpDataApi extends DataApi {
   createJob(f: string, mode: 'ALL' | 'SINGLE' | 'SELECTED', mediaIds: string[], frameIds: string[]) {
     return this.http.post<AnalysisJobDto>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`, { selectionMode: mode, mediaIds, frameIds }, { headers: this.idem() });
   }
-  detections(id: string) { return this.http.get<DetectionDto[]>(`${this.b}/ai-jobs/${id}/detections`); }
+  /** D34: raw boxes below a test/demo review threshold stay stored on the server but are not findings, so no screen shows them. */
+  detections(id: string) { return this.http.get<DetectionDto[]>(`${this.b}/ai-jobs/${id}/detections`).pipe(map(l => l.filter(d => !d.belowReviewThreshold))); }
   mediaJobs(id: string) { return this.http.get<AnalysisJobDto[]>(`${this.b}/media/${id}/ai-jobs`); }
   job(id: string) { return this.http.get<AnalysisJobDto>(`${this.b}/ai-jobs/${id}`); }
   playbackUrl(id: string) { return this.http.post<PlaybackUrlDto>(`${this.b}/media/${id}/playback-url`, {}); }
