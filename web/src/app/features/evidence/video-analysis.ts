@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
 import { AnalysisJobDto, DetectionDto, DetectionReviewsDto, Verdict } from '../../core/models';
@@ -45,7 +45,7 @@ export class BoxedFrame {
 
 @Component({
   selector: 'app-video-analysis',
-  imports: [Hero, Panel, StateView, MockNote, Icon, BoxedFrame, Tip],
+  imports: [Hero, Panel, StateView, MockNote, Icon, BoxedFrame, Tip, RouterLink],
   template: `
     <ag-hero [subject]="(video()?.originalFileName ?? 'Video') + ' · Flight ' + code" eyebrow="Evidence · Video analysis" [title]="video()?.originalFileName ?? 'Video analysis'" [sub]="'Flight ' + code + '. Play the whole video with findings marked, or jump to a finding.'" tag="Post-flight video" [link]="'/flights/' + code + '/media'" linkLabel="Back to evidence" />
     <ag-mock text="Findings from the MOCK engine are synthetic boxes, not AI." />
@@ -147,6 +147,7 @@ export class BoxedFrame {
                 <textarea id="rc" rows="2" maxlength="500" [value]="comment()" (input)="comment.set($any($event.target).value)"></textarea>
                 <p class="hint">Recorded on the strongest detection of this finding (frame #{{ f.best.frameIndex }}). Saving again adds a new version; earlier versions stay.</p>
                 @if (reviewMsg()) { <p [class]="reviewOk() ? 'pill' : 'err'" role="status">{{ reviewMsg() }}</p> }
+@if ((reviewOf(f)?.myCurrentVersion ?? 0) > 0) { <p class="cont"><span class="pill">Review saved · your version v{{ reviewOf(f)!.myCurrentVersion }}</span> <a class="btn outline sm" routerLink="/reports" [queryParams]="reportsQ()">Continue to Reports <ag-icon name="arrow" /></a></p> }
                 <button class="btn" type="submit" [disabled]="!canReview() || saving()"><ag-icon name="check" /> {{ (reviewOf(f)?.myCurrentVersion ?? 0) ? 'Save new version' : 'Save review' }}</button>
               </form>
               <div>
@@ -184,7 +185,7 @@ export class BoxedFrame {
     .dot { display: inline-block; width: .65em; height: .65em; border-radius: 50%; margin-right: .35rem; }
     .detail { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; } @media (max-width: 760px) { .detail { grid-template-columns: 1fr; } }
     dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: 0; align-content: start; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }
-    .review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; } @media (max-width: 760px) { .review { grid-template-columns: 1fr; } }
+    .cont { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .4rem 0 0; } .review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; } @media (max-width: 760px) { .review { grid-template-columns: 1fr; } }
     fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: 0 0 .6rem; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; }
     .hint { font-size: 13px; color: var(--ag-muted); } h3 { margin: 0 0 .4rem; font-size: 15px; }
     .hist { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; } .hist li { display: grid; gap: .1rem; background: #f3f8f4; border: 1px solid var(--ag-border); border-radius: 8px; padding: .4rem .6rem; }
@@ -208,6 +209,9 @@ export class VideoAnalysis {
   /** The runs whose results are shown: one picked run, or every run of this video. */
   jobs = computed<AnalysisJobDto[]>(() => { const r = this.runs.data() ?? []; const one = r.find(x => x.id === this.runId()); return one ? [one] : r; });
   running = computed(() => this.jobs().some(j => RUNNING.includes(j.state)));
+  /** Mission of this flight: from the stored run when known, else the flight code (AG-M-000001-F01 -> AG-M-000001). */
+  missionCode = computed(() => this.jobs()[0]?.missionCode ?? this.code.replace(/-F\d+$/, ''));
+  reportsQ = computed(() => ({ mission: this.missionCode(), flight: this.code, media: this.id }));
   retryable = computed(() => this.jobs().filter(j => j.state === 'Partial' || j.state === 'Failed'));
   summary = computed(() => {
     const js = this.jobs(), st = (s: string) => js.some(j => j.state === s);

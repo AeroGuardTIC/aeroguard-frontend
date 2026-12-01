@@ -84,6 +84,18 @@ describe('video analysis page (mock)', () => {
     expect(text(f)).toContain('Save new version');
   });
 
+  it('offers Continue to Reports only once a review is saved, with the real mission and return context', async () => {
+    const f = setup(); await settle(f); const c = f.componentInstance;
+    const pot = c.findings().find(x => x.className === 'Drain-Inlet')!;
+    c.select(pot); await settle(f);
+    expect(text(f)).not.toContain('Continue to Reports');
+    c.verdict.set('CORRECT'); c.saveReview(pot); await settle(f);
+    expect(text(f)).toContain('Continue to Reports');
+    const a = (f.nativeElement as HTMLElement).querySelector('a[href^="/reports"]') as HTMLAnchorElement;
+    const q = new URL(a.href, 'http://x').searchParams;
+    expect(q.get('mission')).toBe(c.missionCode()); expect(q.get('flight')).toBe(c.code); expect(q.get('media')).toBe(c.id);
+    expect(c.missionCode()).not.toBe('');
+  });
   it('filters by class and minimum confidence', async () => {
     const f = setup(); await settle(f); const c = f.componentInstance;
     c.cls.set('Tire'); expect(c.findings().every(x => x.className === 'Tire')).toBe(true);
