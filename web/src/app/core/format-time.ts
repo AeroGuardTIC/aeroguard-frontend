@@ -24,12 +24,6 @@ export function slStamp(v: string | null | undefined, day = false): string | nul
   return d ? (day ? SL_DAY : SL).format(d) : v?.trim() || null;
 }
 
-/** "03 Dec 2026, 00:00 UTC", or null when there is no instant. */
-export function utcStamp(v: string | null | undefined): string | null {
-  const d = parseUtc(v);
-  return d ? `${UTC.format(d)} UTC` : null;
-}
-
 /** Tooltip text naming both zones, or null when there is no instant. */
 export function timeTip(v: string | null | undefined): string | null {
   const d = parseUtc(v);

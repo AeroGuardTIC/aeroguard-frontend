@@ -60,7 +60,7 @@ export class Icon { name = input.required<string>(); d = () => ICONS[this.name()
   selector: 'ag-kpi',
   imports: [Icon, Tip],
   template: `<div class="kpi-card"><span class="tile"><ag-icon [name]="icon()" /></span>
-    <div class="txt"><small [agTip]="label()">{{ label() }}</small><strong [class.num]="isNum()">{{ shown() }}</strong><em [agTip]="note()">{{ note() }}</em></div></div>`,
+    <div class="txt"><small [agTip]="label()">{{ label() }}</small><strong [class.num]="isNum()" [agTip]="tip()" [attr.tabindex]="tip() ? 0 : null">{{ shown() }}</strong><em [agTip]="note()">{{ note() }}</em></div></div>`,
   styles: `:host { display: block; min-width: 0; }
     .kpi-card { display: flex; gap: .95rem; align-items: center; min-width: 0; height: 100%; padding: 1rem 1.15rem; border-radius: 14px;
       background: linear-gradient(180deg, #fff 55%, #f2f9f5); border: 1px solid var(--ag-line); box-shadow: var(--ag-shadow-1);
@@ -82,6 +82,8 @@ export class Icon { name = input.required<string>(); d = () => ICONS[this.name()
 })
 export class Kpi {
   icon = input('dashboard'); label = input.required<string>(); value = input.required<string | number>(); note = input('');
+  /** Optional value tooltip (R1: the UTC instant of a time value); when set, the value is a keyboard focus stop. */
+  tip = input<string | null>(null);
   /** Counts get thousands separators; strings are shown as given. */
   isNum = () => { const v = this.value(); return typeof v === 'number' || /^[\d,]+$/.test(v) || v === '—'; };
   shown = () => { const v = this.value(); return typeof v === 'number' ? v.toLocaleString('en-US') : v; };

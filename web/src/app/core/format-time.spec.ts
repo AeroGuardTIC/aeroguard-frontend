@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Time } from '../features/shared/time';
-import { parseUtc, slNow, slStamp, timeTip, utcStamp } from './format-time';
+import { parseUtc, slNow, slStamp, timeTip } from './format-time';
 
 describe('R1: Sri Lanka time display (D6 a)', () => {
   it('converts UTC to Asia/Colombo (UTC+05:30), including the midnight, month and year rollovers', () => {
@@ -19,10 +19,9 @@ describe('R1: Sri Lanka time display (D6 a)', () => {
   it('null, empty, date-only and invalid values are never converted or invented', () => {
     for (const v of [null, undefined, '', '   ']) { expect(slStamp(v)).toBeNull(); expect(timeTip(v)).toBeNull(); expect(parseUtc(v)).toBeNull(); }
     expect(slStamp('2026-11-26')).toBe('2026-11-26'); expect(timeTip('2026-11-26')).toBeNull();
-    expect(slStamp('not a time')).toBe('not a time'); expect(utcStamp('not a time')).toBeNull();
+    expect(slStamp('not a time')).toBe('not a time'); expect(timeTip('not a time')).toBeNull();
   });
   it('the tooltip names both zones; UTC is the unchanged instant', () => {
-    expect(utcStamp('2026-12-03T18:30:00Z')).toBe('03 Dec 2026, 18:30 UTC');
     expect(timeTip('2026-12-03T18:30:00Z')).toBe('Sri Lanka 04 Dec 2026, 00:00 · UTC 03 Dec 2026, 18:30');
     expect(slNow(new Date('2026-12-03T18:30:00Z'))).toBe('04 Dec 2026, 00:00');
   });

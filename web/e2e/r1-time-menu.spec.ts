@@ -30,6 +30,22 @@ for (const tz of ['America/New_York', 'Pacific/Kiritimati', 'Asia/Colombo']) {
       await page.keyboard.press('Escape'); await expect(tip).toHaveCount(0);
       await page.locator('.top h1').hover(); await t.hover(); await expect(tip).toHaveText(/UTC 12 Nov 2026, 08:14$/);
     });
+
+    test('the Last login KPI shows Sri Lanka time with UTC only in a hover and keyboard tooltip, and invents nothing', async ({ page }) => {
+      await login(page, 'SA'); await go(page, '/admin/accounts/PHI-0002/status');
+      const kpi = page.locator('ag-kpi', { hasText: 'Last login (Sri Lanka)' }), v = kpi.locator('strong'), tip = page.getByRole('tooltip');
+      const setLastLogin = (x: string | null) => page.evaluate(x => { const c = (window as any).ng.getComponent(document.querySelector('app-account-status')); c.local.set({ ...c.acc(), lastLogin: x }); }, x);
+      await expect(v, 'the mock fixture is date-only: shown as given, no tooltip').toHaveText('2026-11-11'); await expect(v).not.toHaveAttribute('tabindex');
+      await setLastLogin('2026-12-03T18:30:00Z'); // controlled synthetic UTC instant; the shared mock fixtures are unchanged
+      await expect(v).toHaveText('04 Dec 2026, 00:00'); await expect(kpi).not.toContainText('UTC');
+      await v.focus();
+      await expect(tip).toHaveText('Sri Lanka 04 Dec 2026, 00:00 · UTC 03 Dec 2026, 18:30');
+      await expect(v).toHaveAttribute('aria-describedby', await tip.getAttribute('id') ?? 'missing');
+      await page.keyboard.press('Escape'); await expect(tip).toHaveCount(0);
+      await page.locator('.top h1').hover(); await v.hover(); await expect(tip).toHaveText(/UTC 03 Dec 2026, 18:30$/);
+      await setLastLogin(null);
+      await expect(v).toHaveText('Never'); await expect(v).not.toHaveAttribute('tabindex');
+    });
   });
 }
 

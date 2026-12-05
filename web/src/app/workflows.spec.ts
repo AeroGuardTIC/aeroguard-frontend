@@ -85,6 +85,29 @@ describe('account administration (mock)', () => {
     c.target.set('DISABLED'); expect(c.canSubmit()).toBe(true);
     c.apply(); await settle(f); expect(c.acc()!.status).toBe('DISABLED'); expect(text(f)).toContain('not saved');
   });
+  it('R1: Last login KPI shows Sri Lanka time; UTC only in a hover/focus tooltip (Esc closes); no UTC note; nothing invented', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ uid: 'PHI-0002' })] });
+    const f = TestBed.createComponent(AccountStatusPage); await settle(f); const c = f.componentInstance;
+    const kpi = () => [...f.nativeElement.querySelectorAll('ag-kpi')].find((k: Element) => k.textContent!.includes('Last login')) as HTMLElement;
+    // Controlled synthetic value on the page's local row; the shared mock fixtures are not changed.
+    const set = (lastLogin: string | null) => { c.local.set({ ...c.acc()!, lastLogin }); f.detectChanges(); return kpi().querySelector('strong') as HTMLElement; };
+    let v = set('2026-12-03T18:30:00Z');
+    expect(v.textContent).toBe('04 Dec 2026, 00:00'); expect(v.getAttribute('tabindex')).toBe('0');
+    expect(kpi().textContent).not.toContain('UTC'); expect(kpi().textContent).toContain('Account-only history');
+    v.dispatchEvent(new FocusEvent('focusin'));
+    const tip = document.getElementById(v.getAttribute('aria-describedby')!)!;
+    expect(tip.getAttribute('role')).toBe('tooltip'); expect(tip.textContent).toBe('Sri Lanka 04 Dec 2026, 00:00 · UTC 03 Dec 2026, 18:30');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(tip.isConnected).toBe(false); expect(v.hasAttribute('aria-describedby')).toBe(false);
+    v.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.getElementById(v.getAttribute('aria-describedby')!)!.textContent).toContain('UTC 03 Dec 2026, 18:30');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    for (const [value, shown] of [['2026-11-12', '2026-11-12'], [null, 'Never'], ['not a time', 'not a time']] as const) {
+      v = set(value); expect(v.textContent).toBe(shown); expect(v.hasAttribute('tabindex')).toBe(false);
+      v.dispatchEvent(new FocusEvent('focusin')); expect(v.hasAttribute('aria-describedby')).toBe(false);
+      expect(kpi().textContent).not.toContain('UTC');
+    }
+  });
   it('SPHI sees only PHI accounts, with a read-only group field', async () => {
     TestBed.configureTestingModule({ providers: mockProviders() });
     const f = TestBed.createComponent(PhiDirectory); await settle(f);
