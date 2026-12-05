@@ -1,4 +1,5 @@
 import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
 import { ReportReadiness, ReportRow } from '../../core/models';
@@ -11,7 +12,7 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
  */
 @Component({
   selector: 'app-reports',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, ConfirmDialog],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, ConfirmDialog, RouterLink],
   template: `
     <ag-hero eyebrow="Mission reporting · Inspection" title="Evidence-backed inspection reporting" sub="Versioned inspection reports for one mission. FINAL needs complete, human-reviewed, non-MOCK evidence and the sign-off of an SPHI who does not own the mission." tag="Report versions" />
     <ag-mock text="Reports are placeholders. Downloads are text files marked MOCK, never real PDFs." />
@@ -32,6 +33,7 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
           </div>
           <div class="split2">
             <ag-panel title="Inspection report readiness" [tag]="'Mission ' + r.missionState">
+@if (from.flight && from.media) { <p><a class="btn outline sm" [routerLink]="['/flights', from.flight, 'media', from.media, 'analysis']">Back to review</a></p> }
               @if (r.missionState !== 'Active') { <p class="note-box warn"><ag-icon name="lock" /><span><b>Reports are generated while the mission is Active.</b> Reopen a Completed mission to create a new version.</span></p> }
               @else if (!r.canGenerate) { <p class="note-box info"><ag-icon name="lock" /><span><b>Only the mission owner or a supervising SPHI can generate Inspection reports.</b> You can download existing versions.</span></p> }
               @else if (r.canGenerateFinal) { <p class="note-box"><ag-icon name="check" /><span><b>FINAL is ready.</b> Every AI finding has a human review and no dispute is open.</span></p> }
@@ -72,7 +74,9 @@ export class Reports {
   mission = signal(''); rows = signal<ReportRow[]>([]); ready = signal<ReportReadiness | null>(null);
   busy = signal(false); err = signal(''); ask = signal<'' | 'DRAFT' | 'FINAL'>(''); msg = signal(''); ok = signal(true); working = signal(false);
   /** Pre-select the first mission so readiness and versions are visible immediately. */
-  private first = effect(() => { const x = this.m.data()?.items?.[0]; if (x && !this.mission()) untracked(() => this.choose(x.code)); });
+  private qp = inject(ActivatedRoute).snapshot.queryParamMap; from = { flight: this.qp.get('flight'), media: this.qp.get('media') };
+  /** A mission passed by the review screen wins when it is in the list; otherwise the first mission. */
+  private first = effect(() => { const items = this.m.data()?.items; const x = items?.find(i => i.code === this.qp.get('mission')) ?? items?.[0]; if (x && !this.mission()) untracked(() => this.choose(x.code)); });
   choose(code: string) {
     this.mission.set(code); this.msg.set(''); this.ready.set(null); this.rows.set([]); if (!code) return;
     this.busy.set(true); this.err.set('');

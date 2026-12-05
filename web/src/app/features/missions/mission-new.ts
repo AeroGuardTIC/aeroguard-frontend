@@ -44,8 +44,8 @@ export const sriLankaToday = (now = new Date()) => new Intl.DateTimeFormat('en-C
               <ag-place-map [point]="point()" (moved)="moved($event)" />
               <button type="button" class="btn outline sm" (click)="clear()"><ag-icon name="x" /> Remove map location</button>
             </section>
-          } @else if (f.controls.locationName.value.trim()) {
-            <p class="hint">Custom site name: it is saved as typed, without a map pin. Coordinates are never guessed.</p>
+          } @else {
+            @if (f.controls.locationName.value.trim()) { <p class="hint">Custom site name: it is saved as typed, without a map pin. Coordinates are never guessed.</p> }
             <button type="button" class="btn outline sm pin-btn" (click)="pinning.set(true)"><ag-icon name="pin" /> Mark this site on the map</button>
           }
           <label for="notes">Purpose / notes</label><textarea id="notes" rows="3" formControlName="notes" maxlength="1000"></textarea>
