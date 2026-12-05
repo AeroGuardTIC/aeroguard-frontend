@@ -4,6 +4,7 @@ import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
 import { activityMeta } from '../dashboard/dashboard';
 import { StateView } from '../shared/state';
+import { Time } from '../shared/time';
 import { Hero, MockNote, Panel } from '../shared/ui';
 
 /**
@@ -12,15 +13,15 @@ import { Hero, MockNote, Panel } from '../shared/ui';
  */
 @Component({
   selector: 'app-mission-activity',
-  imports: [Hero, Panel, StateView, MockNote],
+  imports: [Hero, Panel, StateView, MockNote, Time],
   template: `
     <ag-hero [subject]="'Mission ' + code" eyebrow="Mission activity · Redacted audit" title="Mission Activity" sub="Redacted mission activity for authorized readers." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
     <ag-mock text="Illustrative rows only. The real list comes from the redacted mission audit." />
     <ag-panel title="Mission-scoped audit timeline" [tag]="(a.data()?.length ?? 0) + ' events · read-only'">
       <app-state [loading]="a.loading()" [error]="a.error()" [empty]="a.data()?.length === 0" emptyText="No activity recorded for this mission yet." (retry)="a.retry()">
         <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Mission activity</caption>
-          <thead><tr><th>When (UTC)</th><th>Actor</th><th>Event</th><th>Flight</th><th>Change</th></tr></thead>
-          <tbody>@for (x of a.data(); track $index) { <tr><td class="nw">{{ x.occurredAtUtc.slice(0, 16).replace('T', ' ') }}</td><td>{{ x.actorUid }}</td><td>{{ label(x.action) }}</td><td>{{ x.flightCode ?? '—' }}</td><td>{{ x.summary?.replace('->', ' → ') ?? '—' }}</td></tr> }</tbody></table></div>
+          <thead><tr><th>When (Sri Lanka)</th><th>Actor</th><th>Event</th><th>Flight</th><th>Change</th></tr></thead>
+          <tbody>@for (x of a.data(); track $index) { <tr><td class="nw"><ag-time [utc]="x.occurredAtUtc" /></td><td>{{ x.actorUid }}</td><td>{{ label(x.action) }}</td><td>{{ x.flightCode ?? '—' }}</td><td>{{ x.summary?.replace('->', ' → ') ?? '—' }}</td></tr> }</tbody></table></div>
         <p class="muted">Newest first, up to 300 events. Account and security events are never part of mission activity.</p>
       </app-state>
     </ag-panel>

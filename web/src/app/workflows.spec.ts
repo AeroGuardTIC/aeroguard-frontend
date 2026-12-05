@@ -8,7 +8,8 @@ import { AuthApi, HttpAuthApi } from './core/auth.api';
 import { authInterceptor } from './core/auth.interceptor';
 import { AuthService } from './core/auth.service';
 import { DataApi, HttpDataApi } from './core/data.api';
-import { FlightDto, MissionDto, Session, asUtc, localStamp, classLabel } from './core/models';
+import { FlightDto, MissionDto, Session, asUtc, classLabel } from './core/models';
+import { slStamp } from './core/format-time';
 import { Directory } from './features/admin/directory';
 import { AccountStatusPage } from './features/admin/account-status';
 import { PhiDirectory } from './features/admin/phi-directory';
@@ -83,6 +84,29 @@ describe('account administration (mock)', () => {
     expect(c.canSubmit()).toBe(false); c.reason.set('Security concern reported'); expect(c.canSubmit()).toBe(false);
     c.target.set('DISABLED'); expect(c.canSubmit()).toBe(true);
     c.apply(); await settle(f); expect(c.acc()!.status).toBe('DISABLED'); expect(text(f)).toContain('not saved');
+  });
+  it('R1: Last login KPI shows Sri Lanka time; UTC only in a hover/focus tooltip (Esc closes); no UTC note; nothing invented', async () => {
+    TestBed.configureTestingModule({ providers: [...mockProviders(), withRoute({ uid: 'PHI-0002' })] });
+    const f = TestBed.createComponent(AccountStatusPage); await settle(f); const c = f.componentInstance;
+    const kpi = () => [...f.nativeElement.querySelectorAll('ag-kpi')].find((k: Element) => k.textContent!.includes('Last login')) as HTMLElement;
+    // Controlled synthetic value on the page's local row; the shared mock fixtures are not changed.
+    const set = (lastLogin: string | null) => { c.local.set({ ...c.acc()!, lastLogin }); f.detectChanges(); return kpi().querySelector('strong') as HTMLElement; };
+    let v = set('2026-12-03T18:30:00Z');
+    expect(v.textContent).toBe('04 Dec 2026, 00:00'); expect(v.getAttribute('tabindex')).toBe('0');
+    expect(kpi().textContent).not.toContain('UTC'); expect(kpi().textContent).toContain('Account-only history');
+    v.dispatchEvent(new FocusEvent('focusin'));
+    const tip = document.getElementById(v.getAttribute('aria-describedby')!)!;
+    expect(tip.getAttribute('role')).toBe('tooltip'); expect(tip.textContent).toBe('Sri Lanka 04 Dec 2026, 00:00 · UTC 03 Dec 2026, 18:30');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(tip.isConnected).toBe(false); expect(v.hasAttribute('aria-describedby')).toBe(false);
+    v.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.getElementById(v.getAttribute('aria-describedby')!)!.textContent).toContain('UTC 03 Dec 2026, 18:30');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    for (const [value, shown] of [['2026-11-12', '2026-11-12'], [null, 'Never'], ['not a time', 'not a time']] as const) {
+      v = set(value); expect(v.textContent).toBe(shown); expect(v.hasAttribute('tabindex')).toBe(false);
+      v.dispatchEvent(new FocusEvent('focusin')); expect(v.hasAttribute('aria-describedby')).toBe(false);
+      expect(kpi().textContent).not.toContain('UTC');
+    }
   });
   it('SPHI sees only PHI accounts, with a read-only group field', async () => {
     TestBed.configureTestingModule({ providers: mockProviders() });
@@ -256,13 +280,13 @@ describe('real mode (no mock): server-backed screens and honest deferred states'
     real(); const api = TestBed.inject(DataApi); const ctl = TestBed.inject(HttpTestingController);
     const dir = firstValueFrom(api.accountDirectory());
     ctl.expectOne('/api/v1/accounts').flush([{ uid: 'AG-000003', name: 'P', email: null, roleKey: 'SPH', status: 'PENDING', lastLoginUtc: '2026-11-21T08:15:30Z', unit: 'MOH-1' }]);
-    expect(await dir).toEqual([{ uid: 'AG-000003', name: 'P', email: '—', role: 'SPHI', status: 'PENDING', lastLogin: '2026-11-21 08:15', unit: 'MOH-1' }]);
+    expect(await dir).toEqual([{ uid: 'AG-000003', name: 'P', email: '—', role: 'SPHI', status: 'PENDING', lastLogin: '2026-11-21T08:15:30Z', unit: 'MOH-1' }]); // R1: the UTC value is kept; ag-time formats it
     const audit = firstValueFrom(api.accountAudit());
     ctl.expectOne('/api/v1/account-audit').flush([{ occurredAtUtc: '2026-11-21T08:15:30Z', actorUid: null, targetUid: 'AG-000003', eventType: 'ACCOUNT_RESET', detail: null }]);
-    expect(await audit).toEqual([{ time: localStamp('2026-11-21T08:15:30Z'), utc: '2026-11-21T08:15:30Z', actor: 'not recorded', target: 'AG-000003', action: 'ACCOUNT_RESET', status: 'RECORDED', detail: '' }]);
+    expect(await audit).toEqual([{ time: '21 Nov 2026, 13:45', utc: '2026-11-21T08:15:30Z', actor: 'not recorded', target: 'AG-000003', action: 'ACCOUNT_RESET', status: 'RECORDED', detail: '' }]);
     // F10 A1: a server time without a zone suffix is UTC, not local.
     expect(asUtc('2026-11-27T12:13:00')).toBe('2026-11-27T12:13:00Z');
-    expect(localStamp('2026-11-27T12:13:00')).toBe(localStamp('2026-11-27T12:13:00Z'));
+    expect(slStamp('2026-11-27T12:13:00')).toBe(slStamp('2026-11-27T12:13:00Z'));
     const notes = firstValueFrom(api.notifications());
     ctl.expectOne('/api/v1/notifications').flush([{ id: 'n1', category: 'REVIEW', text: 't', link: '/sphi/work-center', missionCode: null, read: false }]);
     expect((await notes)[0]).toMatchObject({ id: 'n1', category: 'REVIEW', read: false, missionCode: undefined });

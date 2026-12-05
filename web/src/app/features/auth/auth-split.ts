@@ -1,5 +1,6 @@
 import { Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { environment } from '../../../environments/environment';
+import { slNow } from '../../core/format-time';
 import { Icon } from '../shared/ui';
 
 /** Approved split-screen auth layout: status bar, hero (drone imagery) left, white card with hexagon badge and steps right.
@@ -68,6 +69,6 @@ export class AuthSplit {
   /** 'brand' (sign-in) shows the AG monogram; step pages pass a functional icon (lock, key, shield, mail) for the hexagon. */
   icon = input('brand'); steps = input<string[]>([]); step = input(1);
   hint = environment.devHint;
-  now = signal(new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
-  constructor() { const t = setInterval(() => this.now.set(new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })), 30_000); inject(DestroyRef).onDestroy(() => clearInterval(t)); }
+  now = signal(slNow());
+  constructor() { const t = setInterval(() => this.now.set(slNow()), 30_000); inject(DestroyRef).onDestroy(() => clearInterval(t)); }
 }

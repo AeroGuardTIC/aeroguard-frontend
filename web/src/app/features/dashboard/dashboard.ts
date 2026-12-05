@@ -4,6 +4,7 @@ import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
 import { ActivityDto, DashboardDto, DashboardFilter, ReviewOutcomesDto, Role } from '../../core/models';
+import { timeTip } from '../../core/format-time';
 import { StateView } from '../shared/state';
 import { Tip } from '../shared/tip';
 import { Icon, Kpi, MockNote, Panel } from '../shared/ui';
@@ -104,7 +105,7 @@ export function outcomeLink(key: OutcomeKey, role: Role | null): { link: string;
   return OUTCOME_SEGMENTS.find(s => s.key === key)?.group === 'decided' ? { link: '/reports', page: 'Inspection Reports' } : { link: '/review', page: 'Human Review' };
 }
 
-/** "3 minutes ago" style time for the feed; the exact UTC time is in the title attribute. */
+/** "3 minutes ago" style time for the feed; the exact Sri Lanka and UTC times are in the tooltip (R1). */
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
   if (s < 60) return 'just now';
@@ -200,7 +201,7 @@ export function toFilter(value: string): DashboardFilter {
                 <li><span class="ai" [attr.data-tone]="meta(g.e).tone"><ag-icon [name]="meta(g.e).icon" /></span>
                   <span class="txt"><b>{{ meta(g.e).label }}</b>@if (g.count > 1) { <span class="times" [attr.aria-label]="g.count + ' times'">×{{ g.count }}</span> }
                     <em>@if (!single(x)) { <a [routerLink]="['/missions', g.e.missionCode]">{{ g.e.missionCode }}</a> · {{ g.e.missionName }} · }@if (g.e.flightCode) { {{ g.e.flightCode }} · }by {{ g.e.actorPublicUid }}</em></span>
-                  <small [agTip]="g.e.occurredAtUtc.slice(0, 16).replace('T', ' ') + ' UTC'">{{ when(g.e.occurredAtUtc) }}</small></li> }</ul>
+                  <small tabindex="0" [agTip]="tip(g.e.occurredAtUtc)">{{ when(g.e.occurredAtUtc) }}</small></li> }</ul>
             } @else { <p class="note-box">No activity in this selection yet.</p> }
           </ag-panel>
         </div>
@@ -271,7 +272,7 @@ export class Dashboard {
   reviewed = (o: ReviewOutcomesDto) => o.findings - o.notReviewed;
   meta = (e: ActivityDto) => activityMeta(e.action);
   feed = (x: DashboardDto) => groupActivity(x.recentActivity);
-  when = (iso: string) => ago(iso);
+  when = (iso: string) => ago(iso); tip = timeTip;
   /** The one mission in view when the picker is on a single mission, else null. */
   // Looked up by the picked code in the full list, so the line is right at once, even while the new counts load.
   single = (x: DashboardDto) => (this.sel().startsWith('code:') ? x.availableMissions.find(m => m.code === this.sel().slice(5)) ?? null : null);

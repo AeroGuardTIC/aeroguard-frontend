@@ -6,6 +6,7 @@ import { loader, problemText } from '../../core/load';
 import { AccountRow } from '../../core/models';
 import { StateView } from '../shared/state';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
+import { slStamp, timeTip } from '../../core/format-time';
 import { statusTone } from './directory';
 import { TempSecret } from './temp-secret';
 import { CreatedAccountDto } from '../../core/models';
@@ -25,7 +26,7 @@ export const REASONS = ['Role or office change', 'Security concern reported', 'A
           <ag-kpi icon="shield" label="Account state" [value]="x.status" note="Current state" />
           <ag-kpi icon="lock" label="Sessions" [value]="x.status === 'ACTIVE' ? 'Allowed' : 'Revoked'" note="Per account state" />
           <ag-kpi icon="user" label="Target role" [value]="x.role" note="Identity, not mission access" />
-          <ag-kpi icon="clock" label="Last login" [value]="x.lastLogin ?? 'Never'" note="Account-only history" />
+          <ag-kpi icon="clock" label="Last login (Sri Lanka)" [value]="slStamp(x.lastLogin) ?? 'Never'" [tip]="timeTip(x.lastLogin)" note="Account-only history" />
         </div>
         <div class="split3">
           <ag-panel title="Selected account" tag="Account-only details">
@@ -62,7 +63,7 @@ export class AccountStatusPage {
   sa = inject(AuthService).role() === 'SA';
   a = loader(() => this.api.accountDirectory()); local = signal<AccountRow | null>(null);
   acc = computed(() => this.local() ?? this.a.data()?.find(r => r.uid === this.uid) ?? null);
-  reasons = REASONS; tone = statusTone;
+  reasons = REASONS; tone = statusTone; slStamp = slStamp; timeTip = timeTip;
   options: ('ACTIVE' | 'DISABLED')[] = ['ACTIVE', 'DISABLED'];
   target = signal<'ACTIVE' | 'DISABLED'>('ACTIVE'); reason = signal(''); confirm = signal(false); msg = signal(''); ok = signal(true);
   canSubmit = () => !!this.reason() && !!this.acc() && this.target() !== this.acc()!.status;
