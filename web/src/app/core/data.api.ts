@@ -3,7 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { buildReviewQueue } from './review-queue';
-import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, localStamp, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel } from './models';
+import { slStamp } from './format-time';
+import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel } from './models';
 
 /** D33: every API response that carries an AI class name is relabelled once here, so every screen shows the same label. */
 const labelled = <T extends { className: string }>(x: T): T => ({ ...x, className: classLabel(x.className) });
@@ -87,7 +88,7 @@ export abstract class DataApi {
 interface AccountRowApi { uid: string; name: string; email: string | null; roleKey: string; status: AccountStatus; lastLoginUtc: string | null; unit: string | null }
 const toAccountRow = (a: AccountRowApi): AccountRow => ({
   uid: a.uid, name: a.name, email: a.email ?? '—', role: roleFromKey(a.roleKey) ?? 'PHI', status: a.status,
-  lastLogin: a.lastLoginUtc ? a.lastLoginUtc.slice(0, 16).replace('T', ' ') : null, unit: a.unit,
+  lastLogin: a.lastLoginUtc, unit: a.unit,
 });
 
 export const blocked = () => throwError(() => ({ status: 501, code: 'BLOCKED', message: 'No backend endpoint exists for this feature yet.' }));
@@ -187,7 +188,7 @@ export class HttpDataApi extends DataApi {
   accountAudit() {
     return this.http.get<{ occurredAtUtc: string; actorUid: string | null; targetUid: string | null; eventType: string; detail: string | null }[]>(`${this.b}/account-audit`)
       // F10 A2: a null actor means no in-app actor was recorded (self-service sign-in/out, offline recovery); never "system".
-      .pipe(map(l => l.map(e => ({ time: localStamp(e.occurredAtUtc), utc: asUtc(e.occurredAtUtc), actor: e.actorUid ?? 'not recorded', target: e.targetUid ?? '—', action: e.eventType, status: 'RECORDED', detail: e.detail ?? '' }))));
+      .pipe(map(l => l.map(e => ({ time: slStamp(e.occurredAtUtc) ?? '', utc: asUtc(e.occurredAtUtc), actor: e.actorUid ?? 'not recorded', target: e.targetUid ?? '—', action: e.eventType, status: 'RECORDED', detail: e.detail ?? '' }))));
   }
   jobReviews(id: string) { return this.http.get<DetectionReviewsDto[]>(`${this.b}/ai-jobs/${id}/reviews`); }
   noBoxSources(flight: string): Observable<SourceReviewsDto[]> {

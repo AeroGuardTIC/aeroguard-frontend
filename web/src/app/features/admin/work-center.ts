@@ -7,6 +7,7 @@ import { VERDICT_LABEL, isMockProvenance } from '../evidence/findings';
 import { fmtMs } from '../evidence/gallery';
 import { BoxedFrame } from '../evidence/video-analysis';
 import { StateView } from '../shared/state';
+import { Time } from '../shared/time';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 
 /** An SPHI resolution must pick a definite outcome; UNSURE is not a resolution. */
@@ -15,7 +16,7 @@ export const OUTCOMES: Verdict[] = ['CORRECT', 'FALSE_POSITIVE', 'WRONG_CLASS'];
 /** SPHI work center: review disputes in the SPHI's unit (S09 §09.8). Only an SPHI who did not review the detection resolves it. */
 @Component({
   selector: 'app-work-center',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, ConfirmDialog, BoxedFrame, RouterLink],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, ConfirmDialog, BoxedFrame, RouterLink, Time],
   template: `
     <ag-hero eyebrow="SPHI work center · Human-review disputes" title="Dispute Resolution & Evidence Comparison" sub="Reviewers disagreed on an AI detection. Compare the evidence and record the outcome; the reviewers' own verdicts stay unchanged." tag="SPHI supervised scope" />
     <ag-mock text="Disputes and detections here are synthetic. Resolutions are kept in this tab only." />
@@ -63,8 +64,8 @@ export const OUTCOMES: Verdict[] = ['CORRECT', 'FALSE_POSITIVE', 'WRONG_CLASS'];
         </div>
         <ag-panel title="Dispute history" tag="Append-only">
           <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">History</caption>
-            <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Event</th><th>Reason</th></tr></thead>
-            <tbody>@for (h of s.history; track $index) { <tr><td>{{ h.occurredAtUtc.slice(0, 16).replace('T', ' ') }}</td><td>{{ h.actorPublicUid }}</td>
+            <thead><tr><th>Time (Sri Lanka)</th><th>Actor</th><th>Event</th><th>Reason</th></tr></thead>
+            <tbody>@for (h of s.history; track $index) { <tr><td><ag-time [utc]="h.occurredAtUtc" /></td><td>{{ h.actorPublicUid }}</td>
               <td>{{ h.action }}{{ h.effectiveVerdict ? ' · ' + label(h.effectiveVerdict) : '' }}</td><td>{{ h.reason ?? '—' }}</td></tr> }</tbody></table></div>
         </ag-panel>
       }

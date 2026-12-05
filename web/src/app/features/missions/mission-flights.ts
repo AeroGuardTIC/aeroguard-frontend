@@ -8,6 +8,7 @@ import { FlightDto, LocationDto, LocationInput, PlaceDto, canEditMission, canMan
 import { PlaceSearch } from '../shared/place-search';
 import { LatLon, PlaceMap } from '../shared/place-map';
 import { StateView } from '../shared/state';
+import { Time } from '../shared/time';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 
 export const FLIGHT_NOTE_MAX = 200;
@@ -23,7 +24,7 @@ export const FLIGHT_NEXT: Record<string, string> = {
 
 @Component({
   selector: 'app-mission-flights',
-  imports: [Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog, PlaceSearch, PlaceMap],
+  imports: [Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog, PlaceSearch, PlaceMap, Time],
   template: `
     <ag-hero [subject]="'Mission ' + code" eyebrow="Flight records · Post-flight capture" title="Mission Flight Records" sub="Mission-scoped flight history. This screen never controls or launches the drone." [tag]="'Mission ' + code" link="/missions/{{ code }}" linkLabel="Back to Mission" />
     <ag-mock />
@@ -42,13 +43,13 @@ export const FLIGHT_NEXT: Record<string, string> = {
           <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table class="sel-table"><caption class="sr-only">Flights. Click a row or use its Select button to show its context.</caption>
             <thead><tr><th>Flight</th><th>Captured</th><th>GPS</th><th>State</th><th>Action</th></tr></thead>
             <tbody>@for (x of shown(); track x.code) { <tr [class.sel]="sel()?.code === x.code" (click)="sel.set(x)">
-              <td><b>{{ x.code }}</b>@if (x.synthetic) { <span class="pill info">MOCK</span> }@if (x.name) { <small class="fname">{{ x.name }}</small> }</td><td class="nw">{{ x.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill">Not imported</span></td><td><span class="pill">{{ x.state }}</span></td>
+              <td><b>{{ x.code }}</b>@if (x.synthetic) { <span class="pill info">MOCK</span> }@if (x.name) { <small class="fname">{{ x.name }}</small> }</td><td class="nw"><ag-time [utc]="x.capturedAtUtc" day /></td><td><span class="pill">Not imported</span></td><td><span class="pill">{{ x.state }}</span></td>
               <td><button class="selbtn" type="button" [attr.aria-pressed]="sel()?.code === x.code" [attr.aria-label]="'Select flight ' + x.code" (click)="$event.stopPropagation(); sel.set(x)">@if (sel()?.code === x.code) { <ag-icon name="check" /> Selected } @else { Select <ag-icon name="arrow" /> }</button></td></tr> }
               @if (!shown().length) { <tr><td colspan="5" class="none">No flight matches this search.</td></tr> }</tbody></table></div>
         </ag-panel>
         <ag-panel title="Selected flight context" tag="Evidence / provenance">
           @if (sel(); as s) {
-            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight name</dt><dd>{{ s.name || '—' }}</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd>{{ s.capturedAtUtc?.slice(0, 10) ?? 'Not captured yet' }}</dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>Flight site</dt><dd>{{ siteText2(s.site) }}</dd>@if (s.siteOutsideKm) { <dt>Site warning</dt><dd class="warnv">{{ s.siteOutsideKm }} km from the mission location, beyond the warning radius. Recorded reason: {{ s.siteOverrideReason || 'none recorded' }}</dd> }<dt>GPS source</dt><dd>Not imported (not in this release)</dd></dl></div>
+            <div aria-live="polite"><dl><dt>Flight ID</dt><dd>{{ s.code }}@if (s.synthetic) { <span class="pill info">MOCK</span> }</dd><dt>Flight name</dt><dd>{{ s.name || '—' }}</dd><dt>Flight number</dt><dd>{{ s.flightNo }}</dd><dt>State</dt><dd>{{ s.state }}</dd><dt>Captured</dt><dd><ag-time [utc]="s.capturedAtUtc" day empty="Not captured yet" /></dd><dt>Notes</dt><dd>{{ s.notes || '—' }}</dd><dt>Flight site</dt><dd>{{ siteText2(s.site) }}</dd>@if (s.siteOutsideKm) { <dt>Site warning</dt><dd class="warnv">{{ s.siteOutsideKm }} km from the mission location, beyond the warning radius. Recorded reason: {{ s.siteOverrideReason || 'none recorded' }}</dd> }<dt>GPS source</dt><dd>Not imported (not in this release)</dd></dl></div>
             @if (!denied() && s.state !== 'Completed' && !api.isMock) {
               <p class="acts"><button class="btn outline sm" type="button" (click)="editSite.set(!editSite())"><ag-icon name="pin" /> {{ editSite() ? 'Close the site map' : 'Change flight site' }}</button>
                 @if (s.site) { <button class="btn outline sm" type="button" (click)="saveSite(s, {})">Remove flight site</button> }</p>

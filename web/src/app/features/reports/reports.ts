@@ -4,6 +4,7 @@ import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
 import { ReportReadiness, ReportRow } from '../../core/models';
 import { StateView } from '../shared/state';
+import { Time } from '../shared/time';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 
 /**
@@ -12,7 +13,7 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
  */
 @Component({
   selector: 'app-reports',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, ConfirmDialog, RouterLink],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, ConfirmDialog, RouterLink, Time],
   template: `
     <ag-hero eyebrow="Mission reporting · Inspection" title="Evidence-backed inspection reporting" sub="Versioned inspection reports for one mission. FINAL needs complete, human-reviewed, non-MOCK evidence and the sign-off of an SPHI who does not own the mission." tag="Report versions" />
     <ag-mock text="Reports are placeholders. Downloads are text files marked MOCK, never real PDFs." />
@@ -56,10 +57,10 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
         }
         <ag-panel title="Report versions & downloads" tag="Mission scoped">
           @if (!rows().length) { <p>No reports yet.</p> } @else {
-            <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Report versions</caption><thead><tr><th>Report</th><th>Type</th><th>AI origin</th><th>Created (UTC)</th><th>By</th><th>Actions</th></tr></thead>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Report versions</caption><thead><tr><th>Report</th><th>Type</th><th>AI origin</th><th>Created (Sri Lanka)</th><th>By</th><th>Actions</th></tr></thead>
               <tbody>@for (x of rows(); track x.id) { <tr><td><b>{{ x.code }}</b> <small>v{{ x.versionNo }}</small></td>
                 <td><span class="pill" [class.warn]="x.kind === 'DRAFT'">{{ x.kind }}</span></td><td><span class="pill" [class.info]="x.containsMock">{{ x.containsMock ? 'MOCK' : 'REAL' }}</span></td>
-                <td class="nw">{{ x.createdAtUtc.slice(0, 16).replace('T', ' ') }}</td><td>{{ x.createdByPublicUid }}</td>
+                <td class="nw"><ag-time [utc]="x.createdAtUtc" /></td><td>{{ x.createdByPublicUid }}</td>
                 <td><button class="rowbtn" type="button" (click)="download(x)"><ag-icon name="download" /> {{ api.isMock ? 'Download (mock)' : 'Download PDF' }}</button></td></tr> }</tbody></table></div>
           }
         </ag-panel>

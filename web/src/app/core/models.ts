@@ -68,6 +68,7 @@ export interface AccountSummaryDto { publicUid: string; fullName: string; roleKe
 
 // ---- Frontend-only (no verified backend endpoint): served by mock adapters in dev, BLOCKED in real mode ----
 export type AccountStatus = 'ACTIVE' | 'PENDING' | 'DISABLED';
+/** lastLogin: the server's UTC instant, unchanged (demo rows may hold a date only); screens format it with ag-time (R1). */
 export interface AccountRow { uid: string; name: string; email: string; role: Role; status: AccountStatus; lastLogin: string | null; unit: string | null }
 export interface ShareRow { uid: string; name: string; grant: 'OWNER' | 'EDITOR' | 'VIEWER'; status: 'ACTIVE' }
 /** S09 detection verdict (Thikal, 2026-11-19): a human judgement of the AI box, never a confirmed breeding site. */
@@ -95,15 +96,10 @@ export interface ReadinessCounts {
 export interface ReportReadiness { missionCode: string; missionState: string; canGenerate: boolean; canGenerateDraft: boolean; canGenerateFinal: boolean; blockers: ReadinessItem[]; disclosures: ReadinessItem[]; counts: ReadinessCounts;
   /** C-04 4.4: the caller is an SPHI of the unit who does not own the mission, so its FINAL is the supervisory sign-off. */
   canSignOffFinal: boolean }
-/** F10 A1/A4: time = the reader's local time, utc = the exact UTC instant (kept for evidence); detail shown in full. */
+/** F10 A1/A4, R1: time = Sri Lanka time (was the reader's local time), utc = the exact UTC instant (kept for evidence); detail shown in full. */
 export interface AuditRow { time: string; utc?: string; actor: string; target: string; action: string; status: string; detail?: string }
 /** Server timestamps are UTC; some arrive without a zone suffix, so one is added before converting. */
 export const asUtc = (s: string) => (/([zZ]|[+-]\d\d:\d\d)$/.test(s) ? s : s + 'Z');
-/** "YYYY-MM-DD HH:mm" in the reader's local time zone. */
-export function localStamp(utc: string): string {
-  const d = new Date(asUtc(utc)), p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
 export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MISSION' | 'FLIGHT' | 'AI' | 'REVIEW' | 'REPORT';
 /** A notification as delivered to the signed-in user (the server decides audience; the frontend re-checks defensively). */
 export interface NotificationRow { id: string; text: string; read: boolean; link: string; category: NotificationCategory; audience: Role[]; recipients?: string[]; missionCode?: string }

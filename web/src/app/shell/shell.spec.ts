@@ -148,3 +148,41 @@ describe('sidebar active state (admin)', () => {
     expect(navActive('/admin', '/admin')).toBe(true); expect(navActive('/admin', '/admin/accounts/PHI-1/status')).toBe(false); expect(navActive('/admin/accounts', '/admin/accounts/PHI-1/status')).toBe(true);
   });
 });
+
+import { vi } from 'vitest';
+import { By } from '@angular/platform-browser';
+import { Shell } from './shell';
+describe('R1: account menu', () => {
+  const click = (t: Element) => t.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  it('an outside click closes it without moving focus; clicks inside keep it open', async () => {
+    const { f, el } = await open('phi-0001', '/dashboard');
+    const chip = el.querySelector<HTMLButtonElement>('.chip')!, drop = () => el.querySelector('.drop');
+    chip.click(); f.detectChanges();
+    expect(drop()).not.toBeNull(); expect(chip.getAttribute('aria-expanded')).toBe('true'); // the chip's own click is not "outside"
+    click(el.querySelector('.drop .me')!); f.detectChanges(); expect(drop(), 'inside the menu').not.toBeNull();
+    const h1 = el.querySelector('.top h1')!; click(h1); f.detectChanges();
+    expect(drop(), 'header title').toBeNull(); expect(chip.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).not.toBe(chip);
+    chip.click(); f.detectChanges(); click(el.querySelector('main')!); f.detectChanges(); expect(drop(), 'page content').toBeNull();
+    chip.click(); f.detectChanges(); click(document.body); f.detectChanges(); expect(drop(), 'document body').toBeNull();
+    click(document.body); f.detectChanges(); expect(drop(), 'outside click while closed').toBeNull();
+    chip.click(); f.detectChanges(); expect(drop(), 'reopens').not.toBeNull();
+  });
+  it('Escape from a menu item closes it and returns focus to the chip; the menu items stay reachable', async () => {
+    const { f, el } = await open('phi-0001', '/dashboard');
+    const chip = el.querySelector<HTMLButtonElement>('.chip')!;
+    chip.click(); f.detectChanges();
+    const items = Array.from(el.querySelectorAll<HTMLElement>('.drop [role=menuitem]'));
+    expect(items.map(i => i.textContent!.trim())).toEqual(['Profile & Security', 'Sign out']);
+    items[1].focus(); items[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); f.detectChanges();
+    expect(el.querySelector('.drop')).toBeNull(); expect(document.activeElement).toBe(chip);
+  });
+  it('the document listener goes away with the shell', async () => {
+    const { f, el } = await open('phi-0001', '/dashboard');
+    el.querySelector<HTMLButtonElement>('.chip')!.click(); f.detectChanges();
+    const shell = f.debugElement.query(By.directive(Shell)).componentInstance as Shell;
+    const spy = vi.spyOn(shell, 'outside');
+    f.destroy(); click(document.body);
+    expect(spy).not.toHaveBeenCalled();
+  });
+});

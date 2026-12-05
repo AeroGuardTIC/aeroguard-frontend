@@ -8,6 +8,7 @@ import { loader, problemText } from '../../core/load';
 import { FlightDto, LocationInput, MissionDto, canEditMission } from '../../core/models';
 import { LatLon, PlaceMap } from '../shared/place-map';
 import { StateView } from '../shared/state';
+import { Time } from '../shared/time';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { stateTone } from './missions';
 
@@ -38,7 +39,7 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
 
 @Component({
   selector: 'app-mission-detail',
-  imports: [ReactiveFormsModule, Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog, PlaceMap],
+  imports: [ReactiveFormsModule, Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog, PlaceMap, Time],
   template: `
     <ag-hero [subject]="'Mission ' + code" eyebrow="Mission overview · Post-flight evidence" [title]="'Mission ' + code" sub="Trace mission flights, captured imagery and authorized sharing in one workspace." [tag]="m.data()?.isOwner ? 'PHI owner' : 'Unit access'" link="/missions" linkLabel="View all missions" />
     <ag-mock />
@@ -96,7 +97,7 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
         <ag-panel title="Flight records" tag="Selected mission only">
           <app-state [loading]="flights.loading()" [error]="flights.error()" [empty]="flights.data()?.length === 0" (retry)="flights.retry()">
             <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Flights</caption><thead><tr><th>Flight</th><th>Captured</th><th>State</th><th>Actions</th></tr></thead>
-              <tbody>@for (fl of flights.data(); track fl.code) { <tr><td><b>{{ fl.code }}</b>@if (fl.name) { <small class="fname">{{ fl.name }}</small> }</td><td>{{ fl.capturedAtUtc?.slice(0, 10) ?? '—' }}</td><td><span class="pill">{{ fl.state }}</span></td>
+              <tbody>@for (fl of flights.data(); track fl.code) { <tr><td><b>{{ fl.code }}</b>@if (fl.name) { <small class="fname">{{ fl.name }}</small> }</td><td><ag-time [utc]="fl.capturedAtUtc" day /></td><td><span class="pill">{{ fl.state }}</span></td>
                 <td><a [routerLink]="['/flights', fl.code, 'upload']">Upload</a> · <a [routerLink]="['/flights', fl.code, 'media']">Evidence</a> · <a [routerLink]="['/flights', fl.code, 'analysis']">AI</a> · <a [routerLink]="['/flights', fl.code, 'review']">Review</a></td></tr> }</tbody></table></div>
           </app-state>
         </ag-panel>

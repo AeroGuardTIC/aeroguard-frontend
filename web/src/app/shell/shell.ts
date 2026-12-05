@@ -1,9 +1,10 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { NotificationsService } from '../core/notifications';
 import { ROLE_LABEL, Role } from '../core/models';
+import { slNow } from '../core/format-time';
 import { Tip } from '../features/shared/tip';
 import { Icon } from '../features/shared/ui';
 import { ChangePasswordDialog } from '../features/auth/change-password-dialog';
@@ -48,6 +49,8 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
 @Component({
   selector: 'app-shell',
   imports: [RouterOutlet, RouterLink, Icon, Tip, ChangePasswordDialog, RoleIdentity],
+  // R1: Angular adds and removes this document listener with the shell, so nothing leaks.
+  host: { '(document:click)': 'outside($event)' },
   template: `
     <a class="skip" href="#main">Skip to content</a>
     <div class="app" [class.rail]="rail()">
@@ -72,7 +75,7 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
           <div class="ttl"><h1>{{ title() }}</h1><nav class="crumbs" aria-label="Breadcrumb">@for (c of crumbs(); track $index) { <span>{{ c }}</span> }</nav></div>
           <a routerLink="/notifications" class="bell" aria-label="Notifications"><ag-icon name="bell" />@if (unread() > 0) { <i class="dot"></i> }</a>
           <span class="dt"><ag-icon name="calendar" />{{ now() }}</span>
-          <div class="usr" (keydown.escape)="closeMenu(chip)"><button #chip type="button" class="chip" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()" aria-haspopup="menu" [attr.aria-label]="'Account menu for ' + user()?.displayName + ', ' + label()">
+          <div class="usr" #usr (keydown.escape)="closeMenu(chip)"><button #chip type="button" class="chip" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()" aria-haspopup="menu" [attr.aria-label]="'Account menu for ' + user()?.displayName + ', ' + label()">
             @if (role(); as r) { <ag-role-identity [role]="r" size="sm" /> }<span class="nm"><b>{{ user()?.displayName }}</b><small [agTip]="label()" agTipSide="top">{{ label() }}</small></span><ag-icon name="chevron" /></button>
             @if (menu()) { <div class="drop">@if (role(); as r) { <div class="me"><ag-role-identity [role]="r" size="md" [name]="user()?.displayName ?? ''" [uid]="user()?.uid ?? ''" /></div> }
               <div class="items" role="menu" aria-label="Account"><a role="menuitem" routerLink="/profile" (click)="menu.set(false)">Profile & Security</a><button role="menuitem" type="button" (click)="logout()">Sign out</button></div></div> }</div>
@@ -151,8 +154,12 @@ export class Shell {
     const id = setInterval(() => this.now.set(this.stamp()), 30_000);
     inject(DestroyRef).onDestroy(() => clearInterval(id));
   }
-  private stamp() { return new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  /** R1: the header clock shows Sri Lanka time whatever the device time zone. */
+  private stamp() { return slNow(); }
   logout() { this.menu.set(false); this.auth.logout(); }
   /** Esc closes the account menu and returns focus to its button. */
   closeMenu(chip: HTMLElement) { if (!this.menu()) return; this.menu.set(false); chip.focus(); }
+  private usr = viewChild<ElementRef<HTMLElement>>('usr');
+  /** R1: a click anywhere outside the account chip and its menu closes the menu; focus stays where the user clicked. */
+  outside(e: Event) { if (this.menu() && !this.usr()?.nativeElement.contains(e.target as Node)) this.menu.set(false); }
 }

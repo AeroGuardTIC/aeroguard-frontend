@@ -8,7 +8,8 @@ import { AuthApi, HttpAuthApi } from './core/auth.api';
 import { authInterceptor } from './core/auth.interceptor';
 import { AuthService } from './core/auth.service';
 import { DataApi, HttpDataApi } from './core/data.api';
-import { FlightDto, MissionDto, Session, asUtc, localStamp, classLabel } from './core/models';
+import { FlightDto, MissionDto, Session, asUtc, classLabel } from './core/models';
+import { slStamp } from './core/format-time';
 import { Directory } from './features/admin/directory';
 import { AccountStatusPage } from './features/admin/account-status';
 import { PhiDirectory } from './features/admin/phi-directory';
@@ -256,13 +257,13 @@ describe('real mode (no mock): server-backed screens and honest deferred states'
     real(); const api = TestBed.inject(DataApi); const ctl = TestBed.inject(HttpTestingController);
     const dir = firstValueFrom(api.accountDirectory());
     ctl.expectOne('/api/v1/accounts').flush([{ uid: 'AG-000003', name: 'P', email: null, roleKey: 'SPH', status: 'PENDING', lastLoginUtc: '2026-11-21T08:15:30Z', unit: 'MOH-1' }]);
-    expect(await dir).toEqual([{ uid: 'AG-000003', name: 'P', email: '—', role: 'SPHI', status: 'PENDING', lastLogin: '2026-11-21 08:15', unit: 'MOH-1' }]);
+    expect(await dir).toEqual([{ uid: 'AG-000003', name: 'P', email: '—', role: 'SPHI', status: 'PENDING', lastLogin: '2026-11-21T08:15:30Z', unit: 'MOH-1' }]); // R1: the UTC value is kept; ag-time formats it
     const audit = firstValueFrom(api.accountAudit());
     ctl.expectOne('/api/v1/account-audit').flush([{ occurredAtUtc: '2026-11-21T08:15:30Z', actorUid: null, targetUid: 'AG-000003', eventType: 'ACCOUNT_RESET', detail: null }]);
-    expect(await audit).toEqual([{ time: localStamp('2026-11-21T08:15:30Z'), utc: '2026-11-21T08:15:30Z', actor: 'not recorded', target: 'AG-000003', action: 'ACCOUNT_RESET', status: 'RECORDED', detail: '' }]);
+    expect(await audit).toEqual([{ time: '21 Nov 2026, 13:45', utc: '2026-11-21T08:15:30Z', actor: 'not recorded', target: 'AG-000003', action: 'ACCOUNT_RESET', status: 'RECORDED', detail: '' }]);
     // F10 A1: a server time without a zone suffix is UTC, not local.
     expect(asUtc('2026-11-27T12:13:00')).toBe('2026-11-27T12:13:00Z');
-    expect(localStamp('2026-11-27T12:13:00')).toBe(localStamp('2026-11-27T12:13:00Z'));
+    expect(slStamp('2026-11-27T12:13:00')).toBe(slStamp('2026-11-27T12:13:00Z'));
     const notes = firstValueFrom(api.notifications());
     ctl.expectOne('/api/v1/notifications').flush([{ id: 'n1', category: 'REVIEW', text: 't', link: '/sphi/work-center', missionCode: null, read: false }]);
     expect((await notes)[0]).toMatchObject({ id: 'n1', category: 'REVIEW', read: false, missionCode: undefined });

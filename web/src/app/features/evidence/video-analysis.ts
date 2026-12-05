@@ -4,7 +4,9 @@ import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
 import { AnalysisJobDto, DetectionDto, DetectionReviewsDto, Verdict } from '../../core/models';
 import { boxStyle } from '../review/analysis';
+import { slStamp } from '../../core/format-time';
 import { StateView } from '../shared/state';
+import { Time } from '../shared/time';
 import { Tip } from '../shared/tip';
 import { Hero, Icon, MockNote, Panel } from '../shared/ui';
 import { concat, forkJoin, of, toArray } from 'rxjs';
@@ -45,7 +47,7 @@ export class BoxedFrame {
 
 @Component({
   selector: 'app-video-analysis',
-  imports: [Hero, Panel, StateView, MockNote, Icon, BoxedFrame, Tip, RouterLink],
+  imports: [Hero, Panel, StateView, MockNote, Icon, BoxedFrame, Tip, RouterLink, Time],
   template: `
     <ag-hero [subject]="(video()?.originalFileName ?? 'Video') + ' · Flight ' + code" eyebrow="Evidence · Video analysis" [title]="video()?.originalFileName ?? 'Video analysis'" [sub]="'Flight ' + code + '. Play the whole video with findings marked, or jump to a finding.'" tag="Post-flight video" [link]="'/flights/' + code + '/media'" linkLabel="Back to evidence" />
     <ag-mock text="Findings from the MOCK engine are synthetic boxes, not AI." />
@@ -61,7 +63,7 @@ export class BoxedFrame {
             <label class="inline" for="run">Results</label>
             <select id="run" (change)="pickRun($any($event.target).value)">
               <option value="" [selected]="!runId()">Latest per frame (all runs)</option>
-              @for (r of runs.data(); track r.id) { <option [value]="r.id" [selected]="r.id === runId()">Run {{ r.createdAtUtc.slice(0, 16).replace('T', ' ') }} · {{ r.itemCount }} frames · {{ r.state }}</option> }
+              @for (r of runs.data(); track r.id) { <option [value]="r.id" [selected]="r.id === runId()">Run {{ sl(r.createdAtUtc) }} · {{ r.itemCount }} frames · {{ r.state }}</option> }
             </select>
           }
           @if (retryable().length) { <button class="btn outline" type="button" (click)="retry()" [disabled]="busy()">Retry failed frames</button> }
@@ -158,7 +160,7 @@ export class BoxedFrame {
                 @if (!reviewOf(f)?.versions?.length) { <p>No reviews yet.</p> }
                 <ul class="hist">@for (r of reviewOf(f)?.versions ?? []; track r.reviewerPublicUid + r.versionNo) {
                   <li [class.old]="!r.isCurrent"><b>{{ r.isMine ? 'You' : r.reviewerPublicUid }} · v{{ r.versionNo }} · {{ label(r.verdict) }}</b>
-                    <small>{{ r.createdAtUtc.slice(0, 16).replace('T', ' ') }} UTC{{ r.isCurrent ? ' · current' : ' · earlier' }}</small>
+                    <small><ag-time [utc]="r.createdAtUtc" />{{ r.isCurrent ? ' · current' : ' · earlier' }}</small>
                     @if (r.comment) { <span>{{ r.comment }}</span> }</li> }</ul>
               </div>
             </div>
@@ -192,6 +194,8 @@ export class BoxedFrame {
     .hist li.old { opacity: .7; } .hist small { color: var(--ag-muted); }`,
 })
 export class VideoAnalysis {
+  /** R1: a run label inside <option> cannot carry a tooltip, so it shows Sri Lanka time only. */
+  sl = slStamp;
   api = inject(DataApi);
   private route = inject(ActivatedRoute).snapshot.paramMap;
   code = this.route.get('code')!; id = this.route.get('id')!;
