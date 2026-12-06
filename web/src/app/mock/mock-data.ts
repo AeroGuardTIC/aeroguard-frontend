@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, delay, forkJoin, from, map, of, throwError } from 'rxjs';
 import { AuthService } from '../core/auth.service';
-import { DataApi, blocked } from '../core/data.api';
+import { DataApi, Uploaded, blocked } from '../core/data.api';
 import { isVisible } from '../core/notifications';
 
 import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportReadiness, ReportRow, Role, ActivityRow, ReviewFrame, ReviewVersionDto, ShareRow, Verdict, SourceReviewsDto, BatchSourceReviewDto } from '../core/models';
@@ -203,11 +203,18 @@ export class MockDataApi extends DataApi {
    * R6a: a name containing "duplicate" is flagged as a copy of AG_00456.jpg (m2, listed for every flight); a name
    * containing "orphan" is flagged as a copy of an original this list does not show. The real server flags by SHA-256.
    * E1: a name containing "slow" takes 4 s, so a running upload can be cancelled by hand.
+   * E2: honours the Idempotency-Key like the server: the body counts as received when the request starts, so a Retry
+   * with the same key replays the stored result (even after a cancel); the same key with a different file is a 409.
    */
-  uploadMedia(flightCode: string, file: File): Observable<MediaDto> {
+  private uploadKeys = new Map<string, { sig: string; dto: MediaDto }>();
+  uploadMedia(flightCode: string, file: File, key: string): Observable<Uploaded> {
     if (/fail/i.test(file.name)) return fail(500, 'INTERNAL_ERROR').pipe(delay(150));
+    const sig = [flightCode, file.name, file.size, file.lastModified].join('|'), seen = this.uploadKeys.get(key);
+    if (seen) return seen.sig === sig ? of<Uploaded>({ ...seen.dto, replayed: true }).pipe(delay(250)) : fail(409, 'IDEMPOTENCY_CONFLICT').pipe(delay(150));
     const duplicateOfMediaId = /duplicate/i.test(file.name) ? 'm2' : /orphan/i.test(file.name) ? 'm-not-visible' : null;
-    return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: this.missionOf(flightCode), kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId }).pipe(delay(/slow/i.test(file.name) ? 4000 : 250));
+    const dto: MediaDto = { id: 'mock-' + key.slice(0, 8), flightCode, missionCode: this.missionOf(flightCode), kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId };
+    this.uploadKeys.set(key, { sig, dto });
+    return of<Uploaded>(dto).pipe(delay(/slow/i.test(file.name) ? 4000 : 250));
   }
   frames(mediaId: string) { return of(mediaId === 'm1' ? this.reviewDb.map((f, i) => ({ id: f.id, mediaId, frameIndex: i, timestampMs: f.timestampMs, sizeBytes: 1000 })) : []); }
   /** Synthetic demonstration frames (development builds only; the watermark says so). */

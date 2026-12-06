@@ -14,7 +14,7 @@ async function axeViolations(page: Page) {
 }
 const jpg = (name: string) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.from('x') });
 const STOPPED = 'Stopped in the browser. The server may already have stored this file.';
-const CHECK = "Check this flight's evidence before uploading it again. If the server already stored this file, uploading it again may create a second copy flagged as a duplicate.";
+const CHECK = "Check this flight's evidence, or press Retry: Retry sends this upload's original key, so the server adds this file to the flight's evidence at most once. Adding the file again as a new upload may create a second copy flagged as a duplicate."; // E2 wording
 
 test.describe('E1 upload cancellation', () => {
   for (const who of ['PHI', 'SPHI'] as const) {
