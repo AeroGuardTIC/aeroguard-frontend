@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
-import { ActivityDto, DashboardDto, DashboardFilter, ReviewOutcomesDto, Role } from '../../core/models';
+import { ActivityDto, DashboardDto, DashboardFilter, ReviewOutcomesDto, Role, classLabel } from '../../core/models';
 import { timeTip } from '../../core/format-time';
 import { StateView } from '../shared/state';
 import { Tip } from '../shared/tip';
@@ -146,7 +146,7 @@ export function toFilter(value: string): DashboardFilter {
         <div class="kpis">
           <ag-kpi icon="missions" label="Total missions" [value]="sum(x.missionsByState)" [note]="pairs(x.missionsByState)" />
           <ag-kpi icon="evidence" label="Evidence items" [value]="x.images + x.videos" [note]="x.images + ' images · ' + x.videos + ' videos'" />
-          <ag-kpi icon="ai" label="AI findings" [value]="x.realDetections + x.mockDetections" [note]="x.realDetections + ' real · ' + x.mockDetections + ' mock · current run'" />
+          <ag-kpi icon="ai" label="AI potential findings" [value]="x.realDetections" [note]="aiNote(x)" [tip]="AI_TIP" />
           <ag-kpi icon="frame" label="Extracted frames" [value]="x.extractedFrames" note="From completed videos" />
         </div>
         <div class="split2b row1">
@@ -163,7 +163,22 @@ export function toFilter(value: string): DashboardFilter {
               <li><a routerLink="/review" [queryParams]="scopeQ(x)" [attr.aria-label]="'Review: ' + reviewed(x.reviewOutcomes) + ' of ' + x.reviewOutcomes.findings + ' reviewed. Review detections'"><span class="dot" [class.ok]="x.reviewOutcomes.findings > 0 && x.reviewOutcomes.notReviewed === 0"><ag-icon name="review" /></span>Review<small>{{ reviewed(x.reviewOutcomes) }} / {{ x.reviewOutcomes.findings }} reviewed</small></a></li>
               <li><a routerLink="/reports" aria-label="Report: DRAFT or FINAL on Reports. Generate report"><span class="dot"><ag-icon name="reports" /></span>Report<small>DRAFT / FINAL on Reports</small></a></li>
             </ol>
-            <p class="note-box">Not available yet: a breakdown by object class (no verified model class map).</p>
+            <h3 class="clsh">AI potential findings by class · REAL only</h3>
+            @if (x.aiPotentialFindingsByClass; as bc) {
+              <div class="cls">@for (k of keys(bc); track k) { <div class="bar"><span>{{ cls(k) }}</span><div class="track"><i [style.width.%]="w(bc[k], bc)"></i></div><b>{{ bc[k] }}</b></div> }</div>
+              @if (!keys(bc).length) { <p class="note-box">No REAL AI potential findings in this selection.@if (x.mockDetections) { MOCK boxes are synthetic and are not counted here. }</p> }
+              <p class="hint">Class names are the AI model's own labels; the approved class map is still being confirmed.</p>
+            } @else { <p class="note-box">Not available from this server version.</p> }
+            <details class="defs"><summary>How the AI numbers are counted</summary>
+              <dl>
+                <dt>Current AI findings: {{ num(x.currentAiFindings) }}</dt><dd>Every AI box of the current run (per image or video frame, the newest analysis and its latest attempt), before any review threshold.</dd>
+                <dt>Threshold-eligible: {{ x.realDetections + x.mockDetections }}</dt><dd>Current AI findings at or above the review threshold ({{ thr(x) }}). These are the findings people review.</dd>
+                <dt>REAL / MOCK: {{ x.realDetections }} / {{ x.mockDetections }}</dt><dd>The threshold-eligible findings by engine. Only REAL ones are AI potential findings; MOCK boxes are synthetic.</dd>
+                <dt>Human-accepted: {{ x.reviewOutcomes.correct }}</dt><dd>Effective human verdict "Correct detection". Wrong class ({{ x.reviewOutcomes.wrongClass }}) is counted separately.</dd>
+                <dt>Missed by AI: {{ num(x.missedByAi) }}</dt><dd>Images or frames with no AI finding where reviewers decided a risk was missed.</dd>
+                <dt>Raw detections: not shown</dt><dd>Every stored AI box of every attempt, re-runs included. Kept for audit only.</dd>
+              </dl>
+            </details>
           </ag-panel>
         </div>
         <div class="split2b row1">
@@ -229,7 +244,7 @@ export function toFilter(value: string): DashboardFilter {
     .status { display: inline-flex; align-items: center; gap: .35rem; margin: 0 0 .45rem; padding: .2rem .65rem; border-radius: 999px; font-size: 13px; font-weight: 700; }
     .status.warn { background: #fff4d6; color: #7a5300; } .status.ok { background: #e3f6ea; color: #17633a; } .status.mute { background: #eef1ef; color: #4a5a50; }
     .next { margin: .35rem 0 .75rem; padding-left: 1.1rem; color: var(--ag-text); font-size: 14px; li { margin: .1rem 0; } }
-    .grp { font-size: 13px; font-weight: 650; letter-spacing: 0; color: var(--ag-ink-2, #33423a); margin: .4rem 0 .45rem; }
+    .grp, .clsh { font-size: 13px; font-weight: 650; letter-spacing: 0; color: var(--ag-ink-2, #33423a); margin: .4rem 0 .45rem; }
     .tiles a b em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ag-muted); margin-left: .4rem; }
     .rh-text { flex: 1 1 14rem; min-width: 0; } .big { margin: 0; font-size: 17px; b { font-size: 22px; font-variant-numeric: tabular-nums; } } .acts { display: flex; flex-wrap: wrap; gap: .5rem; }
     .tiles { list-style: none; padding: 0; margin: 0 0 .9rem; display: grid; gap: .6rem; grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -254,6 +269,9 @@ export function toFilter(value: string): DashboardFilter {
     .flow li { position: relative; } .flow li:not(:last-child)::after { content: ""; position: absolute; top: 20px; left: calc(50% + 24px); right: calc(-50% + 24px); height: 2px; background: var(--ag-line); } .dot { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #eef1ef; color: var(--ag-muted); font-size: 18px; box-shadow: inset 0 0 0 1px var(--ag-line); } .dot.ok { background: linear-gradient(145deg, #2faa63, var(--ag-primary)); color: #fff; box-shadow: 0 2px 6px rgb(15 98 65 / 25%); }
     .flow a { display: grid; justify-items: center; gap: .2rem; padding-bottom: .3rem; border-radius: 10px; color: inherit; text-decoration: none; .dot { transition: transform var(--ag-t-fast) var(--ag-ease-out), box-shadow var(--ag-t-fast) var(--ag-ease-out); } }
     .flow a:focus-visible { color: var(--ag-primary); }
+    .cls .bar { grid-template-columns: minmax(0, 10rem) 1fr 30px; } .cls .bar > span { overflow-wrap: anywhere; }
+    .hint { color: var(--ag-muted); font-size: 13px; margin: .3rem 0 .6rem; }
+    .defs { font-size: 14px; summary { cursor: pointer; font-weight: 600; min-height: 24px; } dl { margin: .5rem 0 0; } dt { font-weight: 600; margin-top: .45rem; } dd { margin: .1rem 0 0; color: var(--ag-muted); } }
     @media (hover: hover) and (pointer: fine) { .flow a:hover { color: var(--ag-primary); .dot { transform: translateY(calc(var(--ag-shift) / -3)); box-shadow: 0 0 0 3px var(--ag-primary-soft); } } }`,
 })
 export class Dashboard {
@@ -270,7 +288,13 @@ export class Dashboard {
   pairs = (r: Record<string, number>) => Object.entries(r).map(([k, v]) => `${k} ${v}`).join(' · ') || '—';
   w = (v: number, o: Record<string, number>) => Math.round((v / Math.max(1, ...Object.values(o))) * 100);
   reviewed = (o: ReviewOutcomesDto) => o.findings - o.notReviewed;
-  meta = (e: ActivityDto) => activityMeta(e.action);
+  /** R8 (DEC-B6): the KPI counts REAL findings only; MOCK is named, never added in. */
+  readonly AI_TIP = 'REAL AI findings of the current run at or above the review threshold. Potential risks, not confirmed breeding sites.';
+  aiNote = (x: DashboardDto) => 'REAL · current run' + (x.mockDetections ? ` · ${x.mockDetections} MOCK not counted` : '');
+  cls = classLabel;
+  num = (v: number | undefined) => v ?? '—';
+  thr = (x: DashboardDto) => (x.reviewThreshold === undefined ? 'not reported' : x.reviewThreshold === null ? 'none set' : x.reviewThreshold);
+  meta =(e: ActivityDto) => activityMeta(e.action);
   feed = (x: DashboardDto) => groupActivity(x.recentActivity);
   when = (iso: string) => ago(iso); tip = timeTip;
   /** The one mission in view when the picker is on a single mission, else null. */

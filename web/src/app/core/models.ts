@@ -55,6 +55,10 @@ export interface DashboardDto {
   /** Missions the counts cover, and every mission the picker can offer (whole scope). */
   selectedMissions: DashboardMissionDto[]; availableMissions: DashboardMissionDto[];
   reviewOutcomes: ReviewOutcomesDto; recentActivity: ActivityDto[];
+  /** R8 (DEC-B6, G6). Optional: a backend without R8 omits them, and the dashboard then says "not available". */
+  currentAiFindings?: number; reviewThreshold?: number | null; missedByAi?: number;
+  /** REAL current findings at or above the threshold, by the model's class label. Never MOCK. */
+  aiPotentialFindingsByClass?: Record<string, number>;
 }
 export interface DashboardMissionDto { code: string; name: string; state: string }
 export interface ReviewOutcomesDto { findings: number; notReviewed: number; correct: number; falsePositive: number; wrongClass: number; unsure: number; disputed: number }

@@ -122,6 +122,7 @@ export class MockDataApi extends DataApi {
       images: 18, videos: 1, extractedFrames: 12, realDetections: 0, mockDetections: 5, notAvailable: ['reports'],
       selectedMissions: selected, availableMissions: all,
       reviewOutcomes: { findings: 5, notReviewed: 2, correct: 1, falsePositive: 0, wrongClass: 0, unsure: 0, disputed: 2 },
+      currentAiFindings: 5, reviewThreshold: null, missedByAi: 0, aiPotentialFindingsByClass: {}, // MOCK has no REAL findings
       recentActivity: [
         { action: 'MEDIA_UPLOADED', missionCode: 'AG-2026-017', missionName: 'Canal bank survey', flightCode: 'AG-FLT-034', actorPublicUid: 'PHI-0001', occurredAtUtc: new Date(Date.now() - 8 * 60_000).toISOString() },
         { action: 'AI_JOB_CREATED', missionCode: 'AG-2026-017', missionName: 'Canal bank survey', flightCode: 'AG-FLT-034', actorPublicUid: 'PHI-0001', occurredAtUtc: new Date(Date.now() - 15 * 60_000).toISOString() },
