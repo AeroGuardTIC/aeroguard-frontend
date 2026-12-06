@@ -17,7 +17,7 @@ export const E1 = {
   notSent: 'Not sent.',
   stopped: 'Stopped in the browser. The server may already have stored this file.',
   noReply: 'No response from the server. It may still have stored this file.',
-  check: 'Check this flight\'s evidence before uploading it again: another upload stores a second copy, flagged as a duplicate.',
+  check: 'Check this flight\'s evidence before uploading it again. If the server already stored this file, uploading it again may create a second copy flagged as a duplicate.',
 };
 export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : 'an earlier upload in this flight (original not available)') + ': the same file is already in this flight.';
 
