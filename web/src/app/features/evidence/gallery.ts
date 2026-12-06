@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
@@ -28,13 +28,17 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
       <div class="split2">
         <ag-panel title="Media" tag="Select to view details">
           <div class="grid3">@for (m of media.data(); track m.id) {
-            <button type="button" class="mc" [class.sel]="sel()?.id === m.id" (click)="select(m)"><ag-icon [name]="m.kind === 'Video' ? 'drone' : 'evidence'" /><b>{{ m.originalFileName }}</b>
-              <span class="pill" [class]="'pill ' + tone(m.processingState)">{{ procLabel(m.processingState) }}</span></button> }</div>
+            <button type="button" class="mc" [attr.data-mid]="m.id" [class.sel]="sel()?.id === m.id" (click)="select(m)"><ag-icon [name]="m.kind === 'Video' ? 'drone' : 'evidence'" /><b>{{ m.originalFileName }}</b>
+              <span class="pill" [class]="'pill ' + tone(m.processingState)">{{ procLabel(m.processingState) }}</span>
+              @if (m.duplicateOfMediaId) { <span class="pill warn"><ag-icon name="alert" /> Duplicate</span> }</button> }</div>
         </ag-panel>
         <ag-panel title="Media details" tag="Evidence / provenance">
           @if (sel(); as m) {
             <dl><dt>File</dt><dd>{{ m.originalFileName }}</dd><dt>Type</dt><dd>{{ m.kind }} · {{ m.contentType }}</dd><dt>Size</dt><dd>{{ (m.sizeBytes / 1000000).toFixed(1) }} MB</dd>
-              <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill">Not imported</span> not in this release</dd><dt>Processing</dt><dd>{{ m.processingState === 'NotRequired' ? 'Not needed (still image)' : procLabel(m.processingState) }}</dd></dl>
+              <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill">Not imported</span> not in this release</dd><dt>Processing</dt><dd>{{ m.processingState === 'NotRequired' ? 'Not needed (still image)' : procLabel(m.processingState) }}</dd>
+              @if (m.duplicateOfMediaId) { <dt>Duplicate of</dt><dd>@if (orig(m); as o) { <button type="button" class="rowbtn" (click)="goTo(o)">{{ o.originalFileName }}</button> } @else { An earlier upload in this flight (original not available) }</dd> }
+              @if (copies(m); as cs) { @if (cs.length) { <dt>Duplicate copies</dt><dd>@for (c of cs; track c.id) { <button type="button" class="rowbtn" (click)="goTo(c)">{{ c.originalFileName }}</button> }</dd> } }</dl>
+            @if (m.duplicateOfMediaId) { <p class="note-box warn"><ag-icon name="alert" /><span><b>Duplicate:</b> the server found the same file content earlier in this flight. Both copies are kept. Removing a duplicate is not available yet.</span></p> }
             @if (m.processingError) { <p class="err" role="alert">{{ m.processingError }}</p> }
             <p>@if (m.kind === 'Video') { <a class="btn" [routerLink]="['/flights', code, 'media', m.id, 'analysis']"><ag-icon name="ai" /> Open video analysis</a> }
               @else { <a class="btn outline" [routerLink]="['/flights', code, 'analysis']"><ag-icon name="ai" /> AI analysis</a> }</p>
@@ -53,11 +57,16 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
     dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .4rem 1rem; margin: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }`,
 })
 export class Gallery {
-  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; fmt = fmtMs; tone = procTone; procLabel = procLabel;
+  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; host = inject<ElementRef<HTMLElement>>(ElementRef); fmt = fmtMs; tone = procTone; procLabel = procLabel;
   media = loader(() => this.api.media(this.code));
   sel = signal<MediaDto | null>(null); frames = signal<FrameDto[]>([]);
   count = (k: string) => (this.media.data() ?? []).filter(m => m.kind === k).length;
   frameTotal = () => (this.media.data() ?? []).reduce((a, m) => a + m.frameCount, 0);
   failed = () => (this.media.data() ?? []).filter(m => m.processingState === 'Failed' || m.processingState === 'Blocked').length;
   select(m: MediaDto) { this.sel.set(m); this.frames.set([]); if (m.kind === 'Video') this.api.frames(m.id).subscribe({ next: f => this.frames.set(f), error: () => this.frames.set([]) }); }
+  /** R6a: duplicates resolve only inside this flight's list, so a hidden or other-flight original is never named. */
+  orig = (m: MediaDto) => (this.media.data() ?? []).find(x => x.id === m.duplicateOfMediaId) ?? null;
+  copies = (m: MediaDto) => (this.media.data() ?? []).filter(x => x.duplicateOfMediaId === m.id);
+  /** Selects the related file and moves keyboard focus to its card. */
+  goTo(m: MediaDto) { this.select(m); setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-mid="${CSS.escape(m.id)}"]`)?.focus()); }
 }

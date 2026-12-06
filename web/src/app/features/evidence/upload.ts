@@ -1,12 +1,17 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { DataApi } from '../../core/data.api';
 import { problemText } from '../../core/load';
+import { MediaDto } from '../../core/models';
 import { Tip } from '../shared/tip';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { validateFiles } from './validate';
 
-export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'FAILED' | 'CANCELLED'; note: string }
+/** R6a: the server flagged this upload as byte-identical to an earlier one in the same flight. name = that original's file name, or null when this flight's list does not show it. */
+export interface Dup { name: string | null; kept: boolean }
+export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'FAILED' | 'CANCELLED'; note: string; dup?: Dup }
+export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : 'an earlier upload in this flight (original not available)') + ': the same file is already in this flight.';
 
 @Component({
   selector: 'app-upload',
@@ -48,22 +53,27 @@ export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'F
         <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Upload queue</caption><thead><tr><th>File</th><th>Type</th><th>Size</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>@for (i of items(); track $index) { <tr><td class="fname"><span [agTip]="i.file.name">{{ i.file.name }}</span></td><td>{{ i.file.type.split('/')[1] }}</td><td class="nw">{{ size(i.file.size) }}</td>
             <td><span class="pill" [class.bad]="i.status === 'FAILED'" [class.mute]="i.status === 'CANCELLED'" [class.info]="i.status === 'UPLOADING'">{{ i.status }}</span> {{ i.note }}
-              @if (i.status === 'UPLOADING') { <progress aria-label="Uploading"></progress> }</td>
+              @if (i.status === 'UPLOADING') { <progress aria-label="Uploading"></progress> }
+              @if (i.dup; as d) { <p class="note-box warn dup" [id]="'dup-' + $index" tabindex="-1"><ag-icon name="alert" /><span><b>{{ dupText(d) }}</b>
+                @if (d.kept) { Both copies kept. } Removing a duplicate is not available yet.</span></p> }</td>
             <td>@if (i.status === 'READY' || i.status === 'UPLOADING') { <button class="btn sm outline" type="button" (click)="cancel($index)">Cancel</button> }
-                @if (i.status === 'FAILED' || i.status === 'CANCELLED') { <button class="btn sm outline" type="button" (click)="retry($index)">Retry</button> }</td></tr> }</tbody></table></div>
+                @if (i.status === 'FAILED' || i.status === 'CANCELLED') { <button class="btn sm outline" type="button" (click)="retry($index)">Retry</button> }
+                @if (i.dup && !i.dup.kept) { <button class="btn sm outline" type="button" [attr.aria-describedby]="'dup-' + $index" (click)="keep($index)"><ag-icon name="check" /> Keep both</button> }</td></tr> }</tbody></table></div>
+        <p class="sr-only" role="status">{{ announce() }}</p>
         <p><button class="btn" type="button" (click)="start()" [disabled]="busy() || !pending()"><ag-icon name="upload" /> {{ busy() ? 'Uploading…' : 'Upload ' + pending() + ' file(s)' }}</button> <a class="btn outline" [routerLink]="['/flights', code, 'media']">Back to evidence</a></p>
       }
     </ag-panel>`,
   styles: `.ctx { display: grid; grid-template-columns: 1fr 1.5fr; gap: .4rem 1rem; margin: 0 0 .75rem; } .ctx dt { color: var(--ag-muted); font-size: 13px; } .ctx dd { margin: 0; font-weight: 600; } .acts { margin: .5rem 0 0; } .drop { border: 2px dashed #8fbea3; border-radius: 16px; background: linear-gradient(180deg, #fbfdfb, #f1f8f3); padding: 2rem 1.25rem; display: grid; justify-items: center; gap: .5rem; text-align: center; transition: border-color var(--ag-t-fast) var(--ag-ease-out), background-color var(--ag-t-fast) ease, box-shadow var(--ag-t-fast) var(--ag-ease-out);
       .ico { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 16px; background: var(--ag-primary-soft); color: var(--ag-primary); font-size: 30px; transition: transform var(--ag-t-base) var(--ag-ease-out); } b { font-size: 17px; } .help { color: var(--ag-muted); font-size: 14px; max-width: 40ch; } .pick { min-height: 48px; padding: 0 1.4rem; border-radius: 12px; margin-top: .4rem; } }
     .drop.over { border-color: var(--ag-primary); border-style: solid; background: var(--ag-primary-soft); box-shadow: 0 0 0 4px rgb(22 125 82 / 14%); .ico { transform: translateY(calc(var(--ag-shift) * -.5)); } }
+    .dup { margin: .4rem 0 0; max-width: 46ch; white-space: normal; } .dup ag-icon { flex: none; }
     .rules { margin: .75rem 0 .25rem; } .note-box.bad { background: #fde8e6; border-color: #f3c5c0; color: #8f1d14; margin-top: .5rem; }
     .fname span { display: block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } progress { width: 100px; vertical-align: middle; display: block; margin-top: .3rem; }
     @media (pointer: coarse), (max-width: 767px) { .pick, td .btn.sm { min-height: 44px; } .pick { width: 100%; justify-content: center; } }`,
 })
 export class Upload {
-  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!;
-  vmsg = signal("");
+  api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; host = inject<ElementRef<HTMLElement>>(ElementRef);
+  vmsg = signal(""); announce = signal(''); dupText = dupText;
   validate() { const n = this.items().filter(i => i.status === "READY").length; this.vmsg.set(n ? n + " file(s) passed the client checks and are ready to upload." : "No valid files queued. Select files first."); }
   items = signal<QItem[]>([]); errors = signal<string[]>([]); busy = signal(false); over = signal(false);
   size = (n: number) => (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
@@ -79,16 +89,30 @@ export class Upload {
   }
   private set(i: number, p: Partial<QItem>) { this.items.update(l => l.map((x, k) => (k === i ? { ...x, ...p } : x))); }
   cancel(i: number) { this.set(i, { status: 'CANCELLED', note: 'cancelled' }); }
-  retry(i: number) { this.set(i, { status: 'READY', note: '' }); }
+  retry(i: number) { this.set(i, { status: 'READY', note: '', dup: undefined }); }
+  /** Keep both is an acknowledgement only: the server already stored both copies, so nothing is sent. */
+  keep(i: number) {
+    const d = this.items()[i].dup; if (!d) return;
+    this.set(i, { dup: { ...d, kept: true } }); this.announce.set(`Kept both copies of ${this.items()[i].file.name}.`);
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('#dup-' + i)?.focus()); // the button is gone; keep focus in the row
+  }
+  /** Looks the original up in this flight's own media list only, so nothing from another flight is ever named. */
+  private async originalName(id: string): Promise<string | null> {
+    try { return (await firstValueFrom(this.api.media(this.code))).find(m => m.id === id)?.originalFileName ?? null; } catch { return null; }
+  }
   async start() {
     this.busy.set(true);
     for (let i = 0; i < this.items().length; i++) {
       if (this.items()[i].status !== 'READY') continue;
       this.set(i, { status: 'UPLOADING', note: '' });
-      await new Promise<void>(res => this.api.uploadMedia(this.code, this.items()[i].file).subscribe({
-        next: m => { if (this.items()[i].status === 'UPLOADING') this.set(i, { status: 'DONE', note: m.duplicateOfMediaId ? 'duplicate of an earlier upload' : this.api.isMock ? 'mock only, not sent to a server' : '' }); res(); },
-        error: e => { this.set(i, { status: 'FAILED', note: problemText(e, 'Upload failed.') }); res(); },
+      const m = await new Promise<MediaDto | null>(res => this.api.uploadMedia(this.code, this.items()[i].file).subscribe({
+        next: m => { if (this.items()[i].status === 'UPLOADING') { this.set(i, { status: 'DONE', note: this.api.isMock ? 'mock only, not sent to a server' : '' }); res(m); } else res(null); },
+        error: e => { this.set(i, { status: 'FAILED', note: problemText(e, 'Upload failed.') }); res(null); },
       }));
+      if (m?.duplicateOfMediaId) {
+        const dup: Dup = { name: await this.originalName(m.duplicateOfMediaId), kept: false };
+        this.set(i, { dup }); this.announce.set(`${this.items()[i].file.name} uploaded. ${dupText(dup)}`);
+      }
     }
     this.busy.set(false);
   }

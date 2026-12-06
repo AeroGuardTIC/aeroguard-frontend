@@ -191,12 +191,22 @@ export class MockDataApi extends DataApi {
       { id: 'm1', flightCode, missionCode: this.missionOf(flightCode), kind: 'Video', contentType: 'video/mp4', originalFileName: 'flight1.mp4', sizeBytes: 120_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Completed', frameIntervalMs: 5000, processingError: null, frameCount: 4, duplicateOfMediaId: null },
       { id: 'm2', flightCode, missionCode: this.missionOf(flightCode), kind: 'Image', contentType: 'image/jpeg', originalFileName: 'AG_00456.jpg', sizeBytes: 8_400_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null },
       { id: 'm3', flightCode, missionCode: this.missionOf(flightCode), kind: 'Video', contentType: 'video/quicktime', originalFileName: 'flight2.mov', sizeBytes: 90_000_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'Failed', frameIntervalMs: 5000, processingError: 'Frame extraction failed (synthetic example)', frameCount: 0, duplicateOfMediaId: null },
+      // R6a duplicate scenario on AG-FLT-032 only, so every other flight keeps the three shared fixtures.
+      ...(flightCode === 'AG-FLT-032' ? [
+        { id: 'm4', flightCode, missionCode: this.missionOf(flightCode), kind: 'Image', contentType: 'image/jpeg', originalFileName: 'AG_00456_resend.jpg', sizeBytes: 8_400_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: 'm2' },
+        { id: 'm5', flightCode, missionCode: this.missionOf(flightCode), kind: 'Image', contentType: 'image/jpeg', originalFileName: 'IMG_0099.jpg', sizeBytes: 5_100_000, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: 'm-not-visible' },
+      ] : []),
     ]).pipe(delay(60));
   }
-  /** Simulated: nothing is transferred anywhere. Rejects names containing "fail" so error/retry UI can be exercised. */
+  /**
+   * Simulated: nothing is transferred anywhere. Rejects names containing "fail" so error/retry UI can be exercised.
+   * R6a: a name containing "duplicate" is flagged as a copy of AG_00456.jpg (m2, listed for every flight); a name
+   * containing "orphan" is flagged as a copy of an original this list does not show. The real server flags by SHA-256.
+   */
   uploadMedia(flightCode: string, file: File): Observable<MediaDto> {
     if (/fail/i.test(file.name)) return fail(500, 'INTERNAL_ERROR').pipe(delay(150));
-    return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: this.missionOf(flightCode), kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId: null }).pipe(delay(250));
+    const duplicateOfMediaId = /duplicate/i.test(file.name) ? 'm2' : /orphan/i.test(file.name) ? 'm-not-visible' : null;
+    return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: this.missionOf(flightCode), kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId }).pipe(delay(250));
   }
   frames(mediaId: string) { return of(mediaId === 'm1' ? this.reviewDb.map((f, i) => ({ id: f.id, mediaId, frameIndex: i, timestampMs: f.timestampMs, sizeBytes: 1000 })) : []); }
   /** Synthetic demonstration frames (development builds only; the watermark says so). */
