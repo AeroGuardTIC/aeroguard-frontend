@@ -1,7 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { tap } from 'rxjs';
+import { forkJoin, tap } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
@@ -10,6 +10,7 @@ import { LatLon, PlaceMap } from '../shared/place-map';
 import { StateView } from '../shared/state';
 import { Time } from '../shared/time';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
+import { MissionStepper, Stage, flightNext, missionStages } from './mission-stages';
 import { stateTone } from './missions';
 
 export interface LifecycleAction { target: string; label: string; needsReason: boolean; danger?: boolean; disabledWhy?: string }
@@ -39,12 +40,18 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
 
 @Component({
   selector: 'app-mission-detail',
-  imports: [ReactiveFormsModule, Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog, PlaceMap, Time],
+  imports: [ReactiveFormsModule, Hero, Kpi, Panel, StateView, RouterLink, MockNote, Icon, ConfirmDialog, PlaceMap, Time, MissionStepper],
   template: `
     <ag-hero [subject]="'Mission ' + code" eyebrow="Mission overview · Post-flight evidence" [title]="'Mission ' + code" sub="Trace mission flights, captured imagery and authorized sharing in one workspace." [tag]="m.data()?.isOwner ? 'PHI owner' : 'Unit access'" link="/missions" linkLabel="View all missions" />
     <ag-mock />
     <app-state [loading]="m.loading()" [error]="m.error()" (retry)="m.retry()">
       @if (m.data(); as x) {
+        <ag-panel title="Mission journey" tag="From server data">
+          <app-state [loading]="flights.loading() || progress.loading()" [error]="flights.error()" (retry)="flights.retry()">
+            @if (progress.error()) { <p class="err" role="alert">Progress could not be loaded: {{ progress.error() }} <button class="btn sm outline" type="button" (click)="progress.retry()">Retry</button></p> }
+            <ag-mission-stepper [stages]="stages(x)" (act)="toLifecycle()" />
+          </app-state>
+        </ag-panel>
         <div class="kpis">
           <ag-kpi icon="flights" label="Flight records" [value]="x.flightCount" note="Post-flight capture context" />
           <ag-kpi icon="review" label="Mission state" [value]="x.state" note="Lifecycle" />
@@ -61,7 +68,7 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
                 <label for="name">Mission name</label><input id="name" formControlName="name" />
                 <label for="loc">Site description</label><input id="loc" formControlName="locationName" />
                 <label for="date">Mission date</label><input id="date" type="date" formControlName="missionDate" />
-                <label for="notes">Notes</label><textarea id="notes" rows="2" formControlName="notes"></textarea>
+                <label for="notes">Purpose / notes</label><textarea id="notes" rows="2" formControlName="notes"></textarea>
               </fieldset>
               <p class="muted">Map location: {{ locText(x) }} The place you choose, never drone GPS.</p>
               @if (edit(x) && !api.isMock) { <p><button type="button" class="btn outline sm" (click)="showMap.set(!showMap())"><ag-icon name="pin" /> {{ showMap() ? 'Close the map' : 'Change map location' }}</button>
@@ -81,7 +88,7 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
                 <a class="btn sm outline" [routerLink]="['/missions', code, 'activity']">Activity</a></p>
             </ag-panel>
             @if (actions(x); as acts) { @if (acts.length) {
-              <ag-panel title="Lifecycle" [tag]="'Now ' + x.state" tone="blue">
+              <ag-panel id="lifecycle" title="Lifecycle" [tag]="'Now ' + x.state" tone="blue">
                 @if (acts.some(a => a.needsReason)) {
                   <label for="reason">Reason (required to reopen or archive)</label>
                   <input id="reason" maxlength="400" [value]="reason()" (input)="reason.set($any($event.target).value)" />
@@ -96,8 +103,9 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
         </div>
         <ag-panel title="Flight records" tag="Selected mission only">
           <app-state [loading]="flights.loading()" [error]="flights.error()" [empty]="flights.data()?.length === 0" (retry)="flights.retry()">
-            <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Flights</caption><thead><tr><th>Flight</th><th>Captured</th><th>State</th><th>Actions</th></tr></thead>
-              <tbody>@for (fl of flights.data(); track fl.code) { <tr><td><b>{{ fl.code }}</b>@if (fl.name) { <small class="fname">{{ fl.name }}</small> }</td><td><ag-time [utc]="fl.capturedAtUtc" day /></td><td><span class="pill">{{ fl.state }}</span></td>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Flights</caption><thead><tr><th>Flight</th><th>Captured</th><th>State</th><th>Next step</th><th>Actions</th></tr></thead>
+              <tbody>@for (fl of flights.data(); track fl.code) { <tr [class.sel]="fl.code === flight()" [attr.aria-current]="fl.code === flight() ? 'true' : null"><td><a [routerLink]="[]" [queryParams]="{ flight: fl.code }" (click)="flight.set(fl.code)"><b>{{ fl.code }}</b></a>@if (fl.name) { <small class="fname">{{ fl.name }}</small> }</td><td><ag-time [utc]="fl.capturedAtUtc" day /></td><td><span class="pill">{{ fl.state }}</span></td>
+                <td>@let nx = next(fl); @if (nx.link) { <a [routerLink]="nx.link.path">{{ nx.label }}</a> } @else { {{ nx.label }} }</td>
                 <td><a [routerLink]="['/flights', fl.code, 'upload']">Upload</a> · <a [routerLink]="['/flights', fl.code, 'media']">Evidence</a> · <a [routerLink]="['/flights', fl.code, 'analysis']">AI</a> · <a [routerLink]="['/flights', fl.code, 'review']">Review</a></td></tr> }</tbody></table></div>
           </app-state>
         </ag-panel>
@@ -105,17 +113,25 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
         <ag-confirm [open]="!!pending()" title="Change mission state?" [message]="'Move ' + code + ' from ' + x.state + ' to ' + pending()?.[0] + '?'" confirmLabel="Apply" [danger]="pending()?.[0] === 'Archived'" (confirmed)="move(x)" (cancelled)="pending.set(null)" />
       }
     </app-state>`,
-  styles: `.stack { display: grid; gap: 1rem; } .fs { border: 0; padding: 0; margin: 0; } .muted { color: var(--ag-muted); font-size: 13px; } .acts { display: flex; gap: .5rem; flex-wrap: wrap; } .fname { display: block; color: var(--ag-muted); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }`,
+  styles: `.stack { display: grid; gap: 1rem; } .fs { border: 0; padding: 0; margin: 0; } .muted { color: var(--ag-muted); font-size: 13px; } .acts { display: flex; gap: .5rem; flex-wrap: wrap; } .sel td { background: var(--ag-primary-soft); } .fname { display: block; color: var(--ag-muted); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }`,
 })
 export class MissionDetail {
   api = inject(DataApi); private fb = inject(FormBuilder); tone = stateTone;
-  code = inject(ActivatedRoute).snapshot.paramMap.get('code')!;
+  private route = inject(ActivatedRoute); private host: ElementRef<HTMLElement> = inject(ElementRef);
+  code = this.route.snapshot.paramMap.get('code')!;
+  /** R2 deep link missions/:code?flight=: read on load and set on a flight-code click (same route reuses the component, so the snapshot alone would go stale). */
+  flight = signal<string | null>(this.route.snapshot.queryParamMap.get('flight'));
   private isSphi = inject(AuthService).role() === 'SPHI';
   msg = signal(''); ok = signal(true); ask = signal(false); pending = signal<string[] | null>(null); reason = signal('');
   f = this.fb.nonNullable.group({ name: ['', Validators.required], locationName: ['', Validators.required], missionDate: ['', Validators.required], notes: [''] });
   // tap, not a second subscribe: the mission is fetched once.
   m = loader(() => this.api.mission(this.code).pipe(tap(x => this.patch(x))));
   flights = loader(() => this.api.flights(this.code));
+  /** R2: readiness and report versions, loaded separately so a failure here never blocks the mission page. */
+  progress = loader(() => forkJoin([this.api.reportReadiness(this.code), this.api.reports(this.code)]));
+  stages = (x: MissionDto): Stage[] => { const p = this.progress.data(); return missionStages(x, this.flights.data() ?? [], p?.[0] ?? null, p?.[1] ?? [], this.flight()); };
+  next = (fl: FlightDto) => flightNext(fl, this.code);
+  toLifecycle() { this.host.nativeElement.querySelector<HTMLElement>('#lifecycle button:not([disabled])')?.focus(); }
   actions = (x: MissionDto) => lifecycleActions(x, this.isSphi, this.flights.data());
   edit = (x: MissionDto) => canEditMission(x) && (x.state === 'Draft' || x.state === 'Active');
   private patch(x: MissionDto) { this.f.setValue({ name: x.name, locationName: x.locationName, missionDate: x.missionDate, notes: x.notes ?? '' }); this.f.markAsPristine(); }
@@ -132,5 +148,5 @@ export class MissionDetail {
   };
   private fail(e: unknown) { this.msg.set(problemText(e)); this.ok.set(false); }
   save(x: MissionDto) { this.ask.set(false); this.api.updateMission(x.code, { ...this.f.getRawValue(), ...(this.locEdit() === undefined ? {} : { location: this.locEdit() ?? {} }) }, x.version).subscribe({ next: r => this.done(r, 'Saved.'), error: e => this.fail(e) }); }
-  move(x: MissionDto) { const [t, r] = this.pending()!; this.pending.set(null); this.api.transitionMission(x.code, t, r, x.version).subscribe({ next: res => { this.reason.set(''); this.done(res, 'State updated.'); }, error: e => this.fail(e) }); }
+  move(x: MissionDto) { const [t, r] = this.pending()!; this.pending.set(null); this.api.transitionMission(x.code, t, r, x.version).subscribe({ next: res => { this.reason.set(''); this.done(res, 'State updated.'); this.progress.retry(); }, error: e => this.fail(e) }); }
 }
