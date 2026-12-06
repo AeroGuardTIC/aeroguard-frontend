@@ -27,7 +27,8 @@ export abstract class DataApi {
   /** Manual flight steps only (Reviewed → Completed, Completed → Reviewed with a reason); the other states are system-derived. */
   abstract transitionFlight(code: string, target: string, reason: string, version: string): Observable<FlightDto>;
   abstract media(flightCode: string): Observable<MediaDto[]>;
-  abstract uploadMedia(flightCode: string, file: File): Observable<MediaDto>;
+  /** E2: key = the upload item's Idempotency-Key, created once per logical upload and reused on every retry of it. */
+  abstract uploadMedia(flightCode: string, file: File, key: string): Observable<Uploaded>;
   abstract frames(mediaId: string): Observable<FrameDto[]>;
   abstract frameBlob(frameId: string): Observable<Blob>;
   /** A still image's protected original (Bearer-authenticated), for the review viewer. */
@@ -92,7 +93,10 @@ const toAccountRow = (a: AccountRowApi): AccountRow => ({
 });
 
 export const blocked = () => throwError(() => ({ status: 501, code: 'BLOCKED', message: 'No backend endpoint exists for this feature yet.' }));
-const newKey = () => crypto.randomUUID();
+/** Idempotency-Key value: a UUID matches the server rule (8-64 of A-Z, a-z, 0-9, '-', '_'). */
+export const newKey = () => crypto.randomUUID();
+/** E2: an upload result. replayed = the server answered 200: an earlier attempt with the same key already stored it, so no second copy was made. */
+export type Uploaded = MediaDto & { replayed?: boolean };
 
 @Injectable()
 export class HttpDataApi extends DataApi {
@@ -120,7 +124,11 @@ export class HttpDataApi extends DataApi {
   transitionFlight(code: string, targetState: string, reason: string, version: string) { return this.http.post<FlightDto>(`${this.b}/flights/${encodeURIComponent(code)}/transitions`, { targetState, reason, expectedVersion: version }); }
   createFlight(m: string, name: string, notes: string, site?: LocationInput | null, siteOverrideReason?: string) { return this.http.post<FlightDto>(`${this.b}/missions/${encodeURIComponent(m)}/flights`, { ...(siteOverrideReason ? { siteOverrideReason } : {}), name: name || null, notes, site: site ?? null }, { headers: this.idem() }); }
   media(f: string) { return this.http.get<MediaDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/media`); }
-  uploadMedia(f: string, file: File) { const fd = new FormData(); fd.append('file', file, file.name); return this.http.post<MediaDto>(`${this.b}/flights/${encodeURIComponent(f)}/media`, fd, { headers: this.idem() }); }
+  uploadMedia(f: string, file: File, key: string): Observable<Uploaded> {
+    const fd = new FormData(); fd.append('file', file, file.name);
+    return this.http.post<MediaDto>(`${this.b}/flights/${encodeURIComponent(f)}/media`, fd, { headers: { 'Idempotency-Key': key }, observe: 'response' })
+      .pipe(map(r => ({ ...r.body!, replayed: r.status === 200 }))); // 201 = stored now, 200 = replay of an earlier attempt
+  }
   frames(id: string) { return this.http.get<FrameDto[]>(`${this.b}/media/${id}/frames`); }
   frameBlob(id: string) { return this.http.get(`${this.b}/frames/${id}/content`, { responseType: 'blob' }); }
   mediaBlob(id: string) { return this.http.get(`${this.b}/media/${id}/content`, { responseType: 'blob' }); }

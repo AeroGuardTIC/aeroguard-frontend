@@ -1,7 +1,7 @@
 import { Component, ElementRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { DataApi } from '../../core/data.api';
+import { DataApi, newKey } from '../../core/data.api';
 import { problemText } from '../../core/load';
 import { MediaDto } from '../../core/models';
 import { Tip } from '../shared/tip';
@@ -11,14 +11,20 @@ import { validateFiles } from './validate';
 /** R6a: the server flagged this upload as byte-identical to an earlier one in the same flight. name = that original's file name, or null when this flight's list does not show it. */
 export interface Dup { name: string | null; kept: boolean }
 /** E1: UNCONFIRMED = the request was stopped or got no reply, so the server may or may not have stored the file. */
-export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'FAILED' | 'CANCELLED' | 'UNCONFIRMED'; note: string; dup?: Dup }
+/** E2: key = this logical upload's Idempotency-Key, created when the file is queued and reused by every Retry. conflict = the server refused the key (409). */
+export interface QItem { file: File; key: string; status: 'READY' | 'UPLOADING' | 'DONE' | 'FAILED' | 'CANCELLED' | 'UNCONFIRMED'; note: string; dup?: Dup; conflict?: boolean }
 /** E1: stopping a request in the browser cannot undo or prevent server-side storage, so no text claims it did. */
 export const E1 = {
   notSent: 'Not sent.',
   stopped: 'Stopped in the browser. The server may already have stored this file.',
   noReply: 'No response from the server. It may still have stored this file.',
   gateway: 'No confirmed response from the server (gateway error). The server may already have stored this file.',
-  check: 'Check this flight\'s evidence before uploading it again. If the server already stored this file, uploading it again may create a second copy flagged as a duplicate.',
+  check: 'Check this flight\'s evidence, or press Retry: Retry sends this upload\'s original key, so the server stores this file at most once. Adding the file again as a new upload may create a second copy flagged as a duplicate.',
+};
+/** E2: same-key retry outcomes (server contract: 200 = replay of the earlier attempt, 409 IDEMPOTENCY_CONFLICT = the key was used for different content). */
+export const E2 = {
+  replay: 'Already stored by an earlier attempt. No second copy was made.',
+  conflict: 'This file changed since the first attempt. Add it again as a new upload.',
 };
 export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : 'an earlier upload in this flight (original not available)') + ': the same file is already in this flight.';
 
@@ -67,7 +73,7 @@ export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : '
               @if (i.dup; as d) { <p class="note-box warn dup" [id]="'dup-' + $index" tabindex="-1"><ag-icon name="alert" /><span><b>{{ dupText(d) }}</b>
                 @if (d.kept) { Both copies kept. } Removing a duplicate is not available yet.</span></p> }</td>
             <td>@if (i.status === 'READY' || i.status === 'UPLOADING') { <button class="btn sm outline" type="button" (click)="cancel($index)">Cancel</button> }
-                @if (i.status === 'FAILED' || i.status === 'CANCELLED' || i.status === 'UNCONFIRMED') { <button class="btn sm outline" type="button" (click)="retry($index)">Retry</button> }
+                @if ((i.status === 'FAILED' || i.status === 'CANCELLED' || i.status === 'UNCONFIRMED') && !i.conflict) { <button class="btn sm outline" type="button" (click)="retry($index)">Retry</button> }
                 @if (i.dup && !i.dup.kept) { <button class="btn sm outline" type="button" [attr.aria-describedby]="'dup-' + $index" (click)="keep($index)"><ag-icon name="check" /> Keep both</button> }</td></tr> }</tbody></table></div>
         <p class="sr-only" role="status">{{ announce() }}</p>
         <p><button class="btn" type="button" (click)="start()" [disabled]="busy() || !pending()"><ag-icon name="upload" /> {{ busy() ? 'Uploading…' : 'Upload ' + pending() + ' file(s)' }}</button> <a class="btn outline" [routerLink]="['/flights', code, 'media']">Back to evidence</a></p>
@@ -97,7 +103,7 @@ export class Upload {
   drop(ev: DragEvent) { ev.preventDefault(); this.over.set(false); this.add(Array.from(ev.dataTransfer?.files ?? [])); }
   add(files: File[]) {
     const r = validateFiles(files); this.errors.set(r.errors);
-    this.items.update(l => [...l, ...r.valid.map(i => ({ file: files[i], status: 'READY' as const, note: '' }))]);
+    this.items.update(l => [...l, ...r.valid.map(i => ({ file: files[i], key: newKey(), status: 'READY' as const, note: '' }))]); // a re-added file is a new logical upload: new key
   }
   private set(i: number, p: Partial<QItem>) { this.items.update(l => l.map((x, k) => (k === i ? { ...x, ...p } : x))); }
   /** A queued file is simply not sent. A running request is aborted, but the server may already have stored it: UNCONFIRMED, never "cancelled". */
@@ -108,7 +114,12 @@ export class Upload {
     else return; // DONE or already settled: an accepted upload is never relabelled
     setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('#st-' + i)?.focus()); // the Cancel button is gone; keep focus in the row, not on Retry
   }
-  retry(i: number) { this.set(i, { status: 'READY', note: '', dup: undefined }); }
+  /** E2: the item keeps its key, so the server replays an earlier stored attempt instead of storing a second copy. */
+  retry(i: number) {
+    const it = this.items()[i];
+    if (!it || it.conflict || !['FAILED', 'CANCELLED', 'UNCONFIRMED'].includes(it.status)) return; // never a second attempt while one runs or after success
+    this.set(i, { status: 'READY', note: '', dup: undefined });
+  }
   /** Keep both is an acknowledgement only: the server already stored both copies, so nothing is sent. */
   keep(i: number) {
     const d = this.items()[i].dup; if (!d) return;
@@ -127,12 +138,15 @@ export class Upload {
       const m = await new Promise<MediaDto | null>(res => {
         const a = { i, stop: () => {} }; this.active = a; // set before subscribing: some sources reply synchronously
         const end = (p: Partial<QItem>, v: MediaDto | null) => { if (this.active !== a) return; this.active = null; this.set(i, p); res(v); };
-        const sub = this.api.uploadMedia(this.code, this.items()[i].file).subscribe({
-          next: m => end({ status: 'DONE', note: this.api.isMock ? 'mock only, not sent to a server' : '' }, m),
+        const it = this.items()[i];
+        const sub = this.api.uploadMedia(this.code, it.file, it.key).subscribe({
+          next: m => end({ status: 'DONE', note: m.replayed ? E2.replay : this.api.isMock ? 'mock only, not sent to a server' : '' }, m),
           // status 0 = no reply at all; 502/504 come only from a proxy in front of the backend, after the body may have arrived.
           // Either way the server may have stored it, so it is not a definite failure.
           error: e => end(e?.status === 0 ? { status: 'UNCONFIRMED', note: E1.noReply }
             : e?.status === 502 || e?.status === 504 ? { status: 'UNCONFIRMED', note: E1.gateway }
+            // never auto-resend with a new key: the user decides whether the changed file is a new upload
+            : e?.status === 409 && (e?.error?.code ?? e?.code) === 'IDEMPOTENCY_CONFLICT' ? { status: 'FAILED', note: E2.conflict, conflict: true }
             : { status: 'FAILED', note: problemText(e, 'Upload failed.') }, null),
         });
         a.stop = () => { sub.unsubscribe(); end({ status: 'UNCONFIRMED', note: E1.stopped }, null); }; // unsubscribe aborts the HTTP request

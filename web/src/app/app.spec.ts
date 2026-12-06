@@ -138,9 +138,9 @@ describe('real HTTP adapters (contract from backend source)', () => {
     data.updateMission('M1', { name: 'n', locationName: 'l', missionDate: '2026-01-01' }, 'v9').subscribe();
     const u = ctl.expectOne('/api/v1/missions/M1'); expect(u.request.method).toBe('PATCH'); expect(u.request.body.expectedVersion).toBe('v9');
   });
-  it('upload is multipart with a "file" part', () => {
-    const { data, ctl } = http(); data.uploadMedia('F1', new File(['x'], 'a.jpg', { type: 'image/jpeg' })).subscribe();
-    const r = ctl.expectOne('/api/v1/flights/F1/media'); expect((r.request.body as FormData).get('file')).toBeInstanceOf(File); expect(r.request.headers.has('Idempotency-Key')).toBe(true);
+  it('upload is multipart with a "file" part and sends the caller\'s Idempotency-Key', () => {
+    const { data, ctl } = http(); data.uploadMedia('F1', new File(['x'], 'a.jpg', { type: 'image/jpeg' }), 'key-12345678').subscribe();
+    const r = ctl.expectOne('/api/v1/flights/F1/media'); expect((r.request.body as FormData).get('file')).toBeInstanceOf(File); expect(r.request.headers.get('Idempotency-Key')).toBe('key-12345678');
   });
   it('AI job create/list/detections use the flight and job routes', () => {
     const { data, ctl } = http();
