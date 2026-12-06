@@ -10,7 +10,16 @@ import { validateFiles } from './validate';
 
 /** R6a: the server flagged this upload as byte-identical to an earlier one in the same flight. name = that original's file name, or null when this flight's list does not show it. */
 export interface Dup { name: string | null; kept: boolean }
-export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'FAILED' | 'CANCELLED'; note: string; dup?: Dup }
+/** E1: UNCONFIRMED = the request was stopped or got no reply, so the server may or may not have stored the file. */
+export interface QItem { file: File; status: 'READY' | 'UPLOADING' | 'DONE' | 'FAILED' | 'CANCELLED' | 'UNCONFIRMED'; note: string; dup?: Dup }
+/** E1: stopping a request in the browser cannot undo or prevent server-side storage, so no text claims it did. */
+export const E1 = {
+  notSent: 'Not sent.',
+  stopped: 'Stopped in the browser. The server may already have stored this file.',
+  noReply: 'No response from the server. It may still have stored this file.',
+  gateway: 'No confirmed response from the server (gateway error). The server may already have stored this file.',
+  check: 'Check this flight\'s evidence before uploading it again. If the server already stored this file, uploading it again may create a second copy flagged as a duplicate.',
+};
 export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : 'an earlier upload in this flight (original not available)') + ': the same file is already in this flight.';
 
 @Component({
@@ -23,7 +32,7 @@ export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : '
       <ag-kpi icon="flights" label="Selected flight" [value]="code" note="Authorized flight" />
       <ag-kpi icon="evidence" label="Queued files" [value]="items().length" note="Passed client checks" />
       <ag-kpi icon="check" label="Accepted" [value]="n('DONE')" note="Upload completed" />
-      <ag-kpi icon="alert" label="Needs attention" [value]="n('FAILED') + errors().length" note="Failed or rejected" />
+      <ag-kpi icon="alert" label="Needs attention" [value]="n('FAILED') + n('UNCONFIRMED') + errors().length" note="Failed, rejected or unconfirmed" />
     </div>
     <div class="split2">
       <ag-panel title="Add evidence" tag="Images and video" tone="blue">
@@ -52,12 +61,13 @@ export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : '
       @if (!items().length) { <div class="empty-state"><span class="tile-ico"><ag-icon name="evidence" /></span><h2>No files selected yet</h2><p>Files you add appear here so you can check them before uploading. Nothing starts until you press Upload, and AI analysis is never started automatically.</p></div> } @else {
         <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Upload queue</caption><thead><tr><th>File</th><th>Type</th><th>Size</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>@for (i of items(); track $index) { <tr><td class="fname"><span [agTip]="i.file.name">{{ i.file.name }}</span></td><td>{{ i.file.type.split('/')[1] }}</td><td class="nw">{{ size(i.file.size) }}</td>
-            <td><span class="pill" [class.bad]="i.status === 'FAILED'" [class.mute]="i.status === 'CANCELLED'" [class.info]="i.status === 'UPLOADING'">{{ i.status }}</span> {{ i.note }}
+            <td><span class="st" [id]="'st-' + $index" tabindex="-1"><span class="pill" [class.bad]="i.status === 'FAILED'" [class.mute]="i.status === 'CANCELLED'" [class.warn]="i.status === 'UNCONFIRMED'" [class.info]="i.status === 'UPLOADING'">{{ i.status }}</span> {{ i.note }}</span>
               @if (i.status === 'UPLOADING') { <progress aria-label="Uploading"></progress> }
+              @if (i.status === 'UNCONFIRMED') { <p class="note-box warn dup"><ag-icon name="alert" /><span>{{ E1.check }} <a [routerLink]="['/flights', code, 'media']">Check evidence</a></span></p> }
               @if (i.dup; as d) { <p class="note-box warn dup" [id]="'dup-' + $index" tabindex="-1"><ag-icon name="alert" /><span><b>{{ dupText(d) }}</b>
                 @if (d.kept) { Both copies kept. } Removing a duplicate is not available yet.</span></p> }</td>
             <td>@if (i.status === 'READY' || i.status === 'UPLOADING') { <button class="btn sm outline" type="button" (click)="cancel($index)">Cancel</button> }
-                @if (i.status === 'FAILED' || i.status === 'CANCELLED') { <button class="btn sm outline" type="button" (click)="retry($index)">Retry</button> }
+                @if (i.status === 'FAILED' || i.status === 'CANCELLED' || i.status === 'UNCONFIRMED') { <button class="btn sm outline" type="button" (click)="retry($index)">Retry</button> }
                 @if (i.dup && !i.dup.kept) { <button class="btn sm outline" type="button" [attr.aria-describedby]="'dup-' + $index" (click)="keep($index)"><ag-icon name="check" /> Keep both</button> }</td></tr> }</tbody></table></div>
         <p class="sr-only" role="status">{{ announce() }}</p>
         <p><button class="btn" type="button" (click)="start()" [disabled]="busy() || !pending()"><ag-icon name="upload" /> {{ busy() ? 'Uploading…' : 'Upload ' + pending() + ' file(s)' }}</button> <a class="btn outline" [routerLink]="['/flights', code, 'media']">Back to evidence</a></p>
@@ -73,7 +83,9 @@ export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : '
 })
 export class Upload {
   api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; host = inject<ElementRef<HTMLElement>>(ElementRef);
-  vmsg = signal(""); announce = signal(''); dupText = dupText;
+  vmsg = signal(""); announce = signal(''); dupText = dupText; E1 = E1;
+  /** E1: the one upload in flight. Its callbacks act only while it is still this attempt, so a late or stale reply never touches a later one. */
+  private active: { i: number; stop: () => void } | null = null;
   validate() { const n = this.items().filter(i => i.status === "READY").length; this.vmsg.set(n ? n + " file(s) passed the client checks and are ready to upload." : "No valid files queued. Select files first."); }
   items = signal<QItem[]>([]); errors = signal<string[]>([]); busy = signal(false); over = signal(false);
   size = (n: number) => (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
@@ -88,7 +100,14 @@ export class Upload {
     this.items.update(l => [...l, ...r.valid.map(i => ({ file: files[i], status: 'READY' as const, note: '' }))]);
   }
   private set(i: number, p: Partial<QItem>) { this.items.update(l => l.map((x, k) => (k === i ? { ...x, ...p } : x))); }
-  cancel(i: number) { this.set(i, { status: 'CANCELLED', note: 'cancelled' }); }
+  /** A queued file is simply not sent. A running request is aborted, but the server may already have stored it: UNCONFIRMED, never "cancelled". */
+  cancel(i: number) {
+    const it = this.items()[i];
+    if (it?.status === 'READY') { this.set(i, { status: 'CANCELLED', note: E1.notSent }); this.announce.set(`${it.file.name}: cancelled. ${E1.notSent}`); }
+    else if (it?.status === 'UPLOADING' && this.active?.i === i) { this.active.stop(); this.announce.set(`${it.file.name}: ${E1.stopped}`); }
+    else return; // DONE or already settled: an accepted upload is never relabelled
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('#st-' + i)?.focus()); // the Cancel button is gone; keep focus in the row, not on Retry
+  }
   retry(i: number) { this.set(i, { status: 'READY', note: '', dup: undefined }); }
   /** Keep both is an acknowledgement only: the server already stored both copies, so nothing is sent. */
   keep(i: number) {
@@ -105,10 +124,19 @@ export class Upload {
     for (let i = 0; i < this.items().length; i++) {
       if (this.items()[i].status !== 'READY') continue;
       this.set(i, { status: 'UPLOADING', note: '' });
-      const m = await new Promise<MediaDto | null>(res => this.api.uploadMedia(this.code, this.items()[i].file).subscribe({
-        next: m => { if (this.items()[i].status === 'UPLOADING') { this.set(i, { status: 'DONE', note: this.api.isMock ? 'mock only, not sent to a server' : '' }); res(m); } else res(null); },
-        error: e => { this.set(i, { status: 'FAILED', note: problemText(e, 'Upload failed.') }); res(null); },
-      }));
+      const m = await new Promise<MediaDto | null>(res => {
+        const a = { i, stop: () => {} }; this.active = a; // set before subscribing: some sources reply synchronously
+        const end = (p: Partial<QItem>, v: MediaDto | null) => { if (this.active !== a) return; this.active = null; this.set(i, p); res(v); };
+        const sub = this.api.uploadMedia(this.code, this.items()[i].file).subscribe({
+          next: m => end({ status: 'DONE', note: this.api.isMock ? 'mock only, not sent to a server' : '' }, m),
+          // status 0 = no reply at all; 502/504 come only from a proxy in front of the backend, after the body may have arrived.
+          // Either way the server may have stored it, so it is not a definite failure.
+          error: e => end(e?.status === 0 ? { status: 'UNCONFIRMED', note: E1.noReply }
+            : e?.status === 502 || e?.status === 504 ? { status: 'UNCONFIRMED', note: E1.gateway }
+            : { status: 'FAILED', note: problemText(e, 'Upload failed.') }, null),
+        });
+        a.stop = () => { sub.unsubscribe(); end({ status: 'UNCONFIRMED', note: E1.stopped }, null); }; // unsubscribe aborts the HTTP request
+      });
       if (m?.duplicateOfMediaId) {
         const dup: Dup = { name: await this.originalName(m.duplicateOfMediaId), kept: false };
         this.set(i, { dup }); this.announce.set(`${this.items()[i].file.name} uploaded. ${dupText(dup)}`);
