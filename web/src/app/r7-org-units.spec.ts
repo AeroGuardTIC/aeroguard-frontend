@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { DataApi } from './core/data.api';
 import { OrgUnit } from './core/models';
 import { SaAccounts, singleUnit } from './features/admin/accounts';
@@ -52,11 +52,22 @@ describe('R7 organization unit selection (SA Create SPHI)', () => {
     expect(created).toEqual(['MOH-B']);
   });
 
-  it('list unavailable (e.g. an older backend): the free-text code field stays, with the reason', () => {
-    const { f, el, created } = open(() => throwError(() => ({ status: 404 })));
-    expect(el.querySelector('input#ou')).not.toBeNull();
-    expect(el.textContent).toContain('The unit list could not be loaded');
-    fill(f); f.componentInstance.sphi.controls.unit.setValue('MOH-Z'); f.componentInstance.create();
-    expect(created).toEqual(['MOH-Z']);
+  it('list unavailable (e.g. an older backend): no free-text field, Create disabled, Retry re-fetches', () => {
+    let calls = 0;
+    const { f, el } = open(() => (++calls === 1 ? throwError(() => ({ status: 404 })) : of(two)));
+    expect(el.querySelector('#ou')).toBeNull();
+    expect(el.textContent).toContain('The organization unit list could not be loaded');
+    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === 'Retry')!.click();
+    f.detectChanges();
+    expect(calls).toBe(2);
+    expect(el.querySelector('select#ou')).not.toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  });
+
+  it('while loading, Create is disabled', () => {
+    const { el } = open(() => new Subject<OrgUnit[]>());
+    expect(el.textContent).toContain('Loading organization units');
+    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
   });
 });

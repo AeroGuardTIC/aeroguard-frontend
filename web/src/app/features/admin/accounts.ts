@@ -14,7 +14,7 @@ export const singleUnit = (l: OrgUnit[] | null) => (l?.length === 1 ? l[0].code 
 @Component({
   selector: 'app-sa-accounts',
   imports: [ReactiveFormsModule, Hero, Panel, TempSecret, ConfirmDialog, MockNote],
-  styles: `.muted { color: var(--ag-muted); font-size: 13px; } .unit { margin: .6rem 0; } .lbl { display: block; font-weight: 600; font-size: 14px; }`,
+  styles: `.unit { margin: .6rem 0; } .lbl { display: block; font-weight: 600; font-size: 14px; }`,
   template: `
     <ag-hero eyebrow="Super Admin · SPHI management" title="SPHI Account Management" sub="Create SPHI accounts and promote existing PHIs. The permanent UserID is preserved on promotion." tag="SA account scope" link="/admin/accounts" linkLabel="Account Directory" />
     <ag-mock />
@@ -24,8 +24,8 @@ export const singleUnit = (l: OrgUnit[] | null) => (l?.length === 1 ? l[0].code 
           <label for="fn">Full name</label><input id="fn" formControlName="fullName" />
           <label for="em">Email</label><input id="em" type="email" formControlName="email" />
           @if (units.loading()) { <p role="status">Loading organization units…</p> }
-          @else if (units.error()) { <label for="ou">Organization unit code</label><input id="ou" formControlName="unit" />
-            <p class="muted">The unit list could not be loaded ({{ units.error() }}). Enter the unit code; the server checks it.</p> }
+          @else if (units.error()) { <p class="note-box warn" role="alert">The organization unit list could not be loaded ({{ units.error() }}). A unit must be chosen from the list.
+            <button class="btn" type="button" (click)="units.retry()">Retry</button></p> }
           @else if (units.data(); as l) {
             @if (l.length === 0) { <p class="note-box warn" role="alert">No organization unit is configured; contact the system maintainer.</p> }
             @else if (l.length === 1) { <p class="unit"><span class="lbl">Organization unit</span> <b>{{ l[0].code }}</b> — {{ l[0].name }}</p> }
@@ -34,7 +34,7 @@ export const singleUnit = (l: OrgUnit[] | null) => (l?.length === 1 ? l[0].code 
           }
           @if (sphi.touched && sphi.invalid) { <p class="err" role="alert">All fields are required; enter a valid email.</p> }
           @if (err()) { <p class="err" role="alert">{{ err() }}</p> }
-          <p><button class="btn" type="submit" [disabled]="units.data()?.length === 0">Create SPHI</button></p>
+          <p><button class="btn" type="submit" [disabled]="!units.data()?.length">Create SPHI</button></p>
         </form>
       </ag-panel>
       <ag-panel title="Promote PHI to SPHI" tag="Protected action">
@@ -55,7 +55,7 @@ export class SaAccounts {
   api = inject(DataApi); private fb = inject(FormBuilder);
   created = signal<CreatedAccountDto | null>(null); err = signal(''); ok = signal(''); ask = signal(false);
   sphi = this.fb.nonNullable.group({ fullName: ['', Validators.required], email: ['', [Validators.required, Validators.email]], unit: ['', Validators.required] });
-  /** If the list fails (e.g. an older backend), the free-text code field stays: the server validates the code either way. */
+  /** No free-text fallback (DEC-B2 chose selection over free text): if the list fails, Create stays disabled until Retry succeeds. */
   units = loader(() => this.api.orgUnits().pipe(tap(l => this.sphi.controls.unit.setValue(singleUnit(l)))));
   promo = this.fb.nonNullable.group({ uid: ['', Validators.required], reason: ['', Validators.required] });
   create() {
