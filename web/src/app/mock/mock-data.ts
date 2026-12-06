@@ -202,11 +202,12 @@ export class MockDataApi extends DataApi {
    * Simulated: nothing is transferred anywhere. Rejects names containing "fail" so error/retry UI can be exercised.
    * R6a: a name containing "duplicate" is flagged as a copy of AG_00456.jpg (m2, listed for every flight); a name
    * containing "orphan" is flagged as a copy of an original this list does not show. The real server flags by SHA-256.
+   * E1: a name containing "slow" takes 4 s, so a running upload can be cancelled by hand.
    */
   uploadMedia(flightCode: string, file: File): Observable<MediaDto> {
     if (/fail/i.test(file.name)) return fail(500, 'INTERNAL_ERROR').pipe(delay(150));
     const duplicateOfMediaId = /duplicate/i.test(file.name) ? 'm2' : /orphan/i.test(file.name) ? 'm-not-visible' : null;
-    return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: this.missionOf(flightCode), kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId }).pipe(delay(250));
+    return of<MediaDto>({ id: 'mock-' + file.name, flightCode, missionCode: this.missionOf(flightCode), kind: file.type.startsWith('video') ? 'Video' : 'Image', contentType: file.type, originalFileName: file.name, sizeBytes: file.size, evidenceSource: 'MOCK', capturedAtUtc: null, processingState: file.type.startsWith('video') ? 'Pending' : 'NotRequired', frameIntervalMs: null, processingError: null, frameCount: 0, duplicateOfMediaId }).pipe(delay(/slow/i.test(file.name) ? 4000 : 250));
   }
   frames(mediaId: string) { return of(mediaId === 'm1' ? this.reviewDb.map((f, i) => ({ id: f.id, mediaId, frameIndex: i, timestampMs: f.timestampMs, sizeBytes: 1000 })) : []); }
   /** Synthetic demonstration frames (development builds only; the watermark says so). */
