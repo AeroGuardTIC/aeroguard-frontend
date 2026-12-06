@@ -104,6 +104,23 @@ describe('E1 upload cancellation', () => {
     expect(c.items()[1]).toMatchObject({ status: 'FAILED', note: 'Upload rejected.' });
   });
 
+  it('a 502 or 504 gateway reply is UNCONFIRMED with Check evidence and Retry; the queue continues; 503 stays FAILED', async () => {
+    const { f, c, el, ctl } = http();
+    c.add([img('a.jpg'), img('b.jpg'), img('c.jpg'), img('d.jpg')]); const done = c.start();
+    ctl.expectOne({ method: 'POST', url: URL }).flush('Bad Gateway', { status: 502, statusText: 'Bad Gateway' });
+    await tick(); ctl.expectOne({ method: 'POST', url: URL }).flush('Gateway Timeout', { status: 504, statusText: 'Gateway Timeout' });
+    await tick(); ctl.expectOne({ method: 'POST', url: URL }).flush({ title: 'Service unavailable' }, { status: 503, statusText: 'x' }); // unrelated handling unchanged
+    await tick(); ctl.expectOne({ method: 'POST', url: URL }).flush(dto('n-d', 'd.jpg'));
+    await done; f.detectChanges(); ctl.verify();
+    expect(c.items().map(i => i.status)).toEqual(['UNCONFIRMED', 'UNCONFIRMED', 'FAILED', 'DONE']);
+    expect(c.items()[0].note).toBe(E1.gateway); expect(c.items()[1].note).toBe(E1.gateway);
+    for (const r of [0, 1]) {
+      const row = el.querySelectorAll('tbody tr')[r];
+      expect(text(row)).toContain(E1.check); expect(row.querySelector('a')!.getAttribute('href')).toBe('/flights/AG-FLT-034/media');
+      expect(rowButtons(el, r)).toEqual(['Retry']); expect(text(row)).not.toMatch(/safe|cancelled|not stored|deleted/i);
+    }
+  });
+
   it('several files: cancelling one leaves the done and later ones independent (R6a warning kept)', async () => {
     const { f, c, el, ctl } = http();
     c.add([img('a.jpg'), img('b.jpg'), img('c-dup.jpg')]); const done = c.start();

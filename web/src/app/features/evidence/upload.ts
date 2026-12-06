@@ -17,6 +17,7 @@ export const E1 = {
   notSent: 'Not sent.',
   stopped: 'Stopped in the browser. The server may already have stored this file.',
   noReply: 'No response from the server. It may still have stored this file.',
+  gateway: 'No confirmed response from the server (gateway error). The server may already have stored this file.',
   check: 'Check this flight\'s evidence before uploading it again. If the server already stored this file, uploading it again may create a second copy flagged as a duplicate.',
 };
 export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : 'an earlier upload in this flight (original not available)') + ': the same file is already in this flight.';
@@ -128,8 +129,11 @@ export class Upload {
         const end = (p: Partial<QItem>, v: MediaDto | null) => { if (this.active !== a) return; this.active = null; this.set(i, p); res(v); };
         const sub = this.api.uploadMedia(this.code, this.items()[i].file).subscribe({
           next: m => end({ status: 'DONE', note: this.api.isMock ? 'mock only, not sent to a server' : '' }, m),
-          // status 0 = no reply at all: the server may still have stored it, so it is not a definite failure
-          error: e => end(e?.status === 0 ? { status: 'UNCONFIRMED', note: E1.noReply } : { status: 'FAILED', note: problemText(e, 'Upload failed.') }, null),
+          // status 0 = no reply at all; 502/504 come only from a proxy in front of the backend, after the body may have arrived.
+          // Either way the server may have stored it, so it is not a definite failure.
+          error: e => end(e?.status === 0 ? { status: 'UNCONFIRMED', note: E1.noReply }
+            : e?.status === 502 || e?.status === 504 ? { status: 'UNCONFIRMED', note: E1.gateway }
+            : { status: 'FAILED', note: problemText(e, 'Upload failed.') }, null),
         });
         a.stop = () => { sub.unsubscribe(); end({ status: 'UNCONFIRMED', note: E1.stopped }, null); }; // unsubscribe aborts the HTTP request
       });
