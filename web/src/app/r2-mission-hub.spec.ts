@@ -101,7 +101,18 @@ describe('R2 mission stages (derived from server data only)', () => {
     const r = ready({ flights: 1, flightsWithoutEvidence: 1 }, ['NO_EVIDENCE', 'EMPTY_FLIGHT'], { missionState: 'Completed' });
     const st = missionStages(mission('Completed'), [fl('F1', 'Planned')], r, []);
     expect(at(st, 4)).toMatchObject({ status: 'locked' });
-    expect(at(st, 4).text).toContain('needs an Active mission'.replace('needs', 'need'));
+    expect(at(st, 4).text).toContain('need an Active mission');
+  });
+
+  it('a Viewer: stages 3–6 that need work are locked with the read-only reason; Continue never points at them', () => {
+    const flights = [fl('F1', 'Uploaded'), fl('F2', 'Planned')];
+    const r = ready({ flights: 2, flightsWithoutEvidence: 1, sources: 2, sourcesAnalysed: 1, sourcesFailed: 1, detections: 1, detectionsNotReviewed: 1 }, ['AI_FAILED', 'NOT_REVIEWED', 'EMPTY_FLIGHT']);
+    const st = missionStages(mission('Active', 'VIEWER'), flights, r, []);
+    expect(status(st).slice(3, 6)).toEqual(['locked', 'locked', 'locked']);
+    expect(at(st, 5).text).toContain('Read-only access');
+    expect(nextStage(st)?.n).toBe(7); // the readiness page is viewable read-only
+    expect(status(missionStages(mission('Active', 'EDITOR'), flights, r, [])).slice(3, 6)).toEqual(['progress', 'blocked', 'progress']);
+    expect(at(missionStages(mission('Active', 'VIEWER'), [], ready({}, ['NO_EVIDENCE']), []), 3).status).toBe('locked');
   });
 
   it('readiness unavailable → stages 4–9 shown as unavailable, never guessed', () => {

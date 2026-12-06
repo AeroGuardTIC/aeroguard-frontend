@@ -1,6 +1,6 @@
 import { Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { FlightDto, MissionDto, ReportReadiness, ReportRow, canManageMission } from '../../core/models';
+import { FlightDto, MissionDto, ReportReadiness, ReportRow, canEditMission, canManageMission } from '../../core/models';
 
 /**
  * R2 (DEC-B2): the nine-stage mission journey. Every status is read from existing server data (mission, flights,
@@ -34,7 +34,15 @@ export function flightNext(f: FlightDto, missionCode: string): { label: string; 
 
 /** r = null: readiness could not be loaded, so stages 4–9 are shown as unavailable rather than guessed. */
 export function missionStages(m: MissionDto, flights: FlightDto[], r: ReportReadiness | null, reports: ReportRow[], selected?: string | null): Stage[] {
-  const s = (n: number, status: StageStatus, text: string, link?: StageLink): Stage => ({ n, label: STAGE_LABELS[n - 1], status, text, link });
+  const all = stagesFor(m, flights, r, reports, selected);
+  if (canEditMission(m)) return all;
+  // A Viewer sees every stage but cannot plan, upload, run AI or review: those steps are locked with the reason, never a dead end.
+  return all.map(x => x.n >= 3 && x.n <= 6 && (x.status === 'progress' || x.status === 'blocked')
+    ? { ...x, status: 'locked' as const, text: x.text + ' Read-only access: the owner or an editor does this step.' } : x);
+}
+
+function stagesFor(m: MissionDto, flights: FlightDto[], r: ReportReadiness | null, reports: ReportRow[], selected?: string | null): Stage[] {
+  const s =(n: number, status: StageStatus, text: string, link?: StageLink): Stage => ({ n, label: STAGE_LABELS[n - 1], status, text, link });
   const active = m.state === 'Active';
   const reportsLink: StageLink = { path: ['/reports'], query: { mission: m.code } };
   const withSite = flights.filter(f => f.site).length;

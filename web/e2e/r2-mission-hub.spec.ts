@@ -56,6 +56,9 @@ test.describe('R2 mission hub', () => {
     const first = stepper(page).locator('li').first();
     await expect(first).toContainText('locked');
     await expect(first).toContainText('owner or a supervising SPHI');
+    // stages a Viewer cannot act on are locked with the reason; Continue never sends them to an upload/AI/review action
+    await expect(stepper(page).locator('li').nth(5)).toContainText('Read-only access');
+    await expect(stepper(page).locator('.go a')).not.toHaveAttribute('href', /\/flights\//);
   });
 
   for (const width of [375, 768, 1280]) {
