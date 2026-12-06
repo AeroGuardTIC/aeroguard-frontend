@@ -19,7 +19,7 @@ export const E1 = {
   stopped: 'Stopped in the browser. The server may already have stored this file.',
   noReply: 'No response from the server. It may still have stored this file.',
   gateway: 'No confirmed response from the server (gateway error). The server may already have stored this file.',
-  check: 'Check this flight\'s evidence, or press Retry: Retry sends this upload\'s original key, so the server stores this file at most once. Adding the file again as a new upload may create a second copy flagged as a duplicate.',
+  check: 'Check this flight\'s evidence, or press Retry: Retry sends this upload\'s original key, so the server adds this file to the flight\'s evidence at most once. Adding the file again as a new upload may create a second copy flagged as a duplicate.',
 };
 /** E2: same-key retry outcomes (server contract: 200 = replay of the earlier attempt, 409 IDEMPOTENCY_CONFLICT = the key was used for different content). */
 export const E2 = {
