@@ -89,7 +89,18 @@ export class MockDataApi extends DataApi {
     mockDispute('dsp-mock-1', 1, 'f1', 'Tire', 0.92, [150, 330, 700, 690], 0, 'FALSE_POSITIVE', 'Looks like a shadow'),
     mockDispute('dsp-mock-2', 3, 'f2', 'Container', 0.91, [380, 260, 820, 640], 5000, 'WRONG_CLASS', 'A bucket, not a container'),
   ];
-  private reviewsDb: Record<number, ReviewVersionDto[]> = {};
+  /**
+   * R3 browser scenario (synthetic): flight AG-FLT-032, the only flight of mission AG-2026-015. Boxes at 0.05, 0.80 and
+   * 0.30 need review; the 0.20 box already has an agreed verdict. That mission's readiness is derived from this state, so
+   * the review page's count reconciles and the display filter really hides boxes.
+   */
+  private r3Db: ReviewFrame[] = [
+    { id: 'r3a', name: 'R3_A.jpg', timestampMs: 0, gps: 'ABSENT', detections: [det(11, 'Container', 0.05, [100, 100, 300, 300]), det(12, 'Tire', 0.8, [600, 200, 900, 500])] },
+    { id: 'r3b', name: 'R3_B.jpg', timestampMs: 5000, gps: 'ABSENT', detections: [det(13, 'Container', 0.3, [200, 150, 500, 450]), det(14, 'Tire', 0.2, [700, 300, 1000, 600])] },
+  ];
+  private reviewsDb: Record<number, ReviewVersionDto[]> = {
+    14: [{ reviewerPublicUid: 'PHI-0002', versionNo: 1, verdict: 'FALSE_POSITIVE', comment: null, createdAtUtc: '2026-11-18T09:00:00Z', isCurrent: true, isMine: false }],
+  };
   private reviewSummary(id: number): DetectionReviewsDto {
     const versions = this.reviewsDb[id] ?? []; const mine = versions.filter(v => v.isMine).map(v => v.versionNo);
     const d = this.disputesDb.find(x => x.detectionId === id);
@@ -279,8 +290,8 @@ export class MockDataApi extends DataApi {
   }
   revokeShare(code: string, uid: string) { this.sharesDb[code] = (this.sharesDb[code] ?? []).filter(s => s.uid !== uid || s.grant === 'OWNER'); return of(void 0); }
   /** Demo frames with the in-tab review state (shared with the video page's mock reviews). Nothing is persisted. */
-  reviewFrames() {
-    return of<ReviewFrame[]>(this.reviewDb.map(f => ({ ...f, kind: 'frame' as const, detections: f.detections.map(d => {
+  reviewFrames(flightCode?: string) {
+    return of<ReviewFrame[]>((flightCode === 'AG-FLT-032' ? this.r3Db : this.reviewDb).map(f => ({ ...f, kind: 'frame' as const, detections: f.detections.map(d => {
       const r = this.reviewSummary(d.id);
       return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? null, dispute: r.dispute?.state ?? null, required: effectiveVerdict(r) === null };
     }) }))).pipe(delay(60));
@@ -293,10 +304,23 @@ export class MockDataApi extends DataApi {
   reports(m: string) { return of(this.reportsDb.filter(r => r.missionCode === m)); }
   /** Mock readiness: FINAL always locked (no mock review flow reaches full coverage). */
   reportReadiness(m: string) {
+    if (m === 'AG-2026-015') return this.r3Readiness(m);
     const counts = { flights: 2, flightsWithoutEvidence: 1, sources: 5, sourcesAnalysed: 5, sourcesFailed: 0, sourcesInProgress: 0, sourcesNotAnalysed: 0, sourcesWithoutBoxes: 2,
       videosExtracting: 0, videosExtractionFailed: 0, detections: 5, detectionsResolved: 2, detectionsNotReviewed: 3, detectionsUnsure: 0, openDisputes: 0, mockDetections: 5, realDetections: 0, mockSources: 5 };
     return of<ReportReadiness>({ missionCode: m, missionState: 'Active', canGenerate: true, canGenerateDraft: true, canGenerateFinal: false, canSignOffFinal: false,
       blockers: [{ code: 'NOT_REVIEWED', text: '3 AI finding(s) have no human review.' }],
+      disclosures: [{ code: 'MOCK', text: 'AI results are SYNTHETIC MOCK output, not AI inference.' }], counts }).pipe(delay(60));
+  }
+  /** R3 scenario: review counts follow the synthetic review state (same rule as the server: no effective verdict). */
+  private r3Readiness(m: string) {
+    const dets = this.r3Db.flatMap(f => f.detections).map(d => this.reviewSummary(d.id));
+    const open = dets.filter(r => effectiveVerdict(r) === null);
+    const notReviewed = open.filter(r => !r.versions.length).length;
+    const counts = { flights: 1, flightsWithoutEvidence: 0, sources: 2, sourcesAnalysed: 2, sourcesFailed: 0, sourcesInProgress: 0, sourcesNotAnalysed: 0, sourcesWithoutBoxes: 0,
+      videosExtracting: 0, videosExtractionFailed: 0, detections: dets.length, detectionsResolved: dets.length - open.length, detectionsNotReviewed: notReviewed,
+      detectionsUnsure: open.length - notReviewed, openDisputes: 0, mockDetections: dets.length, realDetections: 0, mockSources: 2, noBoxNotReviewed: 0, noBoxUnresolved: 0 };
+    return of<ReportReadiness>({ missionCode: m, missionState: 'Active', canGenerate: true, canGenerateDraft: true, canGenerateFinal: false, canSignOffFinal: false,
+      blockers: open.length ? [{ code: 'NOT_REVIEWED', text: `${open.length} AI finding(s) have no effective human review.` }] : [],
       disclosures: [{ code: 'MOCK', text: 'AI results are SYNTHETIC MOCK output, not AI inference.' }], counts }).pipe(delay(60));
   }
   generateReport(m: string, kind: 'DRAFT' | 'FINAL') {
