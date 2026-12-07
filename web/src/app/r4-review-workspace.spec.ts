@@ -117,6 +117,19 @@ describe('R4 Review page', () => {
     c.kb.set(false); key(c, 'n'); expect(c.selDet()).toBe(9);
   });
 
+  it('keyboard never acts from the no-box section or from any form control', () => {
+    frames = group4;
+    const { c } = open();
+    const noBox = document.createElement('app-no-box-review'); const note = document.createElement('textarea'); noBox.appendChild(note);
+    const radio = document.createElement('input'); radio.type = 'radio'; noBox.appendChild(radio);
+    const otherRadio = document.createElement('input'); otherRadio.type = 'radio';
+    key(c, '1', radio); key(c, '1', otherRadio); key(c, 'n', otherRadio);
+    expect(c.decision(c.cur()!, 1)).toBeUndefined();
+    expect(c.selDet()).toBe(0);
+    c.pick(c.cur()!.id, 1, 'CORRECT');
+    key(c, 'Enter', note, true); expect(saved).toEqual([]); // Ctrl+Enter in the no-box note never saves a detection review
+  });
+
   it('all required reviewed: says so and offers Continue to report readiness for the mission', () => {
     frames = () => group4().map(f => ({ ...f, detections: f.detections.map(d => ({ ...d, required: false, myCurrentVersion: 1 })) }));
     const { f, el } = open(); f.detectChanges();

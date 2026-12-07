@@ -121,7 +121,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
               }
               @if (!fr.detections.length) { <p>No detections on this frame. Nothing to decide.</p> }
               @for (d of fr.detections; track d.id) {
-                <fieldset [class.on]="d.id === selDet()"><legend><button type="button" class="rowbtn" (click)="selDet.set(d.id)">{{ d.className }} · {{ d.confidence.toFixed(2) }}</button> <span class="pill info">{{ d.provenance.toUpperCase() }}</span>
+                <fieldset [class.on]="d.id === selDet()" [class.cur]="d.id === sel()"><legend><button type="button" class="rowbtn" (click)="selDet.set(d.id)">{{ d.className }} · {{ d.confidence.toFixed(2) }}</button> <span class="pill info">{{ d.provenance.toUpperCase() }}</span>
                     @if (!vis(d)) { <span class="pill warn">{{ belowTag(d) }}</span> }
                     @if (d.dispute === 'Open') { <span class="pill bad">Disputed</span> } @else if (d.myVerdict) { <span class="pill">Saved: {{ label(d.myVerdict) }}</span> }</legend>
                   <small>{{ d.modelName }} {{ d.modelVersion }}</small>
@@ -161,7 +161,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
     .r3 { margin: 0 0 1rem; } .r3-req { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .3rem 0; } .box.below { border-style: dashed; }
     .split2c { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } } .wf { list-style: none; margin: 0; padding: 0; li { display: grid; padding: .5rem 0 .5rem 1.4rem; border-left: 3px solid var(--ag-border); position: relative; &::before { content: ""; position: absolute; left: -9px; top: .7rem; width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--ag-border); } &.ok { border-color: var(--ag-primary); &::before { background: var(--ag-primary); border-color: var(--ag-primary); } } &.cur::before { border-color: var(--ag-primary); } small { color: var(--ag-muted); } } } .inc { margin: .3rem 0 1rem; padding-left: 1.2rem; } .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 0; figure { margin: 0; font-size: 12px; } @media (max-width: 700px) { grid-template-columns: 1fr; } } .stage { position: relative; } .box { position: absolute; border: 3px solid #c62820; b { position: absolute; top: -1.4em; left: -3px; background: #c62820; color: #fff; font-size: 11px; padding: 0 .3rem; white-space: nowrap; } } .box.sel { border-color: #3ddc57; b { background: #146c3a; } }
     .nav { position: absolute; top: 45%; background: #fff; border: 1px solid var(--ag-border); border-radius: 50%; width: 40px; height: 40px; cursor: pointer; display: grid; place-items: center; &:disabled { opacity: .4; } } .prev { left: 8px; transform: scaleX(-1); } .next { right: 8px; }
-    legend .rowbtn { text-decoration: none; font-weight: 700; } fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .6rem 0; } fieldset.on { border-color: var(--ag-primary); background: #f3faf5; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; } .opt input[type=radio], .opt input[type=checkbox] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--ag-primary); flex: none; } .acts { display: flex; gap: .6rem; } .meta { font-size: 13px; }
+    legend .rowbtn { text-decoration: none; font-weight: 700; } fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .6rem 0; } fieldset.on, fieldset.cur { border-color: var(--ag-primary); background: #f3faf5; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; } .opt input[type=radio], .opt input[type=checkbox] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--ag-primary); flex: none; } .acts { display: flex; gap: .6rem; } .meta { font-size: 13px; }
     .filmhead { margin-bottom: .1rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; margin-top: var(--ag-s-3); .fl { font-size: 13px; font-weight: 650; color: var(--ag-ink-2, #33423a); letter-spacing: 0; } }
     .film { margin-bottom: var(--ag-s-3); display: flex; gap: .65rem; overflow-x: auto; padding: .5rem .25rem .6rem; scroll-snap-type: x proximity; }
     .th { flex: none; width: 118px; scroll-snap-align: start; background: #fff; border: 2px solid var(--ag-line); border-radius: 12px; padding: .35rem; cursor: pointer; display: grid; gap: .3rem; justify-items: start; font: inherit; font-size: 12px; text-align: left; transition: border-color var(--ag-t-fast) ease, box-shadow var(--ag-t-fast) var(--ag-ease-out), transform var(--ag-t-press) var(--ag-ease-out); ag-frame { width: 100%; } .tn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tn b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 50%; background: var(--ag-primary-soft); color: var(--ag-primary-hover); font-size: 11px; } }
@@ -219,10 +219,12 @@ export class Review {
   stepFinding(dir: number) { const x = this.findings()[this.findingPos() + dir]; if (x) this.openDet(x.i, x.id); }
   /** Shortcuts (S4): 1–4 verdict, Ctrl+Enter save, N/P next/previous required. They can be switched off (WCAG 2.1.4). */
   shortcut(e: KeyboardEvent) {
-    const fr = this.cur(); if (!this.kb() || !fr) return;
+    const fr = this.cur(); const t = e.target as HTMLElement;
+    // Never act on the detection review from the no-box section: that is a different, append-only record.
+    if (!this.kb() || !fr || t.closest?.('app-no-box-review')) return;
     if (e.key === 'Enter' && e.ctrlKey) { if (this.ready() && !this.saving()) { this.submit(fr); e.preventDefault(); } return; }
-    const t = e.target as HTMLElement;
-    if (e.altKey || e.ctrlKey || e.metaKey || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t.tagName === 'INPUT' && !/^(radio|checkbox)$/.test((t as HTMLInputElement).type))) return;
+    // Digits and N/P never act from a form control (a focused radio of another finding must not move this one's verdict).
+    if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
     const k = Number(e.key);
     if (k >= 1 && k <= DECISIONS.length && this.sel()) { this.pick(fr.id, this.sel(), DECISIONS[k - 1].v); e.preventDefault(); }
     else if (e.key === 'n' || e.key === 'N') { this.stepRequired(1); e.preventDefault(); }
