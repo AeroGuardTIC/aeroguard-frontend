@@ -4,7 +4,7 @@ import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray }
 import { environment } from '../../environments/environment';
 import { buildReviewQueue } from './review-queue';
 import { slStamp } from './format-time';
-import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel } from './models';
+import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel, OrgUnit } from './models';
 
 /** D33: every API response that carries an AI class name is relabelled once here, so every screen shows the same label. */
 const labelled = <T extends { className: string }>(x: T): T => ({ ...x, className: classLabel(x.className) });
@@ -44,6 +44,8 @@ export abstract class DataApi {
   /** New attempt for the failed/blocked items of a run only. */
   abstract retryFailed(jobId: string): Observable<AnalysisJobDto>;
   abstract createSphi(fullName: string, email: string, unit: string): Observable<CreatedAccountDto>;
+  /** R7: every organization unit (SA only); creation still validates the code on the server. */
+  abstract orgUnits(): Observable<OrgUnit[]>;
   abstract createPhi(fullName: string, email: string): Observable<CreatedAccountDto>;
   abstract promote(uid: string, reason: string): Observable<AccountSummaryDto>;
   /** D49 in-app notifications, account administration (B1A), sharing (S06), analytics (D66) and activity (CR-AUDIT-01). */
@@ -146,6 +148,7 @@ export class HttpDataApi extends DataApi {
   playbackUrl(id: string) { return this.http.post<PlaybackUrlDto>(`${this.b}/media/${id}/playback-url`, {}); }
   retryFailed(id: string) { return this.http.post<AnalysisJobDto>(`${this.b}/ai-jobs/${id}/retry-failed`, {}); }
   createSphi(fullName: string, email: string, organizationUnitCode: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/sphi`, { fullName, email, organizationUnitCode }); }
+  orgUnits() { return this.http.get<OrgUnit[]>(`${this.b}/org-units`); }
   createPhi(fullName: string, email: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/phi`, { fullName, email: email || null }); }
   promote(uid: string, reason: string) { return this.http.post<AccountSummaryDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/promote-to-sphi`, { reason }); }
   /** The server returns only the caller's own rows, re-checked against current mission access. */
