@@ -50,7 +50,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
       <p class="note-box warn" role="note"><ag-icon name="alert" /><span><b>Potential risks found by AI. Not confirmed.</b> Your decision is a judgement of the AI box, not a field confirmation of a breeding site.</span></p>
       <app-state [loading]="f.loading()" [error]="f.error()" [empty]="!f.data()?.length" emptyText="No AI findings to review on this flight yet. Run an analysis first." (retry)="f.retry()">
         <section class="r4-prog" aria-label="Review progress">
-          <p><span><b>Required:</b> @if (recon().state === 'ok' && recon().m !== undefined) { {{ recon().m }} in this mission (server) } @else { {{ requiredHere() }} AI findings on this flight }</span>
+          <p><span><b>Required:</b> @if (recon().state === 'ok' && recon().m !== undefined) { {{ recon().m }} in this mission ({{ api.isMock ? 'MOCK data' : 'server' }}) } @else { {{ requiredHere() }} AI findings on this flight }</span>
             <span><b>Reviewed by you:</b> {{ reviewedDets() }} / {{ totalDets() }} findings <progress [value]="reviewedDets()" [max]="totalDets() || 1" aria-label="Findings reviewed by you"></progress></span>
             @if (noBoxHere() !== undefined) { <span><b>No-box pending:</b> {{ noBoxHere() }}</span> }
             <span><b>Open disputes:</b> {{ disputes() }}</span></p>
@@ -59,16 +59,16 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
               <a class="btn" routerLink="/reports" [queryParams]="missionCode() ? { mission: missionCode() } : {}">Continue: Report readiness ▶</a></p>
           }
           @if (linkMsg()) { <p class="note-box warn" role="status">{{ linkMsg() }}</p> }
-          <details class="kb"><summary>Keyboard shortcuts</summary>
-            <label class="inline"><input type="checkbox" [checked]="kb()" (change)="kb.set($any($event.target).checked)" /> Enable keyboard shortcuts</label>
-            <ul><li><kbd>1</kbd>–<kbd>4</kbd>: Correct / False positive / Wrong class / Unsure for the selected finding</li><li><kbd>Ctrl</kbd>+<kbd>Enter</kbd>: Save review</li><li><kbd>N</kbd> / <kbd>P</kbd>: next / previous required item</li><li><kbd>←</kbd> / <kbd>→</kbd> in the viewer: previous / next frame</li></ul>
-            <small>Letter and number shortcuts do not act while you type in a text field.</small></details>
+          <details class="kb"><summary>Keyboard shortcuts <span class="pill" [class.mute]="!kb()">{{ kb() ? 'On' : 'Off' }}</span></summary>
+            <label class="kb-sw"><input type="checkbox" role="switch" [checked]="kb()" (change)="kb.set($any($event.target).checked)" /> Enable keyboard shortcuts</label>
+            <ul class="kb-list"><li><span><kbd>1</kbd>–<kbd>4</kbd></span> Correct / False positive / Wrong class / Unsure for the selected finding</li><li><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span> Save review</li><li><span><kbd>N</kbd> / <kbd>P</kbd></span> Next / previous required item</li><li><span><kbd>←</kbd> / <kbd>→</kbd></span> Previous / next frame (in the viewer)</li></ul>
+            <small>Shortcuts do not act while you type in a field or work in the no-box section.</small></details>
         </section>
         <div class="kpis">
           <ag-kpi icon="evidence" label="Frames in queue" [value]="frames().length" note="Images and video frames" />
-          <ag-kpi icon="clock" label="Pending" [value]="count('PENDING')" note="Not yet reviewed by you" />
-          <ag-kpi icon="check" label="Reviewed by you" [value]="count('REVIEWED')" note="Saved on the server" />
-          <ag-kpi icon="ai" label="Detections" [value]="totalDets()" note="AI candidates" />
+          <ag-kpi icon="clock" label="Frames pending" [value]="count('PENDING')" note="Not yet reviewed by you" />
+          <ag-kpi icon="check" label="Frames reviewed by you" [value]="count('REVIEWED')" [note]="api.isMock ? 'MOCK session only, not saved to a server' : 'Saved on the server'" />
+          <ag-kpi icon="ai" label="AI findings reviewed" [value]="reviewedDets() + ' / ' + totalDets()" note="AI candidates reviewed by you" />
         </div>
         @if (cur(); as fr) {
           <div class="split2">
@@ -155,7 +155,12 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
       <!-- C-04 4.1: outside the state view, so a flight whose frames all lack AI boxes still shows it. -->
       <app-no-box-review />`,
   styles: `.r4-prog { margin: 0 0 1rem; } .r4-prog > p:first-child { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; margin: 0 0 .5rem; } .r4-prog progress { vertical-align: middle; inline-size: 8rem; }
-    .r4-prog .note-box { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; } .kb { font-size: 13px; } .kb ul { margin: .3rem 0; padding-left: 1.2rem; }
+    .r4-prog .note-box { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; } .kb { font-size: 13px; border: 1px solid var(--ag-border); border-radius: 10px; padding: .35rem .75rem; background: #fff; max-inline-size: 52rem; } .kb summary { cursor: pointer; font-weight: 650; min-height: 32px; display: flex; align-items: center; gap: .5rem; }
+    .kb-sw { display: inline-flex; align-items: center; gap: .6rem; min-height: 36px; font-weight: 600; cursor: pointer; } .kb-sw input { appearance: none; width: 40px; min-height: 0; block-size: 22px; padding: 0; margin: 0; flex: none; position: relative; border-radius: 999px; border: 1px solid var(--ag-border-input); background: #e3e8e5; cursor: pointer; transition: background-color var(--ag-t-fast) ease; }
+    .kb-sw input::before { content: ""; position: absolute; top: 2px; left: 2px; inline-size: 16px; block-size: 16px; border-radius: 50%; background: #fff; border: 1px solid var(--ag-border-input); box-sizing: border-box; transition: translate var(--ag-t-fast) var(--ag-ease-out); } .kb-sw input:checked { background: var(--ag-primary); border-color: var(--ag-primary); } .kb-sw input:checked::before { translate: 18px 0; border-color: #fff; }
+    @media (forced-colors: active) { .kb-sw input:checked { background: Highlight; } }
+    .kb-list { list-style: none; margin: .2rem 0 .4rem; padding: 0; display: grid; gap: .35rem 1.2rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); } .kb-list li { display: flex; gap: .5rem; align-items: baseline; } .kb-list li > span { flex: none; min-inline-size: 6.5rem; }
+    kbd { display: inline-block; min-inline-size: 1.5em; padding: 0 .3rem; border: 1px solid var(--ag-border-input); border-bottom-width: 2px; border-radius: 5px; background: var(--ag-primary-soft); color: var(--ag-primary-hover); font: 600 12px/1.5 ui-monospace, Consolas, monospace; text-align: center; }
     .r4-nav { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; } .grp { border: 1px dashed var(--ag-border); border-radius: 10px; padding: .4rem .6rem; margin: .5rem 0; p { margin: 0 0 .3rem; font-size: 13px; } }
     .hist ul { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .3rem; } .hist li { display: grid; gap: .1rem; font-size: 13px; } .hist li.old { opacity: .75; } .hist small { color: var(--ag-muted); }
     .r3 { margin: 0 0 1rem; } .r3-req { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .3rem 0; } .box.below { border-style: dashed; }
@@ -198,12 +203,16 @@ export class Review {
   windowS = GROUP_WINDOW_MS / 1000;
   reviewedById = (id: number) => (this.allDets().find(d => d.id === id)?.myCurrentVersion ?? 0) > 0;
   kb = signal(true); linkMsg = signal('');
-  private linkTo = signal<string | null>(null);
+  private linkTo = signal<string | null>(null); private startReq = signal(false);
   constructor() {
     this.reconcile();
     // Deep link ?detection=<id> (also when only the query changes on this page): open its frame and select it once the
     // queue has loaded; never hide anything.
-    inject(ActivatedRoute).queryParamMap?.pipe(takeUntilDestroyed()).subscribe(q => this.linkTo.set(q.get('detection')));
+    inject(ActivatedRoute).queryParamMap?.pipe(takeUntilDestroyed()).subscribe(q => {
+      this.linkTo.set(q.get('detection')); this.startReq.set(q.get('start') === 'required' && !q.get('detection'));
+    });
+    // Decision A (Abi, 7 Dec 2026): entering from AI Analysis (?start=required) opens the first outstanding required finding once.
+    effect(() => { if (this.frames().length && this.startReq()) untracked(() => { this.startReq.set(false); this.openFirstOutstanding(); }); });
     effect(() => {
       const fr = this.frames(); const link = this.linkTo(); if (!link || !fr.length) return;
       const id = Number(link);
@@ -216,6 +225,12 @@ export class Review {
     });
   }
   openDet(i: number, id: number) { this.open(i); this.selDet.set(id); }
+  /** The first required finding you have not reviewed yet, else the first required one; selects only, never sets a verdict. */
+  private openFirstOutstanding() {
+    const items = this.frames().flatMap((f, i) => f.detections.filter(d => d.required).map(d => ({ i, d })));
+    const x = items.find(y => !((y.d.myCurrentVersion ?? 0) > 0)) ?? items[0];
+    if (x) this.openDet(x.i, x.d.id);
+  }
   stepFinding(dir: number) { const x = this.findings()[this.findingPos() + dir]; if (x) this.openDet(x.i, x.id); }
   /** Shortcuts (S4): 1–4 verdict, Ctrl+Enter save, N/P next/previous required. They can be switched off (WCAG 2.1.4). */
   shortcut(e: KeyboardEvent) {

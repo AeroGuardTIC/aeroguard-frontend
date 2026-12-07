@@ -71,6 +71,10 @@ describe('R4 Review page', () => {
     expect(el.textContent).toContain('Required: 6 in this mission (server)'); // 5 required boxes + 1 no-box
     expect(el.textContent).toContain('Reviewed by you: 1 / 6 findings');
     expect(el.textContent).toContain('No-box pending: 1');
+    expect(el.textContent).toContain('Saved on the server'); // REAL wording kept (isMock false)
+    expect(el.textContent).toContain('Frames reviewed by you');
+    expect(el.textContent).toContain('AI findings reviewed1 / 6');
+    expect(el.querySelector('.kb-sw input')!.getAttribute('role')).toBe('switch');
     expect(el.textContent).toContain('Finding 1 of 6');
     c.stepFinding(1); expect(c.selDet()).toBe(2);
     c.stepFinding(1); c.stepFinding(1); expect(c.selDet()).toBe(5);
@@ -79,6 +83,18 @@ describe('R4 Review page', () => {
     c.stepRequired(1); expect(c.selDet()).toBe(3); // 2 is reviewed, skipped
     c.stepRequired(-1); expect(c.selDet()).toBe(1);
     c.stepRequired(-1); expect(c.selDet()).toBe(9); // wraps backwards
+  });
+
+  it('Decision A: ?start=required (from AI Analysis) opens the first required finding you have not reviewed; never sets a verdict', () => {
+    frames = () => group4().map(f => ({ ...f, detections: f.detections.map(d =>
+      d.id === 1 ? { ...d, required: true, myCurrentVersion: 1 } : d.id === 2 ? { ...d, required: false, myCurrentVersion: 1 } : d) }));
+    const a = open({ start: 'required' });
+    expect([a.c.idx(), a.c.selDet()]).toEqual([2, 3]); // 1 (yours, still required) and 2 (reviewed) are skipped
+    expect(a.c.dec()).toEqual({}); expect(saved).toEqual([]);
+    TestBed.resetTestingModule();
+    const b = open(); expect([b.c.idx(), b.c.selDet()]).toEqual([0, 0]); // other entries keep the R3 landing
+    TestBed.resetTestingModule();
+    const c = open({ start: 'required', detection: '4' }); expect(c.c.selDet()).toBe(4); // an explicit deep link wins
   });
 
   it('deep link ?detection= opens its frame and selects it; an unknown id shows a notice and hides nothing', () => {

@@ -16,6 +16,8 @@ test.describe('R4 review workspace (MOCK)', () => {
   test('progress, finding navigation, D19a group reviewed one by one, history, shortcuts', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/flights/AG-FLT-036/review');
     await expect(page.getByText('Reviewed by you: 0 / 5 findings')).toBeVisible();
+    await expect(page.getByText('MOCK session only, not saved to a server')).toBeVisible(); // KPI wording in MOCK
+    await expect(page.getByText('Saved on the server')).toHaveCount(0);
     await expect(page.getByText('Finding 1 of 5')).toBeVisible();
     const group = page.getByRole('region', { name: 'Possibly the same object' });
     await expect(group).toContainText('A viewing aid only: review each box separately.');
@@ -38,8 +40,10 @@ test.describe('R4 review workspace (MOCK)', () => {
     await expect(group.getByRole('button').filter({ hasText: 'not reviewed by you' })).toHaveCount(3); // the others still need their own review
 
     // Shortcuts can be switched off.
-    await page.getByText('Keyboard shortcuts', { exact: true }).click();
-    await page.getByLabel('Enable keyboard shortcuts').uncheck();
+    await page.locator('.kb summary').click();
+    await expect(page.getByRole('switch', { name: 'Enable keyboard shortcuts' })).toBeChecked();
+    await page.getByRole('switch', { name: 'Enable keyboard shortcuts' }).uncheck();
+    await expect(page.locator('.kb summary')).toContainText('Off');
     await page.locator('.stage').focus(); await page.keyboard.press('2');
     await expect(page.locator('fieldset').first().getByLabel('False positive')).not.toBeChecked();
     expect(await axeViolations(page)).toEqual([]);
@@ -52,5 +56,19 @@ test.describe('R4 review workspace (MOCK)', () => {
     await go(page, '/flights/AG-FLT-036/review?detection=999');
     await expect(page.getByText("Finding #999 is not in this flight's current review queue")).toBeVisible();
     await expect(page.getByText('Finding 1 of 5')).toBeVisible();
+  });
+
+  test('Decision A: Go to review from AI Analysis opens the first outstanding required finding (1 click), skipping reviewed ones', async ({ page }) => {
+    await login(page, 'PHI'); await go(page, '/flights/AG-FLT-036/analysis');
+    await page.getByRole('link', { name: 'Go to review' }).click();
+    await expect(page.getByText('Finding 1 of 5')).toBeVisible(); // nothing reviewed yet: the first required finding
+    await page.locator('.stage').focus(); await page.keyboard.press('1'); await page.keyboard.press('Control+Enter');
+    await expect(page.getByText('Review saved.')).toBeVisible();
+    await page.goBack(); // in-app history: the MOCK session keeps the saved review
+    await page.getByRole('link', { name: 'Go to review' }).click(); // 1 click
+    await expect(page.getByText('Reviewed by you: 1 / 5 findings')).toBeVisible();
+    await expect(page.getByText('Finding 2 of 5')).toBeVisible(); // finding 1 (already reviewed) skipped
+    await expect(page.locator('fieldset.cur input[type=radio]:checked')).toHaveCount(0); // nothing chosen or saved for it
+    await expect(page.getByText('History (1 version)')).toHaveCount(0);
   });
 });
