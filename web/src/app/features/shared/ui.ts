@@ -113,12 +113,12 @@ export class Panel { title = input.required<string>(); tag = input(''); tone = i
   selector: 'ag-hero',
   imports: [RouterLink],
   template: `@if (subject() || link()) {
-      <div class="bar">@if (subject()) { <p class="subject">{{ subject() }}</p> }@if (link()) { <a class="btn outline" [routerLink]="link()">{{ linkLabel() }}</a> }</div> }`,
+      <div class="bar">@if (subject()) { <p class="subject">{{ subject() }}</p> }@if (link()) { <a class="btn outline" [routerLink]="link()" [queryParams]="linkQuery()">{{ linkLabel() }}</a> }</div> }`,
   styles: `.bar { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; } .bar a { margin-left: auto; }
     .subject { margin: 0; font-weight: 700; font-size: 18px; overflow-wrap: anywhere; min-width: 0; }`,
 })
 export class Hero {
-  title = input.required<string>(); sub = input(''); eyebrow = input(''); tag = input(''); link = input(''); linkLabel = input('');
+  title = input.required<string>(); sub = input(''); eyebrow = input(''); tag = input(''); link = input(''); linkLabel = input(''); linkQuery = input<Record<string, string> | null>(null);
   /** Which record this page shows (flight, mission, file). The only text the header still displays. */
   subject = input('');
 }

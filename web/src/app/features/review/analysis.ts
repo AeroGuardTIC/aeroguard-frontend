@@ -24,7 +24,7 @@ export function selectionError(mode: 'ALL' | 'SINGLE' | 'SELECTED', ids: string[
   selector: 'app-analysis',
   imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, RouterLink, DisplayFilterBar],
   template: `
-    <ag-hero [subject]="'Flight ' + code" eyebrow="Manual AI · Controlled inference" [title]="'AI analysis · ' + code" sub="Analysis starts only when an authorized editor chooses records. Every result keeps its source and model provenance." tag="Manual start only" [link]="'/flights/' + code + '/review'" linkLabel="Go to review" />
+    <ag-hero [subject]="'Flight ' + code" eyebrow="Manual AI · Controlled inference" [title]="'AI analysis · ' + code" sub="Analysis starts only when an authorized editor chooses records. Every result keeps its source and model provenance." tag="Manual start only" [link]="'/flights/' + code + '/review'" linkLabel="Go to review" [linkQuery]="{ start: 'required' }" />
     <ag-mock text="Jobs and detections are synthetic. A mock detection is never real AI evidence." />
     <app-state [loading]="j.loading()" [error]="j.error()" (retry)="j.retry()">
       <div class="kpis">

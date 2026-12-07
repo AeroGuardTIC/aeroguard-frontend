@@ -1,14 +1,16 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
 import { DisplayFilter, DisplayFilterBar, isVisible } from '../../core/display-filter';
 import { Decision, GpsState, ReviewDetection, ReviewFrame } from '../../core/models';
-import { effectiveVerdict, requiredCount } from '../../core/review-queue';
+import { GROUP_WINDOW_MS, effectiveVerdict, findingList, groupOf, requiredCount } from '../../core/review-queue';
 import { fmtMs } from '../evidence/gallery';
 import { FrameImg } from '../evidence/frame-img';
 import { StateView } from '../shared/state';
+import { Time } from '../shared/time';
 import { Tip } from '../shared/tip';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { boxStyle } from './analysis';
@@ -40,17 +42,33 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
  */
 @Component({
   selector: 'app-review',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink, Tip, NoBoxReview, DisplayFilterBar],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink, Tip, NoBoxReview, DisplayFilterBar, Time],
+  host: { '(document:keydown)': 'shortcut($event)' },
   template: `
     <ag-hero [subject]="'Flight ' + code" eyebrow="Human verification · Flight-scoped" title="Review candidate evidence" sub="Compare the source frame with the AI annotation, then record a reviewer decision for every detection." [tag]="'Flight ' + code" />
       <ag-mock text="Decisions are kept in this tab only. They are NOT saved to any server and are lost on reload." />
       <p class="note-box warn" role="note"><ag-icon name="alert" /><span><b>Potential risks found by AI. Not confirmed.</b> Your decision is a judgement of the AI box, not a field confirmation of a breeding site.</span></p>
       <app-state [loading]="f.loading()" [error]="f.error()" [empty]="!f.data()?.length" emptyText="No AI findings to review on this flight yet. Run an analysis first." (retry)="f.retry()">
+        <section class="r4-prog" aria-label="Review progress">
+          <p><span><b>Required:</b> @if (recon().state === 'ok' && recon().m !== undefined) { {{ recon().m }} in this mission ({{ api.isMock ? 'MOCK data' : 'server' }}) } @else { {{ requiredHere() }} AI findings on this flight }</span>
+            <span><b>Reviewed by you:</b> {{ reviewedDets() }} / {{ totalDets() }} findings <progress [value]="reviewedDets()" [max]="totalDets() || 1" aria-label="Findings reviewed by you"></progress></span>
+            @if (noBoxHere() !== undefined) { <span><b>No-box pending:</b> {{ noBoxHere() }}</span> }
+            <span><b>Open disputes:</b> {{ disputes() }}</span></p>
+          @if (frames().length && !requiredHere()) {
+            <p class="note-box ok" role="status"><span>All required AI findings on this flight are reviewed.@if (noBoxHere()) { {{ noBoxHere() }} image(s)/frame(s) without AI boxes still need a decision (below). }</span>
+              <a class="btn" routerLink="/reports" [queryParams]="missionCode() ? { mission: missionCode() } : {}">Continue: Report readiness ▶</a></p>
+          }
+          @if (linkMsg()) { <p class="note-box warn" role="status">{{ linkMsg() }}</p> }
+          <details class="kb"><summary>Keyboard shortcuts <span class="pill" [class.mute]="!kb()">{{ kb() ? 'On' : 'Off' }}</span></summary>
+            <label class="kb-sw"><input type="checkbox" role="switch" [checked]="kb()" (change)="kb.set($any($event.target).checked)" /> Enable keyboard shortcuts</label>
+            <ul class="kb-list"><li><span><kbd>1</kbd>–<kbd>4</kbd></span> Correct / False positive / Wrong class / Unsure for the selected finding</li><li><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span> Save review</li><li><span><kbd>N</kbd> / <kbd>P</kbd></span> Next / previous required item</li><li><span><kbd>←</kbd> / <kbd>→</kbd></span> Previous / next frame (in the viewer)</li></ul>
+            <small>Shortcuts do not act while you type in a field or work in the no-box section.</small></details>
+        </section>
         <div class="kpis">
           <ag-kpi icon="evidence" label="Frames in queue" [value]="frames().length" note="Images and video frames" />
-          <ag-kpi icon="clock" label="Pending" [value]="count('PENDING')" note="Not yet reviewed by you" />
-          <ag-kpi icon="check" label="Reviewed by you" [value]="count('REVIEWED')" note="Saved on the server" />
-          <ag-kpi icon="ai" label="Detections" [value]="totalDets()" note="AI candidates" />
+          <ag-kpi icon="clock" label="Frames pending" [value]="count('PENDING')" note="Not yet reviewed by you" />
+          <ag-kpi icon="check" label="Frames reviewed by you" [value]="count('REVIEWED')" [note]="api.isMock ? 'MOCK session only, not saved to a server' : 'Saved on the server'" />
+          <ag-kpi icon="ai" label="AI findings reviewed" [value]="reviewedDets() + ' / ' + totalDets()" note="AI candidates reviewed by you" />
         </div>
         @if (cur(); as fr) {
           <div class="split2">
@@ -86,15 +104,31 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
                 }
                 <p class="r3-req"><span><b>{{ requiredHere() }}</b> AI {{ requiredHere() === 1 ? 'box needs' : 'boxes need' }} review on this flight ({{ hiddenRequired() }} below your display minimum).
                   @if (recon().state === 'ok' && recon().m !== undefined) { Mission total: <b>{{ recon().m }}</b> items need review (server, incl. images/frames without AI boxes). }</span>
+                  <button class="btn outline" type="button" (click)="stepRequired(-1)" [disabled]="!requiredHere()">◀ Previous required</button>
                   <button class="btn" type="button" (click)="nextRequired()" [disabled]="!requiredHere()">Review next required item ▶</button></p>
                 @if (otherFlights().length) { <p class="r3-req">Other flights with required items: @for (o of otherFlights(); track o.code) { <a [routerLink]="['/flights', o.code, 'review']">{{ o.code }} ({{ o.required }})</a> } </p> }
               </section>
+              @if (findings().length) {
+                <p class="r4-nav"><button class="btn outline" type="button" (click)="stepFinding(-1)" [disabled]="findingPos() <= 0">◀ Previous finding</button>
+                  <span aria-live="polite">Finding <b>{{ findingPos() + 1 }}</b> of {{ findings().length }}</span>
+                  <button class="btn outline" type="button" (click)="stepFinding(1)" [disabled]="findingPos() >= findings().length - 1">Next finding ▶</button></p>
+              }
+              @if (group().length) {
+                <section class="grp" aria-label="Possibly the same object">
+                  <p><b>Possibly the same object</b> · {{ group().length }} boxes of the same class within {{ windowS }} s in this video. A viewing aid only: review each box separately.</p>
+                  <div class="chips">@for (g of group(); track g.id) { <button class="chipbtn" type="button" [attr.aria-pressed]="g.id === sel()" (click)="openDet(g.i, g.id)">{{ fmt(g.ms) }} · {{ g.confidence.toFixed(2) }} · {{ reviewedById(g.id) ? 'reviewed by you' : 'not reviewed by you' }}</button> }</div>
+                </section>
+              }
               @if (!fr.detections.length) { <p>No detections on this frame. Nothing to decide.</p> }
               @for (d of fr.detections; track d.id) {
-                <fieldset [class.on]="d.id === selDet()"><legend><button type="button" class="rowbtn" (click)="selDet.set(d.id)">{{ d.className }} · {{ d.confidence.toFixed(2) }}</button> <span class="pill info">{{ d.provenance.toUpperCase() }}</span>
+                <fieldset [class.on]="d.id === selDet()" [class.cur]="d.id === sel()"><legend><button type="button" class="rowbtn" (click)="selDet.set(d.id)">{{ d.className }} · {{ d.confidence.toFixed(2) }}</button> <span class="pill info">{{ d.provenance.toUpperCase() }}</span>
                     @if (!vis(d)) { <span class="pill warn">{{ belowTag(d) }}</span> }
                     @if (d.dispute === 'Open') { <span class="pill bad">Disputed</span> } @else if (d.myVerdict) { <span class="pill">Saved: {{ label(d.myVerdict) }}</span> }</legend>
                   <small>{{ d.modelName }} {{ d.modelVersion }}</small>
+                  @if (d.history?.length) {
+                    <details class="hist"><summary>History ({{ d.history!.length }} {{ d.history!.length === 1 ? 'version' : 'versions' }})</summary>
+                      <ul>@for (v of d.history!; track v.reviewerPublicUid + v.versionNo) { <li [class.old]="!v.isCurrent"><b>{{ v.isMine ? 'You' : v.reviewerPublicUid }} · v{{ v.versionNo }} · {{ label(v.verdict) }}</b> <small><ag-time [utc]="v.createdAtUtc" />{{ v.isCurrent ? ' · current' : ' · earlier' }}</small>@if (v.comment) { <span>{{ v.comment }}</span> }</li> }</ul></details>
+                  }
                   @for (o of decisions; track o.v) { <label class="opt"><input type="radio" [name]="'d' + d.id" [checked]="decision(fr, d.id) === o.v" (change)="pick(fr.id, d.id, o.v)" /> {{ o.label }}</label> }
                 </fieldset> }
               <label for="note">Reviewer note {{ needsNote(fr) ? '(required for Wrong class: name the class)' : '(optional)' }}</label>
@@ -120,10 +154,19 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
       </app-state>
       <!-- C-04 4.1: outside the state view, so a flight whose frames all lack AI boxes still shows it. -->
       <app-no-box-review />`,
-  styles: `.r3 { margin: 0 0 1rem; } .r3-req { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .3rem 0; } .box.below { border-style: dashed; }
+  styles: `.r4-prog { margin: 0 0 1rem; } .r4-prog > p:first-child { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; margin: 0 0 .5rem; } .r4-prog progress { vertical-align: middle; inline-size: 8rem; }
+    .r4-prog .note-box { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; } .kb { font-size: 13px; border: 1px solid var(--ag-border); border-radius: 10px; padding: .35rem .75rem; background: #fff; max-inline-size: 52rem; } .kb summary { cursor: pointer; font-weight: 650; padding: .25rem 0; } .kb summary .pill { margin-left: .4rem; vertical-align: middle; }
+    .kb-sw { display: inline-flex; align-items: center; gap: .6rem; min-height: 36px; font-weight: 600; cursor: pointer; } .kb-sw input { appearance: none; width: 40px; min-height: 0; block-size: 22px; padding: 0; margin: 0; flex: none; position: relative; border-radius: 999px; border: 1px solid var(--ag-border-input); background: #e3e8e5; cursor: pointer; transition: background-color var(--ag-t-fast) ease; }
+    .kb-sw input::before { content: ""; position: absolute; top: 2px; left: 2px; inline-size: 16px; block-size: 16px; border-radius: 50%; background: #fff; border: 1px solid var(--ag-border-input); box-sizing: border-box; transition: translate var(--ag-t-fast) var(--ag-ease-out); } .kb-sw input:checked { background: var(--ag-primary); border-color: var(--ag-primary); } .kb-sw input:checked::before { translate: 18px 0; border-color: #fff; }
+    @media (forced-colors: active) { .kb-sw input:checked { background: Highlight; } }
+    .kb-list { list-style: none; margin: .2rem 0 .4rem; padding: 0; display: grid; gap: .35rem 1.2rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); } .kb-list li { display: flex; gap: .5rem; align-items: baseline; } .kb-list li > span { flex: none; min-inline-size: 6.5rem; }
+    kbd { display: inline-block; min-inline-size: 1.5em; padding: 0 .3rem; border: 1px solid var(--ag-border-input); border-bottom-width: 2px; border-radius: 5px; background: var(--ag-primary-soft); color: var(--ag-primary-hover); font: 600 12px/1.5 ui-monospace, Consolas, monospace; text-align: center; }
+    .r4-nav { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; } .grp { border: 1px dashed var(--ag-border); border-radius: 10px; padding: .4rem .6rem; margin: .5rem 0; p { margin: 0 0 .3rem; font-size: 13px; } }
+    .hist ul { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .3rem; } .hist li { display: grid; gap: .1rem; font-size: 13px; } .hist li.old { opacity: .75; } .hist small { color: var(--ag-muted); }
+    .r3 { margin: 0 0 1rem; } .r3-req { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .3rem 0; } .box.below { border-style: dashed; }
     .split2c { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } } .wf { list-style: none; margin: 0; padding: 0; li { display: grid; padding: .5rem 0 .5rem 1.4rem; border-left: 3px solid var(--ag-border); position: relative; &::before { content: ""; position: absolute; left: -9px; top: .7rem; width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--ag-border); } &.ok { border-color: var(--ag-primary); &::before { background: var(--ag-primary); border-color: var(--ag-primary); } } &.cur::before { border-color: var(--ag-primary); } small { color: var(--ag-muted); } } } .inc { margin: .3rem 0 1rem; padding-left: 1.2rem; } .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 0; figure { margin: 0; font-size: 12px; } @media (max-width: 700px) { grid-template-columns: 1fr; } } .stage { position: relative; } .box { position: absolute; border: 3px solid #c62820; b { position: absolute; top: -1.4em; left: -3px; background: #c62820; color: #fff; font-size: 11px; padding: 0 .3rem; white-space: nowrap; } } .box.sel { border-color: #3ddc57; b { background: #146c3a; } }
     .nav { position: absolute; top: 45%; background: #fff; border: 1px solid var(--ag-border); border-radius: 50%; width: 40px; height: 40px; cursor: pointer; display: grid; place-items: center; &:disabled { opacity: .4; } } .prev { left: 8px; transform: scaleX(-1); } .next { right: 8px; }
-    legend .rowbtn { text-decoration: none; font-weight: 700; } fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .6rem 0; } fieldset.on { border-color: var(--ag-primary); background: #f3faf5; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; } .opt input[type=radio], .opt input[type=checkbox] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--ag-primary); flex: none; } .acts { display: flex; gap: .6rem; } .meta { font-size: 13px; }
+    legend .rowbtn { text-decoration: none; font-weight: 700; } fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .6rem 0; } fieldset.on, fieldset.cur { border-color: var(--ag-primary); background: #f3faf5; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; } .opt input[type=radio], .opt input[type=checkbox] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--ag-primary); flex: none; } .acts { display: flex; gap: .6rem; } .meta { font-size: 13px; }
     .filmhead { margin-bottom: .1rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; margin-top: var(--ag-s-3); .fl { font-size: 13px; font-weight: 650; color: var(--ag-ink-2, #33423a); letter-spacing: 0; } }
     .film { margin-bottom: var(--ag-s-3); display: flex; gap: .65rem; overflow-x: auto; padding: .5rem .25rem .6rem; scroll-snap-type: x proximity; }
     .th { flex: none; width: 118px; scroll-snap-align: start; background: #fff; border: 2px solid var(--ag-line); border-radius: 12px; padding: .35rem; cursor: pointer; display: grid; gap: .3rem; justify-items: start; font: inherit; font-size: 12px; text-align: left; transition: border-color var(--ag-t-fast) ease, box-shadow var(--ag-t-fast) var(--ag-ease-out), transform var(--ag-t-press) var(--ag-ease-out); ag-frame { width: 100%; } .tn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tn b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 50%; background: var(--ag-primary-soft); color: var(--ag-primary-hover); font-size: 11px; } }
@@ -148,7 +191,60 @@ export class Review {
   requiredHere = computed(() => this.allDets().filter(d => d.required).length);
   hiddenRequired = computed(() => this.allDets().filter(d => d.required && !this.vis(d)).length);
   otherFlights = computed(() => (this.recon().flights ?? []).filter(o => o.code !== this.code && o.required > 0));
-  constructor() { this.reconcile(); }
+  /** R4: progress, finding navigation, D19a group, deep link and shortcuts; all from the queue already loaded. */
+  missionCode = signal('');
+  noBoxHere = computed(() => this.recon().flights?.find(o => o.code === this.code)?.noBoxPending);
+  reviewedDets = computed(() => this.allDets().filter(d => (d.myCurrentVersion ?? 0) > 0).length);
+  findings = computed(() => findingList(this.frames()));
+  /** The finding R4 navigation and shortcuts act on: the selected one, else the frame's first (R3 keeps selDet 0 at start). */
+  sel = computed(() => (this.cur()?.detections.some(d => d.id === this.selDet()) ? this.selDet() : this.cur()?.detections[0]?.id ?? 0));
+  findingPos = computed(() => this.findings().findIndex(x => x.i === this.idx() && x.id === this.sel()));
+  group = computed(() => groupOf(this.frames(), this.idx(), this.sel()));
+  windowS = GROUP_WINDOW_MS / 1000;
+  reviewedById = (id: number) => (this.allDets().find(d => d.id === id)?.myCurrentVersion ?? 0) > 0;
+  kb = signal(true); linkMsg = signal('');
+  private linkTo = signal<string | null>(null); private startReq = signal(false);
+  constructor() {
+    this.reconcile();
+    // Deep link ?detection=<id> (also when only the query changes on this page): open its frame and select it once the
+    // queue has loaded; never hide anything.
+    inject(ActivatedRoute).queryParamMap?.pipe(takeUntilDestroyed()).subscribe(q => {
+      this.linkTo.set(q.get('detection')); this.startReq.set(q.get('start') === 'required' && !q.get('detection'));
+    });
+    // Decision A (Abi, 7 Dec 2026): entering from AI Analysis (?start=required) opens the first outstanding required finding once.
+    effect(() => { if (this.frames().length && this.startReq()) untracked(() => { this.startReq.set(false); this.openFirstOutstanding(); }); });
+    effect(() => {
+      const fr = this.frames(); const link = this.linkTo(); if (!link || !fr.length) return;
+      const id = Number(link);
+      untracked(() => {
+        this.linkTo.set(null); this.linkMsg.set('');
+        const i = fr.findIndex(f => f.detections.some(d => d.id === id));
+        if (i < 0) { this.open(0); this.linkMsg.set(`Finding #${id} is not in this flight's current review queue. Showing the queue from the start.`); return; }
+        this.openDet(i, id);
+      });
+    });
+  }
+  openDet(i: number, id: number) { this.open(i); this.selDet.set(id); }
+  /** The first required finding you have not reviewed yet, else the first required one; selects only, never sets a verdict. */
+  private openFirstOutstanding() {
+    const items = this.frames().flatMap((f, i) => f.detections.filter(d => d.required).map(d => ({ i, d })));
+    const x = items.find(y => !((y.d.myCurrentVersion ?? 0) > 0)) ?? items[0];
+    if (x) this.openDet(x.i, x.d.id);
+  }
+  stepFinding(dir: number) { const x = this.findings()[this.findingPos() + dir]; if (x) this.openDet(x.i, x.id); }
+  /** Shortcuts (S4): 1–4 verdict, Ctrl+Enter save, N/P next/previous required. They can be switched off (WCAG 2.1.4). */
+  shortcut(e: KeyboardEvent) {
+    const fr = this.cur(); const t = e.target as HTMLElement;
+    // Never act on the detection review from the no-box section: that is a different, append-only record.
+    if (!this.kb() || !fr || t.closest?.('app-no-box-review')) return;
+    if (e.key === 'Enter' && e.ctrlKey) { if (this.ready() && !this.saving()) { this.submit(fr); e.preventDefault(); } return; }
+    // Digits and N/P never act from a form control (a focused radio of another finding must not move this one's verdict).
+    if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    const k = Number(e.key);
+    if (k >= 1 && k <= DECISIONS.length && this.sel()) { this.pick(fr.id, this.sel(), DECISIONS[k - 1].v); e.preventDefault(); }
+    else if (e.key === 'n' || e.key === 'N') { this.stepRequired(1); e.preventDefault(); }
+    else if (e.key === 'p' || e.key === 'P') { this.stepRequired(-1); e.preventDefault(); }
+  }
 
   /**
    * R3 / D1.1 (a): readiness M is mission-wide, so the page counts the required items of every flight of the mission
@@ -158,11 +254,11 @@ export class Review {
   reconcile() {
     this.api.jobs(this.code).pipe(
       switchMap(jobs => {
-        const mission = jobs[0]?.missionCode;
+        const mission = jobs[0]?.missionCode; this.missionCode.set(mission ?? '');
         if (!mission) return of<Recon>({ state: 'ok', flights: [] });
         return forkJoin([this.api.reportReadiness(mission), this.api.flights(mission)]).pipe(switchMap(([r, flights]) =>
           (flights.length ? forkJoin(flights.map(x => forkJoin([this.api.reviewFrames(x.code), this.api.noBoxSources(x.code)])
-            .pipe(map(([fr, nb]) => ({ code: x.code, required: requiredCount(fr, nb) }))))) : of([])).pipe(map(per => {
+            .pipe(map(([fr, nb]) => ({ code: x.code, required: requiredCount(fr, nb), noBoxPending: nb.filter(s => s.effective === null).length }))))) : of([])).pipe(map(per => {
             const c = r.counts;
             const m = c.detectionsNotReviewed + c.detectionsUnsure + c.openDisputes + (c.noBoxNotReviewed ?? 0) + (c.noBoxUnresolved ?? 0);
             const client = per.reduce((a, p) => a + p.required, 0);
@@ -174,12 +270,14 @@ export class Review {
   }
 
   /** Walks every required detection of the flight in queue order (source, then detection), hidden ones included. */
-  nextRequired() {
+  nextRequired() { this.stepRequired(1); }
+  /** R4: forward or backward through the required items, wrapping around; from a non-required item it starts at the nearest. */
+  stepRequired(dir: 1 | -1) {
     const items = this.frames().flatMap((f, i) => f.detections.filter(d => d.required).map(d => ({ i, id: d.id })));
     if (!items.length) return;
     const at = items.findIndex(x => x.i === this.idx() && x.id === this.selDet());
-    const next = items[(at + 1) % items.length];
-    this.open(next.i); this.selDet.set(next.id);
+    const next = items[at < 0 ? (dir > 0 ? 0 : items.length - 1) : (at + dir + items.length) % items.length];
+    this.openDet(next.i, next.id);
   }
   frames = computed(() => this.f.data() ?? []);
   idx = signal(0); view = signal<'annotated' | 'original' | 'compare'>('annotated'); filter = signal<'' | FrameStatus>(''); selDet = signal(0);
@@ -227,7 +325,7 @@ export class Review {
         const byId = new Map(saved.map(r => [r.detectionId, r]));
         this.f.data.update(list => (list ?? []).map(f => f.id !== fr.id ? f : { ...f, detections: f.detections.map(d => {
           const r = byId.get(d.id); if (!r) return d;
-          return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? d.myVerdict, dispute: r.dispute?.state ?? null, required: effectiveVerdict(r) === null };
+          return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? d.myVerdict, dispute: r.dispute?.state ?? null, required: effectiveVerdict(r) === null, history: r.versions };
         }) }));
         this.dec.update(m => { const { [fr.id]: _, ...rest } = m; return rest; });
         this.notes.update(m => ({ ...m, [fr.id]: '' }));
@@ -238,11 +336,11 @@ export class Review {
       },
       error: e => {
         this.saving.set(false); this.ok.set(false);
-        this.msg.set(e?.status === 409 ? 'Your review changed elsewhere. The queue was reloaded; check it and save again.' : problemText(e));
+        this.msg.set(e?.status === 409 ? 'Your review changed elsewhere. The queue was reloaded with the newer version (see History); check it and save again.' : problemText(e));
         if (e?.status === 409) this.f.retry();
       },
     });
   }
 }
 
-interface Recon { state: 'loading' | 'ok' | 'mismatch' | 'unavailable'; m?: number; client?: number; flights?: { code: string; required: number }[] }
+interface Recon { state: 'loading' | 'ok' | 'mismatch' | 'unavailable'; m?: number; client?: number; flights?: { code: string; required: number; noBoxPending?: number }[] }

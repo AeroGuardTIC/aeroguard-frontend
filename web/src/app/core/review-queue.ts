@@ -16,6 +16,27 @@ export function requiredCount(frames: ReviewFrame[], noBox: SourceReviewsDto[]):
   return frames.reduce((a, f) => a + f.detections.filter(d => d.required).length, 0) + noBox.filter(s => s.effective === null).length;
 }
 
+/** R4: every detection of the flight in queue order (source, then detection), as "Finding X of Y" counts them. */
+export function findingList(frames: ReviewFrame[]): { i: number; id: number }[] {
+  return frames.flatMap((f, i) => f.detections.map(d => ({ i, id: d.id })));
+}
+
+/** shortcut: fixed heuristic window for D19a grouping (no approved value); replace with DH12 track ids after D-8. */
+export const GROUP_WINDOW_MS = 2000;
+
+/**
+ * R4 / D19a (I-7.3): presentation-only group = same class, same source video, within GROUP_WINDOW_MS of the given
+ * detection. "Possibly the same object" only: every member is still reviewed individually; there is no group verdict.
+ * Returns the members (including the detection itself) in queue order, or [] when it has no partner.
+ */
+export function groupOf(frames: ReviewFrame[], frameIdx: number, detId: number): { i: number; id: number; ms: number; confidence: number }[] {
+  const f = frames[frameIdx]; const d = f?.detections.find(x => x.id === detId);
+  if (!f || !d || f.kind === 'image' || !f.videoId) return [];
+  const members = frames.flatMap((g, i) => g.videoId !== f.videoId || Math.abs(g.timestampMs - f.timestampMs) > GROUP_WINDOW_MS ? []
+    : g.detections.filter(x => x.className === d.className).map(x => ({ i, id: x.id, ms: g.timestampMs, confidence: x.confidence })));
+  return members.length > 1 ? members : [];
+}
+
 const clock = (ms: number) => {
   const s = Math.floor(ms / 1000);
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -46,7 +67,7 @@ export function buildReviewQueue(media: MediaDto[], jobs: AnalysisJobDto[], dete
       const video = fr ? byMedia.get(fr.mediaId) : undefined;
       const image = d.sourceMediaId ? byMedia.get(d.sourceMediaId) : undefined;
       g = {
-        id: key, kind: fr ? 'frame' : 'image', timestampMs: fr?.timestampMs ?? 0, gps: 'ABSENT', detections: [],
+        id: key, kind: fr ? 'frame' : 'image', videoId: fr?.mediaId, timestampMs: fr?.timestampMs ?? 0, gps: 'ABSENT', detections: [],
         name: fr ? `${video?.originalFileName ?? 'Video'} · ${clock(fr.timestampMs)}` : image?.originalFileName ?? 'Image',
         // Video frames first (by file, then time), then still images by name.
         sortKey: fr ? `0|${video?.originalFileName ?? ''}|${String(fr.frameIndex).padStart(6, '0')}` : `1|${image?.originalFileName ?? key}`,
@@ -59,6 +80,7 @@ export function buildReviewQueue(media: MediaDto[], jobs: AnalysisJobDto[], dete
       id: d.id, className: d.className, confidence: d.confidence, xMin: d.xMin, yMin: d.yMin, xMax: d.xMax, yMax: d.yMax,
       imageWidth: d.imageWidth, imageHeight: d.imageHeight, provenance: d.provenance, modelName: d.modelName ?? '', modelVersion: d.modelVersion ?? '',
       myCurrentVersion: r?.myCurrentVersion ?? 0, myVerdict: mine?.verdict ?? null, dispute: r?.dispute?.state ?? null, required: effectiveVerdict(r) === null,
+      history: r?.versions ?? [],
     });
   }
   return [...groups.values()].sort((a, b) => ((a.sortKey ?? '') < (b.sortKey ?? '') ? -1 : (a.sortKey ?? '') > (b.sortKey ?? '') ? 1 : 0));
