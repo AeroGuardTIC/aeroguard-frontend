@@ -108,6 +108,8 @@ export interface AnalyticsDto { missionCode: string; findings: number; reviewed:
 /** CR-AUDIT-01 redacted mission activity row. */
 export interface ActivityRow { occurredAtUtc: string; action: string; actorUid: string; flightCode: string | null; summary: string | null }
 export interface ShareCandidate { uid: string; name: string }
+/** R7: an organization unit offered to the Super Admin's Create SPHI form (GET /api/v1/org-units, SA only). */
+export interface OrgUnit { code: string; name: string }
 
 // ---- S09 human review (backend ReviewController) ----
 export interface ReviewVersionDto { reviewerPublicUid: string; versionNo: number; verdict: Verdict; comment: string | null; createdAtUtc: string; isCurrent: boolean; isMine: boolean }
