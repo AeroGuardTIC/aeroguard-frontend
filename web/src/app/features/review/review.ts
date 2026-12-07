@@ -1,8 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
-import { Decision, GpsState, ReviewFrame } from '../../core/models';
+import { DisplayFilter, DisplayFilterBar, isVisible } from '../../core/display-filter';
+import { Decision, GpsState, ReviewDetection, ReviewFrame } from '../../core/models';
+import { effectiveVerdict, requiredCount } from '../../core/review-queue';
 import { fmtMs } from '../evidence/gallery';
 import { FrameImg } from '../evidence/frame-img';
 import { StateView } from '../shared/state';
@@ -37,7 +40,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
  */
 @Component({
   selector: 'app-review',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink, Tip, NoBoxReview],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink, Tip, NoBoxReview, DisplayFilterBar],
   template: `
     <ag-hero [subject]="'Flight ' + code" eyebrow="Human verification · Flight-scoped" title="Review candidate evidence" sub="Compare the source frame with the AI annotation, then record a reviewer decision for every detection." [tag]="'Flight ' + code" />
       <ag-mock text="Decisions are kept in this tab only. They are NOT saved to any server and are lost on reload." />
@@ -60,11 +63,11 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
                 @if (!queue().length) { <p class="muted-note">No frames match this filter.</p> }</div>
               @if (view() === 'compare') {
                 <div class="pair"><figure><figcaption>Original source (immutable)</figcaption><ag-frame [frameId]="fr.id" [source]="fr.kind ?? 'frame'" [ratio]="ratio(fr)" [alt]="'Original ' + fr.name" /></figure>
-                  <figure><figcaption>AI boxes (derived view)</figcaption><ag-frame [frameId]="fr.id" [source]="fr.kind ?? 'frame'" [ratio]="ratio(fr)" [alt]="'Annotated ' + fr.name">@for (d of fr.detections; track d.id) { <span class="box" [style.left.%]="box(d).left" [style.top.%]="box(d).top" [style.width.%]="box(d).width" [style.height.%]="box(d).height"><b>{{ d.className }} {{ d.confidence.toFixed(2) }}</b></span> }</ag-frame></figure></div>
+                  <figure><figcaption>AI boxes (derived view)</figcaption><ag-frame [frameId]="fr.id" [source]="fr.kind ?? 'frame'" [ratio]="ratio(fr)" [alt]="'Annotated ' + fr.name">@for (d of boxesOf(fr); track d.id) { <span class="box" [class.below]="!vis(d)" [style.left.%]="box(d).left" [style.top.%]="box(d).top" [style.width.%]="box(d).width" [style.height.%]="box(d).height"><b>{{ d.className }} {{ d.confidence.toFixed(2) }}{{ vis(d) ? '' : ' · ' + belowTag(d) }}</b></span> }</ag-frame></figure></div>
               } @else {
               <div class="stage" tabindex="0" aria-label="Current frame">
                 <ag-frame [frameId]="fr.id" [source]="fr.kind ?? 'frame'" [ratio]="ratio(fr)" [alt]="'Frame ' + fr.name">
-                  @if (view() === 'annotated') { @for (d of fr.detections; track d.id) { <span class="box" [class.sel]="d.id === selDet()" [style.left.%]="box(d).left" [style.top.%]="box(d).top" [style.width.%]="box(d).width" [style.height.%]="box(d).height"><b>{{ d.className }} {{ d.confidence.toFixed(2) }}</b></span> } }
+                  @if (view() === 'annotated') { @for (d of boxesOf(fr); track d.id) { <span class="box" [class.sel]="d.id === selDet()" [class.below]="!vis(d)" [style.left.%]="box(d).left" [style.top.%]="box(d).top" [style.width.%]="box(d).width" [style.height.%]="box(d).height"><b>{{ d.className }} {{ d.confidence.toFixed(2) }}{{ vis(d) ? '' : ' · ' + belowTag(d) }}</b></span> } }
                 </ag-frame>
                 <button class="nav prev" type="button" aria-label="Previous frame" [disabled]="idx() === 0" (click)="go(-1)"><ag-icon name="arrow" /></button>
                 <button class="nav next" type="button" aria-label="Next frame" [disabled]="idx() === frames().length - 1" (click)="go(1)"><ag-icon name="arrow" /></button>
@@ -74,9 +77,22 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
               <p class="meta">@if (mock(fr)) { <span class="pill info">SYNTHETIC DEMONSTRATION · MOCK</span> } <span [class]="'pill ' + gps(fr.gps).tone">{{ gps(fr.gps).text }}</span>@if (fr.kind !== 'image') { t = {{ fmt(fr.timestampMs) }} }</p>
             </ag-panel>
             <ag-panel title="AI detections" [tag]="fr.detections.length + (fr.detections.length === 1 ? ' candidate' : ' candidates')" tone="blue">
+              <section class="r3" aria-label="Display filter and required reviews">
+                <ag-display-filter [hidden]="hiddenHere()" />
+                @switch (recon().state) {
+                  @case ('loading') { <p class="note-box" role="status">Checking the required-review count with the server. All boxes are shown until it matches.</p> }
+                  @case ('unavailable') { <p class="note-box warn" role="status">The server's required-review count could not be loaded, so all required items are shown.</p> }
+                  @case ('mismatch') { <p class="note-box warn" role="status">Counts are updating — showing all required items. (Server: {{ recon().m }} required in this mission; this page counted {{ recon().client }}.)</p> }
+                }
+                <p class="r3-req"><span><b>{{ requiredHere() }}</b> AI {{ requiredHere() === 1 ? 'box needs' : 'boxes need' }} review on this flight ({{ hiddenRequired() }} below your display minimum).
+                  @if (recon().state === 'ok' && recon().m !== undefined) { Mission total: <b>{{ recon().m }}</b> items need review (server, incl. images/frames without AI boxes). }</span>
+                  <button class="btn" type="button" (click)="nextRequired()" [disabled]="!requiredHere()">Review next required item ▶</button></p>
+                @if (otherFlights().length) { <p class="r3-req">Other flights with required items: @for (o of otherFlights(); track o.code) { <a [routerLink]="['/flights', o.code, 'review']">{{ o.code }} ({{ o.required }})</a> } </p> }
+              </section>
               @if (!fr.detections.length) { <p>No detections on this frame. Nothing to decide.</p> }
               @for (d of fr.detections; track d.id) {
                 <fieldset [class.on]="d.id === selDet()"><legend><button type="button" class="rowbtn" (click)="selDet.set(d.id)">{{ d.className }} · {{ d.confidence.toFixed(2) }}</button> <span class="pill info">{{ d.provenance.toUpperCase() }}</span>
+                    @if (!vis(d)) { <span class="pill warn">{{ belowTag(d) }}</span> }
                     @if (d.dispute === 'Open') { <span class="pill bad">Disputed</span> } @else if (d.myVerdict) { <span class="pill">Saved: {{ label(d.myVerdict) }}</span> }</legend>
                   <small>{{ d.modelName }} {{ d.modelVersion }}</small>
                   @for (o of decisions; track o.v) { <label class="opt"><input type="radio" [name]="'d' + d.id" [checked]="decision(fr, d.id) === o.v" (change)="pick(fr.id, d.id, o.v)" /> {{ o.label }}</label> }
@@ -104,7 +120,8 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
       </app-state>
       <!-- C-04 4.1: outside the state view, so a flight whose frames all lack AI boxes still shows it. -->
       <app-no-box-review />`,
-  styles: `.split2c { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } } .wf { list-style: none; margin: 0; padding: 0; li { display: grid; padding: .5rem 0 .5rem 1.4rem; border-left: 3px solid var(--ag-border); position: relative; &::before { content: ""; position: absolute; left: -9px; top: .7rem; width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--ag-border); } &.ok { border-color: var(--ag-primary); &::before { background: var(--ag-primary); border-color: var(--ag-primary); } } &.cur::before { border-color: var(--ag-primary); } small { color: var(--ag-muted); } } } .inc { margin: .3rem 0 1rem; padding-left: 1.2rem; } .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 0; figure { margin: 0; font-size: 12px; } @media (max-width: 700px) { grid-template-columns: 1fr; } } .stage { position: relative; } .box { position: absolute; border: 3px solid #c62820; b { position: absolute; top: -1.4em; left: -3px; background: #c62820; color: #fff; font-size: 11px; padding: 0 .3rem; white-space: nowrap; } } .box.sel { border-color: #3ddc57; b { background: #1f9d52; } }
+  styles: `.r3 { margin: 0 0 1rem; } .r3-req { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .3rem 0; } .box.below { border-style: dashed; }
+    .split2c { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); @media (max-width: 1199px) { grid-template-columns: 1fr; } } .wf { list-style: none; margin: 0; padding: 0; li { display: grid; padding: .5rem 0 .5rem 1.4rem; border-left: 3px solid var(--ag-border); position: relative; &::before { content: ""; position: absolute; left: -9px; top: .7rem; width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 3px solid var(--ag-border); } &.ok { border-color: var(--ag-primary); &::before { background: var(--ag-primary); border-color: var(--ag-primary); } } &.cur::before { border-color: var(--ag-primary); } small { color: var(--ag-muted); } } } .inc { margin: .3rem 0 1rem; padding-left: 1.2rem; } .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 0; figure { margin: 0; font-size: 12px; } @media (max-width: 700px) { grid-template-columns: 1fr; } } .stage { position: relative; } .box { position: absolute; border: 3px solid #c62820; b { position: absolute; top: -1.4em; left: -3px; background: #c62820; color: #fff; font-size: 11px; padding: 0 .3rem; white-space: nowrap; } } .box.sel { border-color: #3ddc57; b { background: #146c3a; } }
     .nav { position: absolute; top: 45%; background: #fff; border: 1px solid var(--ag-border); border-radius: 50%; width: 40px; height: 40px; cursor: pointer; display: grid; place-items: center; &:disabled { opacity: .4; } } .prev { left: 8px; transform: scaleX(-1); } .next { right: 8px; }
     legend .rowbtn { text-decoration: none; font-weight: 700; } fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .6rem 0; } fieldset.on { border-color: var(--ag-primary); background: #f3faf5; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: auto; min-height: 0; } .opt input[type=radio], .opt input[type=checkbox] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--ag-primary); flex: none; } .acts { display: flex; gap: .6rem; } .meta { font-size: 13px; }
     .filmhead { margin-bottom: .1rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; margin-top: var(--ag-s-3); .fl { font-size: 13px; font-weight: 650; color: var(--ag-ink-2, #33423a); letter-spacing: 0; } }
@@ -117,6 +134,53 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
 export class Review {
   api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code') ?? ''; decisions = DECISIONS; max = NOTE_MAX; box = boxStyle; fmt = fmtMs; gps = gpsLabel;
   f = loader(() => this.api.reviewFrames(this.code));
+  /** R3 (D1): the display filter hides boxes on the image only; every detection stays in the decision list and in the save. */
+  df = inject(DisplayFilter);
+  recon = signal<Recon>({ state: 'loading' });
+  /** Fails visible: until the page's count matches the server's, nothing is hidden. */
+  showAllNow = computed(() => this.df.showAll() || this.recon().state !== 'ok');
+  vis = (d: ReviewDetection) => isVisible(d.confidence, this.df.min(), this.showAllNow());
+  belowTag = (d: ReviewDetection) => `Below display minimum (${this.df.min().toFixed(2)})` + (d.required ? ' — review required' : '');
+  /** A hidden box is drawn only while it is the selected detection (reached by "Review next required item" or the list). */
+  boxesOf = (f: ReviewFrame) => f.detections.filter(d => this.vis(d) || d.id === this.selDet());
+  private allDets = computed(() => this.frames().flatMap(f => f.detections));
+  hiddenHere = computed(() => this.allDets().filter(d => !this.vis(d)).length);
+  requiredHere = computed(() => this.allDets().filter(d => d.required).length);
+  hiddenRequired = computed(() => this.allDets().filter(d => d.required && !this.vis(d)).length);
+  otherFlights = computed(() => (this.recon().flights ?? []).filter(o => o.code !== this.code && o.required > 0));
+  constructor() { this.reconcile(); }
+
+  /**
+   * R3 / D1.1 (a): readiness M is mission-wide, so the page counts the required items of every flight of the mission
+   * from the same existing review lists and compares. shortcut: per-flight requests (the queue composition times the
+   * flights); fine for a few flights, D1.1 (b) review-queue endpoint if the baseline shows slow loading.
+   */
+  reconcile() {
+    this.api.jobs(this.code).pipe(
+      switchMap(jobs => {
+        const mission = jobs[0]?.missionCode;
+        if (!mission) return of<Recon>({ state: 'ok', flights: [] });
+        return forkJoin([this.api.reportReadiness(mission), this.api.flights(mission)]).pipe(switchMap(([r, flights]) =>
+          (flights.length ? forkJoin(flights.map(x => forkJoin([this.api.reviewFrames(x.code), this.api.noBoxSources(x.code)])
+            .pipe(map(([fr, nb]) => ({ code: x.code, required: requiredCount(fr, nb) }))))) : of([])).pipe(map(per => {
+            const c = r.counts;
+            const m = c.detectionsNotReviewed + c.detectionsUnsure + c.openDisputes + (c.noBoxNotReviewed ?? 0) + (c.noBoxUnresolved ?? 0);
+            const client = per.reduce((a, p) => a + p.required, 0);
+            return { state: client === m ? 'ok' : 'mismatch', m, client, flights: per } as Recon;
+          }))));
+      }),
+      catchError(() => of<Recon>({ state: 'unavailable' })),
+    ).subscribe(r => this.recon.set(r));
+  }
+
+  /** Walks every required detection of the flight in queue order (source, then detection), hidden ones included. */
+  nextRequired() {
+    const items = this.frames().flatMap((f, i) => f.detections.filter(d => d.required).map(d => ({ i, id: d.id })));
+    if (!items.length) return;
+    const at = items.findIndex(x => x.i === this.idx() && x.id === this.selDet());
+    const next = items[(at + 1) % items.length];
+    this.open(next.i); this.selDet.set(next.id);
+  }
   frames = computed(() => this.f.data() ?? []);
   idx = signal(0); view = signal<'annotated' | 'original' | 'compare'>('annotated'); filter = signal<'' | FrameStatus>(''); selDet = signal(0);
   /** Unsaved local choices only; saved verdicts come from the server (d.myVerdict). */
@@ -163,13 +227,14 @@ export class Review {
         const byId = new Map(saved.map(r => [r.detectionId, r]));
         this.f.data.update(list => (list ?? []).map(f => f.id !== fr.id ? f : { ...f, detections: f.detections.map(d => {
           const r = byId.get(d.id); if (!r) return d;
-          return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? d.myVerdict, dispute: r.dispute?.state ?? null };
+          return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? d.myVerdict, dispute: r.dispute?.state ?? null, required: effectiveVerdict(r) === null };
         }) }));
         this.dec.update(m => { const { [fr.id]: _, ...rest } = m; return rest; });
         this.notes.update(m => ({ ...m, [fr.id]: '' }));
         const opened = saved.some(r => r.dispute?.state === 'Open');
         this.msg.set(!saved.length ? 'No changes to save.' : opened ? 'Saved. Another reviewer disagrees on a detection, so an SPHI will resolve it.' : 'Review saved.');
         this.ok.set(true);
+        if (saved.length) this.reconcile(); // the server total moved; keep the current state until the new one arrives
       },
       error: e => {
         this.saving.set(false); this.ok.set(false);
@@ -179,3 +244,5 @@ export class Review {
     });
   }
 }
+
+interface Recon { state: 'loading' | 'ok' | 'mismatch' | 'unavailable'; m?: number; client?: number; flights?: { code: string; required: number }[] }

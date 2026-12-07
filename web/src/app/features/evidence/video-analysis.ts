@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { DisplayFilter, DisplayFilterBar } from '../../core/display-filter';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
@@ -47,7 +48,7 @@ export class BoxedFrame {
 
 @Component({
   selector: 'app-video-analysis',
-  imports: [Hero, Panel, StateView, MockNote, Icon, BoxedFrame, Tip, RouterLink, Time],
+  imports: [Hero, Panel, StateView, MockNote, Icon, BoxedFrame, Tip, RouterLink, Time, DisplayFilterBar],
   template: `
     <ag-hero [subject]="(video()?.originalFileName ?? 'Video') + ' · Flight ' + code" eyebrow="Evidence · Video analysis" [title]="video()?.originalFileName ?? 'Video analysis'" [sub]="'Flight ' + code + '. Play the whole video with findings marked, or jump to a finding.'" tag="Post-flight video" [link]="'/flights/' + code + '/media'" linkLabel="Back to evidence" />
     <ag-mock text="Findings from the MOCK engine are synthetic boxes, not AI." />
@@ -107,9 +108,8 @@ export class BoxedFrame {
             <div class="filters">
               <label for="cls">Class</label>
               <select id="cls" [value]="cls()" (change)="cls.set($any($event.target).value)"><option value="">All classes</option>@for (c of classes(); track c) { <option [value]="c">{{ c }}</option> }</select>
-              <label for="conf">Minimum confidence: {{ minConf().toFixed(2) }}</label>
-              <input id="conf" type="range" min="0" max="1" step="0.05" [value]="minConf()" (input)="minConf.set(+$any($event.target).value)" />
             </div>
+            <ag-display-filter [hidden]="hiddenCount()" />
             @if (detError()) { <p class="err" role="alert">{{ detError() }}</p> }
             @if (!jobs().length) { <p>No analysis yet. Choose <b>Analyze video</b> to run AI on {{ frames.data()?.length ?? 0 }} frames.</p> }
             @else if (!findings().length) { <p>{{ running() ? 'Analysis in progress…' : 'No findings at this filter.' }}</p> }
@@ -224,10 +224,13 @@ export class VideoAnalysis {
     return { state, done, total: js.reduce((a, r) => a + r.itemCount, 0) };
   });
   dets = signal<DetectionDto[]>([]); detError = signal('');
-  cls = signal(''); minConf = signal(0); showBoxes = signal(true);
+  /** R3 (D1): shared display filter (default 0.50, Show all raw); display only, the review rule is unchanged. */
+  df = inject(DisplayFilter);
+  cls = signal(''); showBoxes = signal(true);
   all = computed(() => timed(this.dets(), this.frames.data() ?? []));
   classes = computed(() => [...new Set(this.all().map(d => d.className))].sort());
-  shown = computed(() => this.all().filter(d => (!this.cls() || d.className === this.cls()) && d.confidence >= this.minConf()));
+  shown = computed(() => this.all().filter(d => (!this.cls() || d.className === this.cls()) && this.df.visible(d.confidence)));
+  hiddenCount = computed(() => this.all().filter(d => !this.df.visible(d.confidence)).length);
   findings = computed(() => groupFindings(this.shown(), this.interval()));
   sel = signal<Finding | null>(null);
 
