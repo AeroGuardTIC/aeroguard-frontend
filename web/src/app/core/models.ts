@@ -84,10 +84,14 @@ export interface ReviewDetection {
   myCurrentVersion?: number; myVerdict?: Verdict | null; dispute?: 'Open' | 'Resolved' | null;
   /** R3: no effective verdict across all reviewers yet (server ReviewCoverage.Effective), so a human review is still required. */
   required?: boolean;
+  /** R4: every reviewer's versions of this detection (existing GET ai-jobs/{id}/reviews), shown as history. */
+  history?: ReviewVersionDto[];
 }
 export type GpsState = "ABSENT" | "UNVERIFIED" | "CAMERA_ONLY";
 /** One review target: a video frame (id = frame id) or a still image (id = media id). */
-export interface ReviewFrame { id: string; name: string; timestampMs: number; gps: GpsState; detections: ReviewDetection[]; kind?: 'frame' | 'image'; sortKey?: string }
+export interface ReviewFrame { id: string; name: string; timestampMs: number; gps: GpsState; detections: ReviewDetection[]; kind?: 'frame' | 'image'; sortKey?: string;
+  /** R4 (D19a): the video a frame belongs to, for presentation-only grouping. */
+  videoId?: string }
 /** One immutable Inspection report version (S10 V1). The PDF itself is fetched with the Bearer token. */
 export interface ReportRow { id: string; code: string; missionCode: string; versionNo: number; kind: 'DRAFT' | 'FINAL'; createdAtUtc: string; createdByPublicUid: string; sizeBytes: number; sha256: string; containsMock: boolean }
 export interface ReadinessItem { code: string; text: string }

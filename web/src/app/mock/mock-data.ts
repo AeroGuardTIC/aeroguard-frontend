@@ -98,6 +98,12 @@ export class MockDataApi extends DataApi {
     { id: 'r3a', name: 'R3_A.jpg', timestampMs: 0, gps: 'ABSENT', detections: [det(11, 'Container', 0.05, [100, 100, 300, 300]), det(12, 'Tire', 0.8, [600, 200, 900, 500])] },
     { id: 'r3b', name: 'R3_B.jpg', timestampMs: 5000, gps: 'ABSENT', detections: [det(13, 'Container', 0.3, [200, 150, 500, 450]), det(14, 'Tire', 0.2, [700, 300, 1000, 600])] },
   ];
+  /**
+   * R4 browser scenario (synthetic): flight AG-FLT-036, one video. Four Tire boxes within 2 s form one D19a
+   * "possibly the same object" group (each still needs its own review); the Container box is not in the group.
+   */
+  private r4Db: ReviewFrame[] = [0, 500, 1000, 1500].map((ms, k) => ({ id: `g${k + 1}`, videoId: 'vr4', name: `R4_VID.mp4 · 00:0${Math.floor(ms / 1000)}`, timestampMs: ms, gps: 'ABSENT' as const,
+    detections: [det(21 + k, 'Tire', 0.7 + k / 100, [200 + 20 * k, 200, 500 + 20 * k, 480]), ...(k === 2 ? [det(25, 'Container', 0.66, [700, 150, 1000, 420])] : [])] }));
   private reviewsDb: Record<number, ReviewVersionDto[]> = {
     14: [{ reviewerPublicUid: 'PHI-0002', versionNo: 1, verdict: 'FALSE_POSITIVE', comment: null, createdAtUtc: '2026-11-18T09:00:00Z', isCurrent: true, isMine: false }],
   };
@@ -292,9 +298,9 @@ export class MockDataApi extends DataApi {
   revokeShare(code: string, uid: string) { this.sharesDb[code] = (this.sharesDb[code] ?? []).filter(s => s.uid !== uid || s.grant === 'OWNER'); return of(void 0); }
   /** Demo frames with the in-tab review state (shared with the video page's mock reviews). Nothing is persisted. */
   reviewFrames(flightCode?: string) {
-    return of<ReviewFrame[]>((flightCode === 'AG-FLT-032' ? this.r3Db : this.reviewDb).map(f => ({ ...f, kind: 'frame' as const, detections: f.detections.map(d => {
+    return of<ReviewFrame[]>((flightCode === 'AG-FLT-032' ? this.r3Db : flightCode === 'AG-FLT-036' ? this.r4Db : this.reviewDb).map(f => ({ ...f, kind: 'frame' as const, detections: f.detections.map(d => {
       const r = this.reviewSummary(d.id);
-      return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? null, dispute: r.dispute?.state ?? null, required: effectiveVerdict(r) === null };
+      return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? null, dispute: r.dispute?.state ?? null, required: effectiveVerdict(r) === null, history: r.versions };
     }) }))).pipe(delay(60));
   }
   submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string) {
