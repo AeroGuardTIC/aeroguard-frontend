@@ -1,4 +1,20 @@
-import { AnalysisJobDto, DetectionDto, DetectionReviewsDto, FrameDto, MediaDto, ReviewFrame } from './models';
+import { AnalysisJobDto, DetectionDto, DetectionReviewsDto, FrameDto, MediaDto, ReviewFrame, SourceReviewsDto, Verdict } from './models';
+
+/**
+ * Mirror of the server rule ReviewCoverage.Effective: an open dispute is unresolved; a resolved dispute takes the SPHI
+ * verdict; otherwise every reviewer's current verdict must agree and must not be UNSURE. null = review still required.
+ */
+export function effectiveVerdict(r: DetectionReviewsDto | undefined): Verdict | null {
+  if (r?.dispute?.state === 'Open') return null;
+  if (r?.dispute?.state === 'Resolved') return r.dispute.effectiveVerdict;
+  const current = [...new Set((r?.versions ?? []).filter(v => v.isCurrent).map(v => v.verdict))];
+  return current.length === 1 && current[0] !== 'UNSURE' ? current[0] : null;
+}
+
+/** R3: the items that still need a human review, counted like the server readiness M (detections + no-box sources). */
+export function requiredCount(frames: ReviewFrame[], noBox: SourceReviewsDto[]): number {
+  return frames.reduce((a, f) => a + f.detections.filter(d => d.required).length, 0) + noBox.filter(s => s.effective === null).length;
+}
 
 const clock = (ms: number) => {
   const s = Math.floor(ms / 1000);
@@ -42,7 +58,7 @@ export function buildReviewQueue(media: MediaDto[], jobs: AnalysisJobDto[], dete
     g.detections.push({
       id: d.id, className: d.className, confidence: d.confidence, xMin: d.xMin, yMin: d.yMin, xMax: d.xMax, yMax: d.yMax,
       imageWidth: d.imageWidth, imageHeight: d.imageHeight, provenance: d.provenance, modelName: d.modelName ?? '', modelVersion: d.modelVersion ?? '',
-      myCurrentVersion: r?.myCurrentVersion ?? 0, myVerdict: mine?.verdict ?? null, dispute: r?.dispute?.state ?? null,
+      myCurrentVersion: r?.myCurrentVersion ?? 0, myVerdict: mine?.verdict ?? null, dispute: r?.dispute?.state ?? null, required: effectiveVerdict(r) === null,
     });
   }
   return [...groups.values()].sort((a, b) => ((a.sortKey ?? '') < (b.sortKey ?? '') ? -1 : (a.sortKey ?? '') > (b.sortKey ?? '') ? 1 : 0));

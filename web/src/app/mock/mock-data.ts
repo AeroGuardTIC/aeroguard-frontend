@@ -3,6 +3,7 @@ import { Observable, delay, forkJoin, from, map, of, throwError } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { DataApi, Uploaded, blocked } from '../core/data.api';
 import { isVisible } from '../core/notifications';
+import { effectiveVerdict } from '../core/review-queue';
 
 import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportReadiness, ReportRow, Role, ActivityRow, ReviewFrame, ReviewVersionDto, ShareRow, Verdict, SourceReviewsDto, BatchSourceReviewDto } from '../core/models';
 
@@ -281,7 +282,7 @@ export class MockDataApi extends DataApi {
   reviewFrames() {
     return of<ReviewFrame[]>(this.reviewDb.map(f => ({ ...f, kind: 'frame' as const, detections: f.detections.map(d => {
       const r = this.reviewSummary(d.id);
-      return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? null, dispute: r.dispute?.state ?? null };
+      return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? null, dispute: r.dispute?.state ?? null, required: effectiveVerdict(r) === null };
     }) }))).pipe(delay(60));
   }
   submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string) {

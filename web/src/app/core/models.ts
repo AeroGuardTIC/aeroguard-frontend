@@ -78,6 +78,8 @@ export interface ReviewDetection {
   id: number; className: string; confidence: number; xMin: number; yMin: number; xMax: number; yMax: number; imageWidth: number; imageHeight: number; provenance: string; modelName: string; modelVersion: string;
   /** The caller's own review state from the server (absent in old mock data = not reviewed). */
   myCurrentVersion?: number; myVerdict?: Verdict | null; dispute?: 'Open' | 'Resolved' | null;
+  /** R3: no effective verdict across all reviewers yet (server ReviewCoverage.Effective), so a human review is still required. */
+  required?: boolean;
 }
 export type GpsState = "ABSENT" | "UNVERIFIED" | "CAMERA_ONLY";
 /** One review target: a video frame (id = frame id) or a still image (id = media id). */

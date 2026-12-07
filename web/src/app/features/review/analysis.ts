@@ -1,4 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { DisplayFilter, DisplayFilterBar } from '../../core/display-filter';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
@@ -21,7 +22,7 @@ export function selectionError(mode: 'ALL' | 'SINGLE' | 'SELECTED', ids: string[
 
 @Component({
   selector: 'app-analysis',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, RouterLink],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, RouterLink, DisplayFilterBar],
   template: `
     <ag-hero [subject]="'Flight ' + code" eyebrow="Manual AI · Controlled inference" [title]="'AI analysis · ' + code" sub="Analysis starts only when an authorized editor chooses records. Every result keeps its source and model provenance." tag="Manual start only" [link]="'/flights/' + code + '/review'" linkLabel="Go to review" />
     <ag-mock text="Jobs and detections are synthetic. A mock detection is never real AI evidence." />
@@ -62,10 +63,11 @@ export function selectionError(mode: 'ALL' | 'SINGLE' | 'SELECTED', ids: string[
     </ag-panel>
     @if (dets(); as list) {
       <ag-panel title="Detections (potential risks)" [tag]="list.length + ' candidates'">
+        <ag-display-filter [hidden]="list.length - visibleDets().length" />
         @if (!list.length) { <p>No detections for this job.</p> }
         <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">Detections</caption>
           <thead><tr><th>Class</th><th>Confidence</th><th>Box in image</th><th>Provenance</th><th>Model</th></tr></thead>
-          <tbody>@for (d of list; track d.id) { <tr><td><b>{{ d.className }}</b></td><td>{{ d.confidence.toFixed(2) }}</td>
+          <tbody>@for (d of visibleDets(); track d.id) { <tr><td><b>{{ d.className }}</b></td><td>{{ d.confidence.toFixed(2) }}</td>
             <td><div class="mini" role="img" [attr.aria-label]="d.className + ' bounding box'"><span [style.left.%]="box(d).left" [style.top.%]="box(d).top" [style.width.%]="box(d).width" [style.height.%]="box(d).height"></span></div></td>
             <td><span class="pill" [class.info]="isMock(d.provenance)">{{ d.provenance.toUpperCase() }}</span> {{ isMock(d.provenance) ? 'synthetic' : '' }}</td><td>{{ d.modelName }} {{ d.modelVersion }}</td></tr> }</tbody></table></div>
       </ag-panel>
@@ -79,6 +81,9 @@ export class Analysis {
   modes: { v: 'ALL' | 'SINGLE' | 'SELECTED'; label: string }[] = [{ v: 'ALL', label: 'All media in this flight' }, { v: 'SELECTED', label: 'Selected media' }, { v: 'SINGLE', label: 'Single media record' }];
   mode = signal<'ALL' | 'SINGLE' | 'SELECTED'>('ALL'); picked = signal<string[]>([]);
   dets = signal<DetectionDto[] | null>(null); msg = signal(''); ok = signal(true);
+  /** R3 (D1): shared display filter; display only. */
+  df = inject(DisplayFilter);
+  visibleDets = computed(() => (this.dets() ?? []).filter(d => this.df.visible(d.confidence)));
   count = (s: string) => (this.j.data() ?? []).filter(x => x.state === s).length;
   pairs = (x: AnalysisJobDto) => Object.entries(x.currentAttemptStates).map(([k, v]) => `${k} ${v}`).join(' · ');
   done = (x: AnalysisJobDto) => (x.currentAttemptStates['Completed'] ?? 0) + (x.currentAttemptStates['Failed'] ?? 0);

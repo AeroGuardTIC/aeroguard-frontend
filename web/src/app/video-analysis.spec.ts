@@ -99,7 +99,7 @@ describe('video analysis page (mock)', () => {
   it('filters by class and minimum confidence', async () => {
     const f = setup(); await settle(f); const c = f.componentInstance;
     c.cls.set('Tire'); expect(c.findings().every(x => x.className === 'Tire')).toBe(true);
-    c.cls.set(''); c.minConf.set(0.9); expect(c.findings().map(x => x.maxConfidence)).toEqual([0.92, 0.91]);
+    c.cls.set(''); c.df.min.set(0.9); expect(c.findings().map(x => x.maxConfidence)).toEqual([0.92, 0.91]);
   });
 
   it('shows boxes only near sampled frames and has no playable video in mock mode', async () => {

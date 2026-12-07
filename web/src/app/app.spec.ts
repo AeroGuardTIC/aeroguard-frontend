@@ -171,8 +171,8 @@ describe('human review safety', () => {
     let f = TestBed.createComponent(Review); f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(r => r.url.endsWith('/media')).flush([]);
-    // The queue and the C-04 4.1 no-box panel each list the flight's jobs.
-    const jobs = http.match(r => r.url.endsWith('/ai-jobs')); expect(jobs.length).toBe(2); jobs.forEach(q => q.flush([]));
+    // The queue, the C-04 4.1 no-box panel and the R3 required-count check each list the flight's jobs.
+    const jobs = http.match(r => r.url.endsWith('/ai-jobs')); expect(jobs.length).toBe(3); jobs.forEach(q => q.flush([]));
     await new Promise(r => setTimeout(r, 0)); f.detectChanges();
     expect(f.nativeElement.textContent).toContain('No AI findings to review'); expect(f.nativeElement.querySelector('input[type=radio]')).toBeNull();
     expect(f.nativeElement.textContent).not.toContain('BLOCKED');
