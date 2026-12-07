@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { tap } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DataApi } from '../../core/data.api';
@@ -34,7 +34,7 @@ export const singleUnit = (l: OrgUnit[] | null) => (l?.length === 1 ? l[0].code 
           }
           @if (sphi.touched && sphi.invalid) { <p class="err" role="alert">All fields are required; enter a valid email.</p> }
           @if (err()) { <p class="err" role="alert">{{ err() }}</p> }
-          <p><button class="btn" type="submit" [disabled]="!units.data()?.length">Create SPHI</button></p>
+          <p><button class="btn" type="submit" [disabled]="!unitsReady()">Create SPHI</button></p>
         </form>
       </ag-panel>
       <ag-panel title="Promote PHI to SPHI" tag="Protected action">
@@ -57,8 +57,11 @@ export class SaAccounts {
   sphi = this.fb.nonNullable.group({ fullName: ['', Validators.required], email: ['', [Validators.required, Validators.email]], unit: ['', Validators.required] });
   /** No free-text fallback (DEC-B2 chose selection over free text): if the list fails, Create stays disabled until Retry succeeds. */
   units = loader(() => this.api.orgUnits().pipe(tap(l => this.sphi.controls.unit.setValue(singleUnit(l)))));
+  /** Fail-closed: stale data from an earlier load does not count while a reload is running or has failed. */
+  unitsReady = computed(() => !this.units.loading() && !this.units.error() && !!this.units.data()?.length);
   promo = this.fb.nonNullable.group({ uid: ['', Validators.required], reason: ['', Validators.required] });
   create() {
+    if (!this.unitsReady()) return;
     if (this.sphi.invalid) { this.sphi.markAllAsTouched(); return; }
     this.err.set(''); const v = this.sphi.getRawValue();
     this.api.createSphi(v.fullName, v.email, v.unit).subscribe({ next: c => { this.created.set(c); this.sphi.reset({ unit: singleUnit(this.units.data()) }); }, error: e => this.err.set(problemText(e)) });

@@ -65,6 +65,31 @@ describe('R7 organization unit selection (SA Create SPHI)', () => {
     expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   });
 
+  it('stale units from an earlier load do not enable Create while a reload runs or after it fails; recovery works', () => {
+    let calls = 0; const reload = new Subject<OrgUnit[]>();
+    const { f, el, created } = open(() => (++calls === 1 || calls === 3 ? of(two) : reload));
+    const c = f.componentInstance; const submit = () => el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    fill(f); c.sphi.controls.unit.setValue('MOH-A'); f.detectChanges();
+    expect(submit().disabled).toBe(false);
+
+    c.units.retry(); f.detectChanges(); // reloading; old data still in memory
+    expect(c.units.data()).toEqual(two);
+    expect(submit().disabled).toBe(true);
+    c.create();
+    expect(created).toEqual([]);
+
+    reload.error({ status: 500 }); f.detectChanges(); // failed; old data still in memory
+    expect(c.units.data()).toEqual(two);
+    expect(submit().disabled).toBe(true);
+    c.create();
+    expect(created).toEqual([]);
+
+    c.units.retry(); f.detectChanges(); // successful reload
+    expect(submit().disabled).toBe(false);
+    fill(f); c.sphi.controls.unit.setValue('MOH-B'); c.create();
+    expect(created).toEqual(['MOH-B']);
+  });
+
   it('while loading, Create is disabled', () => {
     const { el } = open(() => new Subject<OrgUnit[]>());
     expect(el.textContent).toContain('Loading organization units');
