@@ -21,7 +21,7 @@ async function scan(login: string | null, url: string) {
   return r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical' || v.impact === 'moderate').map(v => `${v.id} (${v.impact}): ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`);
 }
 
-const PUBLIC = ['/login', '/first-login', '/recovery', '/activate', '/verify-email', '/session-expired'];
+const PUBLIC = ['/login', '/first-login', '/recovery', '/reset-password', '/activate', '/verify-email', '/session-expired'];
 const SA = ['/admin', '/admin/accounts', '/admin/accounts/PHI-0002/status', '/admin/accounts/PHI-0002/reset', '/admin/sphi', '/admin/audit', '/notifications', '/profile'];
 const OPS = ['/dashboard', '/missions', '/missions/new', '/missions/AG-2026-017', '/missions/AG-2026-017/shares', '/missions/AG-2026-017/flights', '/missions/AG-2026-017/activity',
   '/flights', '/evidence', '/flights/AG-FLT-034/upload', '/flights/AG-FLT-034/media', '/flights/AG-FLT-034/analysis', '/flights/AG-FLT-034/review', '/reports', '/analytics', '/notifications', '/profile', '/held'];

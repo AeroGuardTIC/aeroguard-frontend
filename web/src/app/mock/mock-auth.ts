@@ -22,8 +22,16 @@ export class MockAuthApi extends AuthApi {
   logout() { return of(void 0); }
   /** Simulated only (no backend contract): accepts any identifier with a temporary password of 8+ chars and a Gmail address. */
   activateSphi(_i: string, t: string, gmail: string) { return t.length >= 8 && /@gmail\.com$/i.test(gmail) ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
-  /** Simulated only: the code "123456" verifies, anything else fails. */
-  verifyEmail(code: string) { return code === '123456' ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
+  /** MOCK: nothing is sent; the answer is the same for every identifier, like the backend. */
+  requestPasswordReset(_identifier: string) { return of(void 0).pipe(delay(200)); }
+  /** MOCK: the token "mock-token" is valid once per page load; the password rules are the backend's (minus the common-password list). */
+  resetPassword(_uid: string, token: string, next: string) {
+    const e = passwordPolicyError(next);
+    if (e) return throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED', detail: e } }));
+    return token === 'mock-token' ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED', detail: 'This link is invalid or has expired. Request a new one.' } }));
+  }
+  sendEmailVerification() { return of(void 0).pipe(delay(200)); }
+  confirmEmail(_uid: string, token: string) { return token === 'mock-token' ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
   /** Mock accounts never hold a temporary password, so the dialog that calls this never opens in mock mode. */
   changePassword(_current: string, _next: string, _email: string): Observable<Session> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
   /** Mock: nothing is stored, so the password cannot really change. */

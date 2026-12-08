@@ -22,6 +22,12 @@ import { Hero, Icon, Panel } from './ui';
           <div><dt>UserID (permanent)</dt><dd class="mono">{{ auth.user()?.uid }}</dd></div>
           @if (status()) { <div><dt>Account status</dt><dd><span class="pill" [class.bad]="status() !== 'Active'">{{ status() }}</span></dd></div> }
         </dl>
+        @if (auth.user()?.email; as mail) {
+          <div class="verify"><span>Gmail <b class="mono">{{ mail }}</b></span>
+            <button class="btn outline" type="button" (click)="sendVerification()" [disabled]="vBusy()"><ag-icon name="mail" /> {{ vBusy() ? 'Sending…' : 'Send verification link' }}</button>
+            @if (vMsg()) { <p class="note-box" role="status">{{ vMsg() }}</p> }
+            <small>A verified Gmail is needed for password recovery by e-mail (PHI and SPHI).</small></div>
+        }
         <p class="note-box"><ag-icon name="info" /><span>Name and email changes are not available in this build.</span></p>
       </ag-panel>
       <ag-panel title="Password & security" tag="Protected" tone="blue">
@@ -43,7 +49,7 @@ import { Hero, Icon, Panel } from './ui';
       <li><span class="tile-ico"><ag-icon name="fileLock" /></span><span><b>Private evidence</b><small>Images and reports require authorized access; storage paths are never exposed.</small></span></li>
       <li><span class="tile-ico"><ag-icon name="support" /></span><span><b>Need assistance?</b><small>Contact your supervisor or Super Admin.</small></span></li>
     </ul></ag-panel>`,
-  styles: `/* Final Profile & Security refinement (25 Nov): compact band, each fact once, natural card heights, form rhythm, icons. */
+  styles: `.verify { display: grid; gap: .4rem; margin: .6rem 0; small { color: var(--ag-muted); } } /* Final Profile & Security refinement (25 Nov): compact band, each fact once, natural card heights, form rhythm, icons. */
     .two { display: grid; gap: var(--ag-s-4); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; @media (max-width: 1199px) { grid-template-columns: 1fr; } } /* Sessions panel removed (Abi, 24 Nov); Sign out stays in the account menu */
     .band { display: flex; margin: 0 0 .9rem; }
     .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem 1.25rem; margin: 0 0 .9rem; padding: 0 .1rem;
@@ -68,6 +74,15 @@ export class Profile {
   show = signal(false); err = signal(''); info = signal('');
   f = this.fb.nonNullable.group({ cur: ['', Validators.required], next: ['', [Validators.required, passwordPolicy]], confirm: ['', Validators.required] }, { validators: passwordsMatch });
   busy = signal(false);
+  vBusy = signal(false); vMsg = signal('');
+  async sendVerification() {
+    this.vBusy.set(true); this.vMsg.set('');
+    try { await this.auth.sendEmailVerification(); this.vMsg.set('Verification link sent. Open it from your Gmail inbox within 30 minutes.'); }
+    catch (e) {
+      const x = e as { status?: number; error?: { detail?: unknown } };
+      this.vMsg.set(x.status === 409 && typeof x.error?.detail === 'string' ? x.error.detail : x.status === 429 ? 'Too many attempts. Try again later.' : 'The verification link could not be sent.');
+    } finally { this.vBusy.set(false); }
+  }
   async submit() {
     this.err.set(''); this.info.set('');
     const v0 = this.f.getRawValue();
