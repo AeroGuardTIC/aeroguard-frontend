@@ -1,8 +1,8 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, provideRouter } from '@angular/router';
-import { Observable, firstValueFrom, of, throwError } from 'rxjs';
+import { ActivatedRoute, NavigationEnd, Router, provideRouter } from '@angular/router';
+import { Observable, filter, firstValueFrom, of, throwError } from 'rxjs';
 import { routes } from './app.routes';
 import { AuthApi, HttpAuthApi } from './core/auth.api';
 import { authInterceptor } from './core/auth.interceptor';
@@ -338,8 +338,10 @@ describe('auth interceptor', () => {
   });
   it('when refresh fails the session is cleared and the user lands on /session-expired', async () => {
     const { http, ctl, auth, router } = setup(false); let err = 0;
+    // Wait for the navigation itself, not a fixed delay: /session-expired is lazy-loaded, and when this file runs alone its first chunk load takes longer than 50 ms.
+    const landed = firstValueFrom(router.events.pipe(filter(e => e instanceof NavigationEnd)));
     http.get('/api/v1/missions').subscribe({ error: e => (err = e.status) });
-    ctl.expectOne('/api/v1/missions').flush({}, { status: 401, statusText: 'x' }); await new Promise(r => setTimeout(r, 50));
+    ctl.expectOne('/api/v1/missions').flush({}, { status: 401, statusText: 'x' }); await landed;
     expect(err).toBe(401); expect(auth.isAuthenticated()).toBe(false); expect(router.url).toBe('/session-expired');
   });
 });
@@ -349,7 +351,7 @@ describe('smoke: end-to-end role journeys through the router (mock)', () => {
     TestBed.configureTestingModule({ providers: mockProviders() });
     await TestBed.inject(AuthService).login(login, 'Demo#12345-mock');
     const f = TestBed.createComponent(App); f.detectChanges(); const r = TestBed.inject(Router); const seen: string[] = [];
-    for (const u of urls) { await r.navigateByUrl(u); await settle(f); seen.push(r.url + '|' + (f.nativeElement.querySelector('.top h1')?.textContent ?? '')); }
+    for (const u of urls) { await r.navigateByUrl(u); f.detectChanges(); await f.whenStable(); f.detectChanges(); seen.push(r.url + '|' + (f.nativeElement.querySelector('.top h1')?.textContent ?? '')); }
     return seen;
   }
   it('PHI: dashboard -> create mission -> detail -> flights -> upload -> analysis -> review -> reports', async () => {
