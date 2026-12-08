@@ -100,7 +100,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
                 @switch (recon().state) {
                   @case ('loading') { <p class="note-box" role="status">Checking the required-review count with the server. All boxes are shown until it matches.</p> }
                   @case ('unavailable') { <p class="note-box warn" role="status">The server's required-review count could not be loaded, so all required items are shown.</p> }
-                  @case ('mismatch') { <p class="note-box warn" role="status">Counts are updating — showing all required items. (Server: {{ recon().m }} required in this mission; this page counted {{ recon().client }}.)</p> }
+                  @case ('mismatch') { <p class="note-box warn" role="status">Counts are updating — showing all required items. ({{ api.isMock ? 'MOCK data' : 'Server' }}: {{ recon().m }} required in this mission; this page counted {{ recon().client }}.)</p> }
                 }
                 <p class="r3-req"><span><b>{{ requiredHere() }}</b> AI {{ requiredHere() === 1 ? 'box needs' : 'boxes need' }} review on this flight ({{ hiddenRequired() }} below your display minimum).
                   @if (recon().state === 'ok' && recon().m !== undefined) { Mission total: <b>{{ recon().m }}</b> items need review (server, incl. images/frames without AI boxes). }</span>

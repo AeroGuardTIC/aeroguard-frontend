@@ -23,7 +23,7 @@ test.describe('role-scoped notifications', () => {
   test('PHI sees mission notifications, not account or dispute items; Open leads to authorized pages', async ({ page }) => {
     await login(page, 'PHI');
     await page.locator('aside nav a', { hasText: 'Notifications' }).click();
-    await expect(page.locator('main')).toContainText('Analysis job finished');
+    await expect(page.locator('main')).toContainText('AI analysis finished');
     await expect(page.locator('main')).not.toContainText(/Account PHI|Dispute|One-time reset/);
     const opens = page.getByRole('link', { name: 'Open', exact: true });
     const n = await opens.count(); expect(n).toBeGreaterThan(0);
