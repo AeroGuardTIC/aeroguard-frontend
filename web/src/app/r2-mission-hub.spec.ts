@@ -60,7 +60,9 @@ describe('R2 mission stages (derived from server data only)', () => {
     expect(at(st, 5).status).toBe('progress');
     expect(at(st, 6).text).toContain('3 of 4 image(s)/frame(s) reviewable now');
     const d = missionStages(mission(), [fl('F1', 'Analyzed')], ready({ flights: 1, sources: 1, sourcesAnalysed: 1, detections: 1, openDisputes: 1 }, ['OPEN_DISPUTE']), []);
-    expect(at(d, 6)).toMatchObject({ status: 'blocked', link: { path: ['/flights', 'F1', 'review'] } });
+    expect(at(d, 6)).toMatchObject({ status: 'blocked', link: { path: ['/flights', 'F1', 'review'], query: { start: 'required' } } });
+    expect(flightNext(fl('F1', 'Analyzed'), 'M-1').link).toEqual({ path: ['/flights', 'F1', 'review'], query: { start: 'required' } });
+    expect(at(st, 5).link?.query).toBeUndefined(); // only review entries get the first-outstanding landing
   });
 
   it('analysis and review are not "done" while another flight has no evidence', () => {

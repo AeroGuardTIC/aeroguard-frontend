@@ -28,7 +28,7 @@ describe('notification scoping by role and mission permission', () => {
     const items = await as(setup(), 'SA');
     expect(items.length).toBeGreaterThan(0);
     expect(items.every(n => ROLE_CATEGORIES.SA.includes(n.category))).toBe(true);
-    for (const banned of [/AG-FLT/i, /Analysis job/i, /Review pending/i, /Editor access/i, /Dispute/i, /AG-2026/i, /report/i]) expect(texts(items)).not.toMatch(banned);
+    for (const banned of [/AG-FLT/i, /AI analysis/i, /Review pending/i, /Editor access/i, /Dispute/i, /AG-2026/i, /report/i]) expect(texts(items)).not.toMatch(banned);
     expect(texts(items)).toMatch(/PHI-0003 is awaiting first login/);
     expect(texts(items)).toMatch(/One-time reset issued/);
   });
@@ -36,7 +36,7 @@ describe('notification scoping by role and mission permission', () => {
     const items = await as(setup(), 'SPHI');
     expect(texts(items)).toMatch(/Dispute DSP-MOCK-006/);
     expect(texts(items)).toMatch(/Account PHI-0003/);
-    expect(texts(items)).toMatch(/Analysis job finished/);
+    expect(texts(items)).toMatch(/AI analysis finished/);
     expect(texts(items)).not.toMatch(/Editor access/);
     expect(texts(items)).not.toMatch(/AG-2026-099/);
     expect(texts(items)).not.toMatch(/One-time reset issued/);
@@ -44,7 +44,7 @@ describe('notification scoping by role and mission permission', () => {
   it('PHI sees only mission, flight, AI, review and report notifications for missions they can access', async () => {
     const items = await as(setup(), 'PHI');
     expect(items.every(n => ROLE_CATEGORIES.PHI.includes(n.category))).toBe(true);
-    expect(texts(items)).toMatch(/Analysis job finished/);
+    expect(texts(items)).toMatch(/AI analysis finished/);
     expect(texts(items)).toMatch(/Editor access to AG-2026-016/);
     expect(texts(items)).toMatch(/Draft report/);
     for (const banned of [/Dispute/, /Account PHI/, /One-time reset/, /AG-2026-099/]) expect(texts(items)).not.toMatch(banned);
@@ -110,7 +110,15 @@ describe('unread counts, role switching and the page', () => {
     expect(t).toContain(`${ctx.svc.unread()} unread`);
     expect(t).toContain(`All (${ctx.svc.items().length})`);
     expect(el.querySelectorAll('.list-rows > div').length).toBe(ctx.svc.items().length);
-    expect(t).not.toMatch(/AG-FLT|Analysis job|Editor access/);
+    expect(t).not.toMatch(/AG-FLT|AI analysis|Editor access/);
+  });
+  it('N1: the review-ready Open link lands on the first outstanding finding (?start=required); other links are unchanged', async () => {
+    const ctx = setup(); await as(ctx, 'PHI');
+    const f = TestBed.createComponent(Notifications); f.detectChanges(); await wait(); f.detectChanges();
+    const hrefs = [...(f.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.rowlink')].map(a => a.getAttribute('href')!);
+    expect(hrefs).toContain('/flights/AG-FLT-034/review?start=required');
+    expect(hrefs.filter(h => h.includes('start=')).every(h => /^\/flights\/[^/]+\/review\?start=required$/.test(h))).toBe(true);
+    expect(hrefs.some(h => !h.includes('?'))).toBe(true);
   });
   it('switching users clears the previous users notifications and read state', async () => {
     const ctx = setup(); await as(ctx, 'PHI');

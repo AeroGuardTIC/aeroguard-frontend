@@ -30,7 +30,7 @@ describe('NoBoxReview', () => {
   let calls: { single: [string, SourceVerdict, string, number][]; batch: string[][] };
   let list: SourceReviewsDto[];
 
-  function make() {
+  function make(query: Record<string, string> = {}) {
     calls = { single: [], batch: [] };
     const api: Partial<DataApi> = {
       isMock: false,
@@ -45,12 +45,26 @@ describe('NoBoxReview', () => {
         return of({ batchId: 'b1', count: ids.length, sources: ids.map(id => src(id, { myCurrentVersion: 1, effective: 'CORRECT' })) });
       },
     };
-    TestBed.configureTestingModule({ providers: [{ provide: DataApi, useValue: api }, { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ code: 'AG-F-1' }) } } }] });
+    TestBed.configureTestingModule({ providers: [{ provide: DataApi, useValue: api }, { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ code: 'AG-F-1' }), queryParamMap: convertToParamMap(query) } } }] });
     const f = TestBed.createComponent(NoBoxReview); f.detectChanges();
     return f;
   }
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('?attempt= highlights and focuses that card only, records nothing; an unknown id says so and shows the full list', async () => {
+    list = [src('a'), src('b')];
+    const f = make({ attempt: 'b' }); await new Promise(r => setTimeout(r)); f.detectChanges();
+    const el: HTMLElement = f.nativeElement;
+    expect(el.querySelector('#nb-b')!.classList.contains('hl')).toBe(true);
+    expect(el.querySelector('#nb-a')!.classList.contains('hl')).toBe(false);
+    expect(el.querySelectorAll('input:checked').length).toBe(0);
+    expect(calls.single.length + calls.batch.length).toBe(0);
+    TestBed.resetTestingModule();
+    const g = make({ attempt: 'zzz' }); g.detectChanges();
+    expect(g.nativeElement.textContent).toContain('not in the no-box list');
+    expect(g.nativeElement.querySelectorAll('article').length).toBe(2);
+  });
 
   it('shows nothing when no image lacks an AI box', () => {
     list = [];

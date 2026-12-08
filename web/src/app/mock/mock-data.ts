@@ -56,7 +56,7 @@ export class MockDataApi extends DataApi {
   private readBy: Record<string, Set<string>> = {};
   /** DEV-ONLY notification fixtures. audience/recipients/missionCode model the server-side scoping the real API must apply. */
   private noteDb: (Omit<NotificationRow, 'link' | 'read'> & { links: Partial<Record<Role, string>> })[] = [
-    { id: 'n1', text: 'Analysis job finished for AG-FLT-034', category: 'AI', audience: ['PHI', 'SPHI'], missionCode: 'AG-2026-017', links: { PHI: '/flights/AG-FLT-034/analysis', SPHI: '/flights/AG-FLT-034/analysis' } },
+    { id: 'n1', text: 'AI analysis finished for flight AG-FLT-034: 3 completed. Potential findings are ready for human review.', category: 'AI', audience: ['PHI', 'SPHI'], missionCode: 'AG-2026-017', links: { PHI: '/flights/AG-FLT-034/review', SPHI: '/flights/AG-FLT-034/review' } },
     { id: 'n2', text: 'Review pending on AG-FLT-034', category: 'REVIEW', audience: ['PHI', 'SPHI'], missionCode: 'AG-2026-017', links: { PHI: '/flights/AG-FLT-034/review', SPHI: '/flights/AG-FLT-034/review' } },
     { id: 'n3', text: 'You were granted Editor access to AG-2026-016', category: 'MISSION', audience: ['PHI'], recipients: ['PHI-0001'], missionCode: 'AG-2026-016', links: { PHI: '/missions/AG-2026-016' } },
     { id: 'n4', text: 'Review pending on a mission outside your scope (AG-2026-099)', category: 'REVIEW', audience: ['PHI', 'SPHI'], missionCode: 'AG-2026-099', links: { PHI: '/missions/AG-2026-099', SPHI: '/missions/AG-2026-099' } },

@@ -21,12 +21,15 @@ function pick(flights: FlightDto[], state: string, selected?: string | null): Fl
   return flights.find(f => f.code === selected && f.state === state) ?? flights.find(f => f.state === state) ?? flights.find(f => f.code === selected) ?? flights[0];
 }
 
+/** Follow-up A (Abi V3, 8 Dec): mission-page review entries open the first outstanding required finding. */
+const START = { start: 'required' };
+
 /** Server-derived flight state (Planned → Uploaded → Analyzed → Reviewed → Completed) mapped to the flight's next page. */
 export function flightNext(f: FlightDto, missionCode: string): { label: string; link?: StageLink } {
   switch (f.state) {
     case 'Planned': return { label: 'Upload evidence', link: { path: ['/flights', f.code, 'upload'] } };
     case 'Uploaded': return { label: 'AI analysis', link: { path: ['/flights', f.code, 'analysis'] } };
-    case 'Analyzed': return { label: 'Human review', link: { path: ['/flights', f.code, 'review'] } };
+    case 'Analyzed': return { label: 'Human review', link: { path: ['/flights', f.code, 'review'], query: START } };
     case 'Reviewed': return { label: 'Mark flight completed', link: { path: ['/missions', missionCode, 'flights'] } };
     default: return { label: 'Done' };
   }
@@ -59,7 +62,7 @@ function stagesFor(m: MissionDto, flights: FlightDto[], r: ReportReadiness | nul
   const c = r.counts;
   const codes = (list: string[]) => r.blockers.filter(b => list.includes(b.code));
   const texts = (list: string[]) => codes(list).map(b => b.text).join(' ');
-  const flightLink = (state: string, page: string): StageLink | undefined => { const f = pick(flights, state, selected); return f && { path: ['/flights', f.code, page] }; };
+  const flightLink = (state: string, page: string): StageLink | undefined => { const f = pick(flights, state, selected); return f && { path: ['/flights', f.code, page], query: page === 'review' ? START : undefined }; };
   const notActive = `The mission is ${m.state}; uploads and AI runs need an Active mission.`;
   const uploadDone = c.flights > 0 && c.flightsWithoutEvidence === 0;
   const empty = flights.filter(f => f.state === 'Planned').map(f => f.code).join(', ');
