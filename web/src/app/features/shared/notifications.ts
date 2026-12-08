@@ -17,7 +17,7 @@ import { Hero, Icon, MockNote, Panel } from './ui';
       <div class="chips"><button class="chipbtn" type="button" [attr.aria-pressed]="!onlyNew()" (click)="onlyNew.set(false)">All ({{ svc.items().length }})</button><button class="chipbtn" type="button" [attr.aria-pressed]="onlyNew()" (click)="onlyNew.set(true)">Unread ({{ svc.unread() }})</button></div>
       <app-state [loading]="svc.loading()" [error]="svc.error()" [empty]="shown().length === 0" (retry)="svc.load()">
         <div class="list-rows">@for (x of shown(); track x.id) { <div><span class="tile-ico"><ag-icon name="bell" /></span><span><b>{{ x.text }} @if (!x.read) { <span class="pill">NEW</span> }</b>
-          <span class="nacts">@if (open(x.link)) { <a class="rowlink" [routerLink]="x.link" [queryParams]="query(x.link)" (click)="svc.markRead(x.id)">Open <ag-icon name="arrow" /></a> } @else { <span class="muted">Not available for your role</span> }
+          <span class="nacts">@if (open(x.link)) { <a class="rowlink" [routerLink]="x.link" [queryParams]="query(x)" (click)="svc.markRead(x.id)">Open <ag-icon name="arrow" /></a> } @else { <span class="muted">Not available for your role</span> }
           @if (!x.read) { <button class="chipbtn" type="button" (click)="svc.markRead(x.id)">Mark read</button> }</span></span></div> }</div>
       </app-state>
     </ag-panel>`,
@@ -28,7 +28,8 @@ export class Notifications {
   onlyNew = signal(false);
   shown = computed(() => this.svc.items().filter(x => !this.onlyNew() || !x.read));
   open = (link: string) => canOpen(this.auth.role(), link);
-  /** N1: a flight review link opens the first outstanding required finding (Decision A landing); never sets a verdict. */
-  query = (link: string) => (/^\/flights\/[^/]+\/review$/.test(link) ? { start: 'required' } : null);
+  /** N1: only the AI review-ready notification opens the first outstanding required finding (Decision A landing); every
+   *  other notification keeps its plain link. Never sets a verdict. */
+  query = (x: { category: string; link: string }) => (x.category === 'AI' && /^\/flights\/[^/]+\/review$/.test(x.link) ? { start: 'required' } : null);
   scope = computed(() => (this.auth.role() === 'SA' ? 'Account administration and security updates only.' : this.auth.role() === 'SPHI' ? 'Supervisory, account and authorized mission updates.' : 'Updates for missions you own or are shared on.'));
 }

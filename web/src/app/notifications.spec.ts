@@ -112,13 +112,14 @@ describe('unread counts, role switching and the page', () => {
     expect(el.querySelectorAll('.list-rows > div').length).toBe(ctx.svc.items().length);
     expect(t).not.toMatch(/AG-FLT|AI analysis|Editor access/);
   });
-  it('N1: the review-ready Open link lands on the first outstanding finding (?start=required); other links are unchanged', async () => {
+  it('N1: only the AI review-ready Open link lands on the first outstanding finding (?start=required); a REVIEW row to the same page does not', async () => {
     const ctx = setup(); await as(ctx, 'PHI');
     const f = TestBed.createComponent(Notifications); f.detectChanges(); await wait(); f.detectChanges();
     const hrefs = [...(f.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.rowlink')].map(a => a.getAttribute('href')!);
     expect(hrefs).toContain('/flights/AG-FLT-034/review?start=required');
     expect(hrefs.filter(h => h.includes('start=')).every(h => /^\/flights\/[^/]+\/review\?start=required$/.test(h))).toBe(true);
-    expect(hrefs.some(h => !h.includes('?'))).toBe(true);
+    expect(hrefs.filter(h => h === '/flights/AG-FLT-034/review?start=required').length).toBe(1);
+    expect(hrefs).toContain('/flights/AG-FLT-034/review'); // n2 Review pending (REVIEW category): plain R3 landing
   });
   it('switching users clears the previous users notifications and read state', async () => {
     const ctx = setup(); await as(ctx, 'PHI');
