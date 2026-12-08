@@ -31,6 +31,7 @@ export class AuthService {
     return new Promise<void>((ok, fail) => this.api.changePassword(current, next, email).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
   }
   activateSphi(id: string, temp: string, gmail: string) { return new Promise<void>((ok, fail) => this.api.activateSphi(id, temp, gmail).subscribe({ next: () => ok(), error: fail })); }
+  recoveryAvailable() { return firstValueFrom(this.api.recoveryAvailable(), { defaultValue: false }); }
   requestPasswordReset(identifier: string) { return firstValueFrom(this.api.requestPasswordReset(identifier), { defaultValue: undefined }); }
   resetPassword(uid: string, token: string, next: string) { return firstValueFrom(this.api.resetPassword(uid, token, next), { defaultValue: undefined }); }
   sendEmailVerification() { return firstValueFrom(this.api.sendEmailVerification(), { defaultValue: undefined }); }

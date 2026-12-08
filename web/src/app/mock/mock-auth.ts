@@ -23,6 +23,7 @@ export class MockAuthApi extends AuthApi {
   /** Simulated only (no backend contract): accepts any identifier with a temporary password of 8+ chars and a Gmail address. */
   activateSphi(_i: string, t: string, gmail: string) { return t.length >= 8 && /@gmail\.com$/i.test(gmail) ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
   /** MOCK: nothing is sent; the answer is the same for every identifier, like the backend. */
+  recoveryAvailable() { return of(true); }
   requestPasswordReset(_identifier: string) { return of(void 0).pipe(delay(200)); }
   /** MOCK: the token "mock-token" is valid once per page load; the password rules are the backend's (minus the common-password list). */
   resetPassword(_uid: string, token: string, next: string) {

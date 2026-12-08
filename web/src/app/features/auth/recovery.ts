@@ -15,7 +15,10 @@ import { AuthSplit } from './auth-split';
       <h2>Recover Account Access</h2>
       <p class="sub">Enter your UserID or verified Gmail address. If the account can be recovered by e-mail, a one-time reset link is sent to its verified address.</p>
       @if (api.isMock) { <p class="badge mock">MOCK — nothing is sent. Open /reset-password#uid=PHI-0001&amp;token=mock-token to try the next step.</p> }
-      @if (sent()) {
+      @if (available() === null) { <p class="sub" role="status">Checking recovery options…</p> }
+      @else if (!available()) {
+        <div class="note" role="status"><b>Recovery by e-mail is not available on this server.</b><br>Your designated account administrator can reset your access through the approved process. This page sends nothing and does not confirm whether any account exists.</div>
+      } @else if (sent()) {
         <div class="note" role="status"><b>Check your verified Gmail inbox.</b><br>If this account can be recovered by e-mail, a reset link has been sent. It expires soon and works once.</div>
       } @else {
         <form [formGroup]="f" (ngSubmit)="go()" novalidate>
@@ -36,6 +39,9 @@ import { AuthSplit } from './auth-split';
 export class Recovery {
   api = inject(DataApi); private auth = inject(AuthService); private fb = inject(FormBuilder);
   busy = signal(false); sent = signal(false); err = signal('');
+  /** null while checking; false when the server has no e-mail delivery configured (honest deferred state). */
+  available = signal<boolean | null>(null);
+  constructor() { this.auth.recoveryAvailable().then(v => this.available.set(v), () => this.available.set(false)); }
   f = this.fb.nonNullable.group({ identifier: ['', [Validators.required, Validators.maxLength(256)]] });
   async go() {
     if (this.f.invalid) { this.f.markAllAsTouched(); return; }

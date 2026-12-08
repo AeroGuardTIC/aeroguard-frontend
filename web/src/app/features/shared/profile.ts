@@ -22,7 +22,7 @@ import { Hero, Icon, Panel } from './ui';
           <div><dt>UserID (permanent)</dt><dd class="mono">{{ auth.user()?.uid }}</dd></div>
           @if (status()) { <div><dt>Account status</dt><dd><span class="pill" [class.bad]="status() !== 'Active'">{{ status() }}</span></dd></div> }
         </dl>
-        @if (auth.user()?.email; as mail) {
+        @if (emailRecovery() && auth.user()?.email; as mail) {
           <div class="verify"><span>Gmail <b class="mono">{{ mail }}</b></span>
             <button class="btn outline" type="button" (click)="sendVerification()" [disabled]="vBusy()"><ag-icon name="mail" /> {{ vBusy() ? 'Sending…' : 'Send verification link' }}</button>
             @if (vMsg()) { <p class="note-box" role="status">{{ vMsg() }}</p> }
@@ -75,6 +75,8 @@ export class Profile {
   f = this.fb.nonNullable.group({ cur: ['', Validators.required], next: ['', [Validators.required, passwordPolicy]], confirm: ['', Validators.required] }, { validators: passwordsMatch });
   busy = signal(false);
   vBusy = signal(false); vMsg = signal('');
+  emailRecovery = signal(false);
+  constructor() { this.auth.recoveryAvailable().then(v => this.emailRecovery.set(v), () => undefined); }
   async sendVerification() {
     this.vBusy.set(true); this.vMsg.set('');
     try { await this.auth.sendEmailVerification(); this.vMsg.set('Verification link sent. Open it from your Gmail inbox within 30 minutes.'); }

@@ -16,6 +16,8 @@ export abstract class AuthApi {
   /** No verified backend endpoint: real adapter reports BLOCKED; mock adapter simulates for UI development. */
   abstract activateSphi(identifier: string, temporaryPassword: string, gmail: string): Observable<void>;
   /** AUTH-SMTP: always answers the same way (anti-enumeration); a verified PHI/SPHI address receives a one-time link. */
+  /** Server configuration only: is e-mail recovery switched on (SMTP configured)? */
+  abstract recoveryAvailable(): Observable<boolean>;
   abstract requestPasswordReset(identifier: string): Observable<void>;
   abstract resetPassword(publicUid: string, token: string, newPassword: string): Observable<void>;
   /** Signed-in user: send a verification link to the account's own address. */
@@ -53,6 +55,7 @@ export class HttpAuthApi extends AuthApi {
   changePassword(currentPassword: string, newPassword: string, email: string) { return this.http.post<AuthResponseDto>(`${this.base}/change-password`, { currentPassword, newPassword, email }, { withCredentials: true }).pipe(map(toSession)); }
   changeOwnPassword(currentPassword: string, newPassword: string) { return this.http.post<AuthResponseDto>(`${this.base}/password`, { currentPassword, newPassword }, { withCredentials: true }).pipe(map(toSession)); }
   activateSphi() { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
+  recoveryAvailable() { return this.http.get<{ emailRecovery?: boolean }>(`${this.base}/recovery`).pipe(map(r => r.emailRecovery === true)); }
   requestPasswordReset(identifier: string) { return this.http.post<void>(`${this.base}/password-reset/request`, { identifier }).pipe(map(() => void 0)); }
   resetPassword(publicUid: string, token: string, newPassword: string) { return this.http.post<void>(`${this.base}/password-reset/confirm`, { publicUid, token, newPassword }); }
   sendEmailVerification() { return this.http.post<void>(`${this.base}/email/verification`, {}).pipe(map(() => void 0)); }
