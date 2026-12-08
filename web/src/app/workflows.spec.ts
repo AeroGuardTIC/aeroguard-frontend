@@ -141,10 +141,29 @@ describe('reports and analytics', () => {
     const api = TestBed.inject(DataApi); const base = await firstValueFrom(api.reportReadiness('AG-2026-017'));
     api.reportReadiness = () => of({ ...base, blockers: [], canGenerateFinal: false, canSignOffFinal: false });
     const f = TestBed.createComponent(Reports); await settle(f); f.componentInstance.choose('AG-2026-017'); await settle(f);
-    expect(text(f)).toContain('The evidence is ready; FINAL needs an SPHI sign-off.');
+    expect(text(f)).toContain('Ready for FINAL — awaiting an independent SPHI of this unit (not the mission creator).');
     expect(text(f)).not.toContain('FINAL is not ready');
+    expect(text(f)).not.toMatch(/request (sphi )?approval/i); // S5: no request action exists
     const finalBtn = Array.from(f.nativeElement.querySelectorAll('button')).find((b: any) => b.textContent.includes('Generate FINAL')) as HTMLButtonElement;
     expect(finalBtn.disabled).toBe(true);
+  });
+  it('R5 S5: every non-MOCK blocker links to the mission journey; S6: eligibility list and a FINAL confirm naming version, mission and SPHI', async () => {
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const api = TestBed.inject(DataApi); const base = await firstValueFrom(api.reportReadiness('AG-2026-017'));
+    api.reportReadiness = () => of({ ...base, blockers: [{ code: 'NOT_REVIEWED', text: '2 AI finding(s) have no human review.' }, { code: 'MOCK', text: 'MOCK only.' }] });
+    const f = TestBed.createComponent(Reports); await settle(f); f.componentInstance.choose('AG-2026-017'); await settle(f);
+    const fixes = Array.from(f.nativeElement.querySelectorAll('a.fix')) as HTMLAnchorElement[];
+    expect(fixes.map(a => a.getAttribute('href'))).toEqual(['/missions/AG-2026-017']);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: mockProviders() });
+    const api2 = TestBed.inject(DataApi);
+    api2.reportReadiness = () => of({ ...base, blockers: [], canGenerate: true, canGenerateDraft: true, canGenerateFinal: true, canSignOffFinal: true });
+    const g = TestBed.createComponent(Reports); await settle(g); const c = g.componentInstance; c.choose('AG-2026-017'); await settle(g);
+    expect(text(g)).toContain('FINAL sign-off eligibility'); expect(text(g)).toContain('Independent SPHI of this unit (not the mission creator)YES');
+    c.ask.set('FINAL'); await settle(g);
+    const next = Math.max(0, ...c.rows().map(r => r.versionNo)) + 1;
+    expect(c.confirmText()).toMatch(new RegExp(`^Sign off FINAL v${next} for AG-2026-017 as .+\\. This creates a new immutable version\\.$`));
+    c.ask.set('');
   });
   it('percentage helper is safe for zero', () => { expect(pct(1, 0)).toBe(0); expect(pct(1, 4)).toBe(25); });
   it('analytics renders figures from the adapter with a MOCK label', async () => {

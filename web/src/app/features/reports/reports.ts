@@ -1,4 +1,5 @@
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { AuthService } from '../../core/auth.service';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
@@ -28,7 +29,7 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
         @if (ready(); as r) {
           <div class="kpis">
             <ag-kpi icon="reports" label="Report versions" [value]="rows().length" note="Selected mission" />
-            <ag-kpi icon="review" label="Findings reviewed" [value]="r.counts.detectionsResolved + ' / ' + r.counts.detections" note="Human verdict per AI finding" />
+            <ag-kpi icon="review" label="AI boxes reviewed" [value]="r.counts.detectionsResolved + ' / ' + r.counts.detections" note="Definite human verdict per AI box" />
             <ag-kpi icon="alert" label="Pending before FINAL" [value]="r.blockers.length" [note]="r.canGenerateFinal ? 'FINAL is ready' : 'FINAL locked'" />
             <ag-kpi icon="ai" label="AI origin" [value]="r.counts.mockSources ? 'MOCK' : r.counts.realDetections ? 'REAL' : '—'" [note]="r.counts.mockSources ? 'Synthetic, not AI' : 'From the analysis runs'" />
           </div>
@@ -38,9 +39,12 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
               @if (r.missionState !== 'Active') { <p class="note-box warn"><ag-icon name="lock" /><span><b>Reports are generated while the mission is Active.</b> Reopen a Completed mission to create a new version.</span></p> }
               @else if (!r.canGenerate) { <p class="note-box info"><ag-icon name="lock" /><span><b>Only the mission owner or a supervising SPHI can generate Inspection reports.</b> You can download existing versions.</span></p> }
               @else if (r.canGenerateFinal) { <p class="note-box"><ag-icon name="check" /><span><b>FINAL is ready.</b> Every AI finding has a human review and no dispute is open.</span></p> }
-              @else if (!r.blockers.length && !r.canSignOffFinal) { <p class="note-box info"><ag-icon name="lock" /><span><b>The evidence is ready; FINAL needs an SPHI sign-off.</b> FINAL is issued by an SPHI of this unit who does not own the mission. Generate a DRAFT and ask your unit's SPHI to review it and generate FINAL.</span></p> }
+              @else if (!r.blockers.length && !r.canSignOffFinal) { <p class="note-box info" role="status"><ag-icon name="lock" /><span><b>Ready for FINAL — awaiting an independent SPHI of this unit (not the mission creator).</b> Only that SPHI can sign off FINAL; there is no request action here.</span></p> }
               @else { <p class="note-box warn"><ag-icon name="alert" /><span><b>FINAL is not ready.</b> A DRAFT can still be generated; it lists what is pending.</span></p> }
-              @if (r.blockers.length) { <h3>Pending before FINAL</h3><ul class="crit">@for (b of r.blockers; track b.code) { <li><span>{{ b.text }}</span><span class="pill warn">PENDING</span></li> }</ul> }
+              @if (r.blockers.length) { <h3>Pending before FINAL</h3><ul class="crit">@for (b of r.blockers; track b.code) { <li><span>{{ b.text }}@if (b.code !== 'MOCK') { <a class="fix" [routerLink]="['/missions', r.missionCode]">Fix in the mission journey ▶</a> }</span><span class="pill warn">PENDING</span></li> }</ul> }
+              @if (r.canSignOffFinal || (r.canGenerate && !r.blockers.length)) { <h3>FINAL sign-off eligibility</h3><ul class="crit">
+                <li><span>Independent SPHI of this unit (not the mission creator)</span><span class="pill" [class.warn]="!r.canSignOffFinal">{{ r.canSignOffFinal ? 'YES' : 'NO' }}</span></li>
+                <li><span>No pending conditions</span><span class="pill" [class.warn]="r.blockers.length">{{ r.blockers.length ? r.blockers.length + ' PENDING' : 'YES' }}</span></li></ul> }
               <h3>Disclosed in every report</h3>
               <ul class="crit">@for (d of r.disclosures; track d.code) { <li><span>{{ d.text }}</span><span class="pill info">DISCLOSED</span></li> }</ul>
               <small>Images/frames: {{ r.counts.sources }} · analysed {{ r.counts.sourcesAnalysed }} · failed {{ r.counts.sourcesFailed }} · open disputes {{ r.counts.openDisputes }}</small>
@@ -66,12 +70,17 @@ import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
         </ag-panel>
       </app-state>
     }
-    <ag-confirm [open]="!!ask()" [title]="'Generate ' + ask() + ' report?'" [message]="'Create a new ' + ask() + ' version for ' + mission() + ' from the current evidence and reviews.'" confirmLabel="Generate" (confirmed)="gen()" (cancelled)="ask.set('')" />`,
+    <ag-confirm [open]="!!ask()" [title]="ask() === 'FINAL' ? 'Sign off FINAL report?' : 'Generate ' + ask() + ' report?'" [message]="confirmText()" [confirmLabel]="ask() === 'FINAL' ? 'Sign off FINAL' : 'Generate'" (confirmed)="gen()" (cancelled)="ask.set('')" />`,
   styles: `.crit { list-style: none; padding: 0; margin: .4rem 0 .8rem; li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .45rem 0; border-top: 1px solid var(--ag-border); } }
+    .fix { margin-left: .5rem; font-size: 13px; white-space: nowrap; }
     h3 { font-size: 14px; margin: .8rem 0 0; } .hint { color: var(--ag-muted); font-size: 14px; margin: 0 0 .6rem; } small { color: var(--ag-muted); }`,
 })
 export class Reports {
-  api = inject(DataApi); m = loader(() => this.api.missions());
+  api = inject(DataApi); private auth = inject(AuthService); m = loader(() => this.api.missions());
+  /** S6: the FINAL confirmation names the version, the mission and the signing SPHI; DRAFT keeps the plain text. */
+  confirmText = computed(() => this.ask() === 'FINAL'
+    ? `Sign off FINAL v${Math.max(0, ...this.rows().map(r => r.versionNo)) + 1} for ${this.mission()} as ${this.auth.user()?.uid ?? 'you'}. This creates a new immutable version.`
+    : `Create a new ${this.ask()} version for ${this.mission()} from the current evidence and reviews.`);
   mission = signal(''); rows = signal<ReportRow[]>([]); ready = signal<ReportReadiness | null>(null);
   busy = signal(false); err = signal(''); ask = signal<'' | 'DRAFT' | 'FINAL'>(''); msg = signal(''); ok = signal(true); working = signal(false);
   /** Pre-select the first mission so readiness and versions are visible immediately. */
