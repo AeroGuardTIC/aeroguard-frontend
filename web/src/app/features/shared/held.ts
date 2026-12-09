@@ -7,8 +7,8 @@ import { Panel } from './ui';
   selector: 'app-held',
   imports: [Panel],
   template: `
-    <ag-panel title="Feature held — approval required" tag="Planned · not enabled">
-      <ul>@for (h of held; track h) { <li>{{ h }} <span class="pill warn">HELD</span></li> }</ul>
+    <ag-panel title="Unavailable features" tag="Awaiting approval">
+      <ul>@for (h of held; track h) { <li>{{ h }} <span class="pill warn">Not available</span></li> }</ul>
       <p class="note-box warn">No active controls, routes or API requests exist for these workflows until a separate scope release.</p>
       <!-- Farming is cancelled, not held (project scope), so it is not listed as a planned feature. -->
       <p class="muted-note">Farming AI and paddy monitoring are cancelled and are not part of AeroGuard.</p>

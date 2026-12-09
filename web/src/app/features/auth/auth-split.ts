@@ -65,7 +65,7 @@ import { Icon } from '../shared/ui';
     @media (max-width: 860px) { .split { grid-template-columns: 1fr; } .hero { padding: 1.5rem 1.25rem; min-height: 220px; } .txt { max-width: 62%; } .art { width: 40%; } .lead, .feat, .tags, .ver { display: none; } .bar { gap: .75rem; } .hex { width: 48px; height: 54px; font-size: 22px; } .mono { width: 84px; } .brand .ag { height: 28px; } .trail { margin-top: 2.8rem; } .panel { padding: 1rem; } .box { padding: 1.25rem; } .bar { flex-wrap: wrap; } .brand { font-size: 18px; } }`,
 })
 export class AuthSplit {
-  features = input<string[]>(['Aerial Survey', 'AI Detection', 'Breeding Site Review']);
+  features = input<string[]>(['Aerial Survey', 'AI Detection', 'Human Review']);
   /** 'brand' (sign-in) shows the AG monogram; step pages pass a functional icon (lock, key, shield, mail) for the hexagon. */
   icon = input('brand'); steps = input<string[]>([]); step = input(1);
   hint = environment.devHint;
