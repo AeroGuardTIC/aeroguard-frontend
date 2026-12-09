@@ -34,6 +34,10 @@ export class AuthService {
   recoveryAvailable() { return firstValueFrom(this.api.recoveryAvailable(), { defaultValue: false }); }
   requestPasswordReset(identifier: string) { return firstValueFrom(this.api.requestPasswordReset(identifier), { defaultValue: undefined }); }
   resetPassword(uid: string, token: string, next: string) { return firstValueFrom(this.api.resetPassword(uid, token, next), { defaultValue: undefined }); }
+  async correctEmail(current: string, email: string) {
+    const user = await firstValueFrom(this.api.correctEmail(current, email));
+    this.session.update(s => s && { ...s, user });
+  }
   sendEmailVerification() { return firstValueFrom(this.api.sendEmailVerification(), { defaultValue: undefined }); }
   confirmEmail(uid: string, token: string) { return firstValueFrom(this.api.confirmEmail(uid, token), { defaultValue: undefined }); }
   /** Single-flight refresh from the HttpOnly cookie (concurrent callers share one request). */
