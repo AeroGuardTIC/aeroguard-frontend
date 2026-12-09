@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { AuthService } from './auth.service';
 import { DataApi } from './data.api';
 import { NotificationCategory, NotificationRow, Role, User } from './models';
@@ -39,23 +40,65 @@ export class NotificationsService {
   readonly all = signal<NotificationRow[]>([]);
   readonly loading = signal(false);
   readonly error = signal('');
-  readonly items = computed(() => { const u = this.auth.user(); return u ? this.all().filter(n => isVisible(n, u, null)) : []; });
+  private readonly eligibleUser = computed(() => {
+    const user = this.auth.user();
+    return user && !user.mustChangePassword ? user : null;
+  });
+  readonly items = computed(() => {
+    const user = this.eligibleUser();
+    return user ? this.all().filter(n => isVisible(n, user, null)) : [];
+  });
   readonly unread = computed(() => this.items().filter(n => !n.read).length);
+  private readonly eligibleUid = computed(() => this.eligibleUser()?.uid ?? '');
   private uid = '';
+  private requests = new Subscription();
+  private pendingLoad?: Subscription;
 
   constructor() {
-    effect(() => {
-      const u = this.auth.user();
+    effect(onCleanup => {
+      const uid = this.eligibleUid();
       untracked(() => {
-        if (u?.uid === this.uid) return;
-        this.uid = u?.uid ?? ''; this.all.set([]); this.error.set('');   // never expose the previous user's state
-        if (u) this.load();
+        this.uid = uid;
+        this.requests = new Subscription();
+        this.all.set([]);
+        this.error.set('');
+        this.loading.set(false);
+        if (uid) this.load();
       });
+      onCleanup(() => this.requests.unsubscribe());
     });
   }
+
   load() {
-    this.loading.set(true); this.error.set('');
-    this.api.notifications().subscribe({ next: n => { this.all.set(n); this.loading.set(false); }, error: e => { this.all.set([]); this.error.set(problemText(e, 'Could not load notifications.')); this.loading.set(false); } });
+    const uid = this.eligibleUid();
+    if (!uid || uid !== this.uid) return;
+    this.pendingLoad?.unsubscribe();
+    this.loading.set(true);
+    this.error.set('');
+    this.pendingLoad = this.api.notifications().subscribe({
+      next: items => {
+        if (this.eligibleUid() !== uid) return;
+        this.all.set(items);
+        this.loading.set(false);
+      },
+      error: error => {
+        if (this.eligibleUid() !== uid) return;
+        this.all.set([]);
+        this.error.set(problemText(error, 'Could not load notifications.'));
+        this.loading.set(false);
+      },
+    });
+    this.requests.add(this.pendingLoad);
   }
-  markRead(id: string) { this.api.markRead(id).subscribe({ next: () => this.all.update(l => l.map(n => (n.id === id ? { ...n, read: true } : n))), error: () => undefined }); }
+
+  markRead(id: string) {
+    const uid = this.eligibleUid();
+    if (!uid || uid !== this.uid) return;
+    this.requests.add(this.api.markRead(id).subscribe({
+      next: () => {
+        if (this.eligibleUid() === uid) this.all.update(items => items.map(n => n.id === id ? { ...n, read: true } : n));
+      },
+      error: () => undefined,
+    }));
+  }
 }

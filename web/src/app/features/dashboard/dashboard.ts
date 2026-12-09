@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader } from '../../core/load';
-import { ActivityDto, DashboardDto, DashboardFilter, ReviewOutcomesDto, Role, classLabel } from '../../core/models';
+import { ActivityDto, DashboardDto, DashboardFilter, ReviewOutcomesDto, Role, asUtc, classLabel } from '../../core/models';
 import { timeTip } from '../../core/format-time';
 import { StateView } from '../shared/state';
 import { Tip } from '../shared/tip';
@@ -107,7 +107,7 @@ export function outcomeLink(key: OutcomeKey, role: Role | null): { link: string;
 
 /** "3 minutes ago" style time for the feed; the exact Sri Lanka and UTC times are in the tooltip (R1). */
 export function ago(iso: string, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  const s = Math.max(0, Math.round((now - Date.parse(asUtc(iso.trim()))) / 1000));
   if (s < 60) return 'just now';
   const m = Math.round(s / 60); if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`;
   const h = Math.round(m / 60); if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
