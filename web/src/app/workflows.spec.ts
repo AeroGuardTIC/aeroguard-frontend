@@ -375,6 +375,29 @@ describe('auth interceptor', () => {
     http.post('/api/v1/auth/login', {}).subscribe(); expect(ctl.expectOne('/api/v1/auth/login').request.headers.has('Authorization')).toBe(false);
     http.post('/api/v1/auth/password', {}).subscribe(); expect(ctl.expectOne('/api/v1/auth/password').request.headers.get('Authorization')).toBe('Bearer fresh');
   });
+  it('authenticates profile email actions, keeps link redemption and recovery anonymous, and never retries verification', async () => {
+    const { http, ctl, auth } = setup(true); await auth.restore();
+    const verification = '/api/v1/auth/email/verification';
+    http.post(verification, {}).subscribe({ error: () => undefined });
+    const request = ctl.expectOne(verification);
+    expect(request.request.headers.get('Authorization')).toBe('Bearer fresh');
+    request.flush({}, { status: 401, statusText: 'Unauthorized' });
+    ctl.expectNone('/api/v1/auth/refresh');
+    ctl.expectNone(verification);
+
+    http.post('/api/v1/auth/email', {}).subscribe();
+    const correction = ctl.expectOne('/api/v1/auth/email');
+    expect(correction.request.headers.get('Authorization')).toBe('Bearer fresh');
+    correction.flush(null);
+    for (const path of ['email/confirm', 'password-reset/request', 'password-reset/confirm']) {
+      const url = '/api/v1/auth/' + path;
+      http.post(url, {}).subscribe();
+      const anonymous = ctl.expectOne(url);
+      expect(anonymous.request.headers.has('Authorization')).toBe(false);
+      anonymous.flush(null);
+    }
+    ctl.verify();
+  });
   it('on 401 refreshes once, retries the request, and keeps the session', async () => {
     const { http, ctl, auth } = setup(true); let got = '';
     http.get('/api/v1/missions').subscribe(v => (got = JSON.stringify(v)));
