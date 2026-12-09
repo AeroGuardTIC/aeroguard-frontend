@@ -72,6 +72,8 @@ test.describe('Super Admin', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Apply change' }).click();
     await expect(page.getByText('Status updated (mock, not saved).')).toBeVisible();
     await go(page, '/admin/accounts/PHI-0002/reset');
+    await expect(page.getByRole('button', { name: 'Reset account…' })).toBeDisabled(); // no identity check recorded yet
+    await page.getByLabel('Phone call').check(); await page.getByLabel('Request reference').fill('REQ-2026-001');
     await page.getByRole('button', { name: 'Reset account…' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Generate temporary password' }).click();
     const dlg = page.getByRole('dialog'); await expect(dlg).toContainText('One-Time Credential'); await expect(dlg).toContainText('MOCK');

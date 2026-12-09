@@ -46,6 +46,8 @@ test('keyboard: skip link, visible focus ring, dialog opens by keyboard and Esca
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
   await go(page, '/admin/accounts/PHI-0002/reset');
+  // Keyboard only, so :focus-visible stays on (a mouse click here would hide the ring on the programmatic focus below).
+  await page.getByLabel('Phone call').press(' '); await page.getByLabel('Request reference').fill('REQ-2026-001');
   await page.getByRole('button', { name: 'Reset account…' }).focus();
   const outline = await page.getByRole('button', { name: 'Reset account…' }).evaluate(e => getComputedStyle(e).outlineStyle + ' ' + getComputedStyle(e).outlineWidth);
   expect(outline).toMatch(/solid 2px/);
@@ -73,6 +75,7 @@ test('demonstration frames render in the review and are labelled synthetic with 
 test.use({ viewport: VIEWPORTS.desktop });
 test('credential modal is masked by default and reveals on request; dispute screen shows synthetic evidence', async ({ page }) => {
   await login(page, 'SA'); await go(page, '/admin/accounts/PHI-0002/reset');
+  await page.getByLabel('Phone call').check(); await page.getByLabel('Request reference').fill('REQ-2026-001');
   await page.getByRole('button', { name: 'Reset account…' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Generate temporary password' }).click();
   const secret = page.getByLabel('One-time temporary password · display once'); await expect(secret).toHaveAttribute('type', 'password');
   await page.getByRole('button', { name: 'Reveal secret' }).click(); await expect(secret).toHaveAttribute('type', 'text');

@@ -53,7 +53,8 @@ export abstract class DataApi {
   abstract markRead(id: string): Observable<void>;
   abstract accountDirectory(): Observable<AccountRow[]>;
   abstract setAccountStatus(uid: string, status: AccountStatus, reason: string): Observable<AccountRow>;
-  abstract resetAccount(uid: string): Observable<CreatedAccountDto>;
+  /** Assisted recovery: the officer records how identity was verified (PHONE | IN_PERSON) and the request reference. */
+  abstract resetAccount(uid: string, verificationMethod: string, reference: string): Observable<CreatedAccountDto>;
   abstract shares(missionCode: string): Observable<ShareRow[]>;
   abstract grantShare(missionCode: string, uid: string, grant: 'EDITOR' | 'VIEWER'): Observable<ShareRow>;
   abstract revokeShare(missionCode: string, uid: string): Observable<void>;
@@ -159,7 +160,7 @@ export class HttpDataApi extends DataApi {
   markRead(id: string) { return this.http.post<void>(`${this.b}/notifications/${encodeURIComponent(id)}/read`, {}); }
   accountDirectory() { return this.http.get<AccountRowApi[]>(`${this.b}/accounts`).pipe(map(l => l.map(toAccountRow))); }
   setAccountStatus(uid: string, status: AccountStatus, reason: string) { return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/status`, { status, reason }).pipe(map(toAccountRow)); }
-  resetAccount(uid: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/reset`, {}); }
+  resetAccount(uid: string, verificationMethod: string, reference: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/reset`, { verificationMethod, reference: reference.trim() }); }
   shares(m: string) { return this.http.get<ShareRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/shares`); }
   grantShare(m: string, uid: string, grant: 'EDITOR' | 'VIEWER') { return this.http.post<ShareRow>(`${this.b}/missions/${encodeURIComponent(m)}/shares`, { uid, grant }); }
   revokeShare(m: string, uid: string) { return this.http.delete<void>(`${this.b}/missions/${encodeURIComponent(m)}/shares/${encodeURIComponent(uid)}`); }

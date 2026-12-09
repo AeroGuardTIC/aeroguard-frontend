@@ -8,6 +8,7 @@ import { StateView } from '../shared/state';
 import { ConfirmDialog, Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { slStamp, timeTip } from '../../core/format-time';
 import { statusTone } from './directory';
+import { IdentityCheck, identityOk } from './identity-check';
 import { TempSecret } from './temp-secret';
 import { CreatedAccountDto } from '../../core/models';
 
@@ -16,7 +17,7 @@ export const REASONS = ['Role or office change', 'Security concern reported', 'A
 /** Account status & session revocation: used by SA (/admin/accounts/:uid/status) and SPHI (/sphi/phis/:uid/security). */
 @Component({
   selector: 'app-account-status',
-  imports: [Hero, Kpi, Panel, StateView, ConfirmDialog, MockNote, Icon, TempSecret],
+  imports: [Hero, Kpi, Panel, StateView, ConfirmDialog, MockNote, Icon, TempSecret, IdentityCheck],
   template: `
     <ag-hero [eyebrow]="sa ? 'Super Admin · Account status controls' : 'SPHI · PHI security'" [title]="sa ? 'Account Status & Session Revocation' : 'PHI Security Controls'" sub="Account-only status changes with a recorded reason. Backend authorization remains authoritative." [tag]="sa ? 'SA account scope' : 'SPHI group scope'" [link]="sa ? '/admin/accounts' : '/sphi/phis'" [linkLabel]="sa ? 'Back to Directory' : 'Back to PHI Directory'" />
     <ag-mock text="Status changes are simulated and are not saved to a server." />
@@ -43,7 +44,8 @@ export const REASONS = ['Role or office change', 'Security concern reported', 'A
             <p><button class="btn" type="button" [disabled]="!canSubmit()" (click)="confirm.set(true)">Submit status change</button></p>
           </ag-panel>
           @if (!sa) { <ag-panel title="Authorized account actions" tag="SPHI-assigned target only"><div class="list-rows"><div><span class="tile-ico"><ag-icon name="key" /></span><span><b>Reset PHI password</b><small>One-time credential shown only in the authorized originating response.</small></span></div><div><span class="tile-ico"><ag-icon name="lock" /></span><span><b>Disable / reactivate</b><small>Capture a reason; sessions are revoked when appropriate (use Change status).</small></span></div></div>
-            <p><button class="btn" type="button" (click)="askReset.set(true)">Reset PHI password…</button></p>
+            <app-identity-check [(method)]="vMethod" [(reference)]="vRef" />
+            <p><button class="btn" type="button" (click)="askReset.set(true)" [disabled]="!identityOk(vMethod(), vRef())">Reset PHI password…</button></p>
             @if (made(); as c) { <app-temp-secret [uid]="c.publicUid" [secret]="c.temporaryPassword" [mock]="api.isMock" (closed)="made.set(null)" /> }<p class="note-box warn">Account management only. Permissions are evaluated by the API; this is not another PHI's operational record.</p></ag-panel> }
           <ag-panel title="Session & security impact" tag="Read-only guidance">
             <div class="list-rows"><div><span class="tile-ico"><ag-icon name="lock" /></span><span><b>Active session revocation</b><small>Disabling or resetting revokes existing sessions per backend rules.</small></span></div>
@@ -72,5 +74,6 @@ export class AccountStatusPage {
     this.api.setAccountStatus(this.uid, this.target(), this.reason()).subscribe({ next: r => { this.local.set(r); this.msg.set(this.api.isMock ? 'Status updated (mock, not saved).' : `Status is now ${r.status}.${r.status === 'DISABLED' ? ' Their sessions ended.' : ''}`); this.ok.set(true); }, error: e => { this.msg.set(problemText(e)); this.ok.set(false); } });
   }
   askReset = signal(false); made = signal<CreatedAccountDto | null>(null);
-  reset() { this.askReset.set(false); this.api.resetAccount(this.uid).subscribe({ next: c => this.made.set(c), error: e => { this.msg.set(problemText(e)); this.ok.set(false); } }); }
+  vMethod = signal(''); vRef = signal(''); identityOk = identityOk;
+  reset() { this.askReset.set(false); this.api.resetAccount(this.uid, this.vMethod(), this.vRef()).subscribe({ next: c => this.made.set(c), error: e => { this.msg.set(problemText(e)); this.ok.set(false); } }); }
 }
