@@ -14,6 +14,7 @@ import { Time } from '../shared/time';
 import { Tip } from '../shared/tip';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { boxStyle } from './analysis';
+import { classChoices } from '../../core/classes';
 import { NoBoxReview } from './no-box';
 
 export const DECISIONS: { v: Decision; label: string }[] = [
@@ -30,8 +31,9 @@ export type FrameStatus = 'PENDING' | 'IN_REVIEW' | 'REVIEWED';
  * Pure rule: a frame can be saved when every detection has a decision. The note is optional (S09 §09.3) except for
  * Wrong class, where it must name the class the reviewer sees (there is no verified class map to pick from).
  */
-export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, note: string): boolean {
-  const all = f.detections.every(d => !!decisions[d.id]);
+export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, note: string, classes: Record<number, number> = {}): boolean {
+  // R4b (D13.1 a): every Wrong-class decision names the corrected class.
+  const all = f.detections.every(d => !!decisions[d.id] && (decisions[d.id] !== 'WRONG_CLASS' || classes[d.id] !== undefined));
   const needsNote = f.detections.some(d => decisions[d.id] === 'WRONG_CLASS');
   return all && (!needsNote || note.trim().length > 0) && note.length <= NOTE_MAX;
 }
@@ -127,11 +129,15 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
                   <small>{{ d.modelName }} {{ d.modelVersion }}</small>
                   @if (d.history?.length) {
                     <details class="hist"><summary>History ({{ d.history!.length }} {{ d.history!.length === 1 ? 'version' : 'versions' }})</summary>
-                      <ul>@for (v of d.history!; track v.reviewerPublicUid + v.versionNo) { <li [class.old]="!v.isCurrent"><b>{{ v.isMine ? 'You' : v.reviewerPublicUid }} · v{{ v.versionNo }} · {{ label(v.verdict) }}</b> <small><ag-time [utc]="v.createdAtUtc" />{{ v.isCurrent ? ' · current' : ' · earlier' }}</small>@if (v.comment) { <span>{{ v.comment }}</span> }</li> }</ul></details>
+                      <ul>@for (v of d.history!; track v.reviewerPublicUid + v.versionNo) { <li [class.old]="!v.isCurrent"><b>{{ v.isMine ? 'You' : v.reviewerPublicUid }} · v{{ v.versionNo }} · {{ label(v.verdict) }}{{ v.correctedClassName ? ' → ' + v.correctedClassName : '' }}</b> <small><ag-time [utc]="v.createdAtUtc" />{{ v.isCurrent ? ' · current' : ' · earlier' }}</small>@if (v.comment) { <span>{{ v.comment }}</span> }</li> }</ul></details>
                   }
                   @for (o of decisions; track o.v) { <label class="opt"><input type="radio" [name]="'d' + d.id" [checked]="decision(fr, d.id) === o.v" (change)="pick(fr.id, d.id, o.v)" /> {{ o.label }}</label> }
+                  @if (decision(fr, d.id) === 'WRONG_CLASS') {
+                    <label class="opt cc">Corrected class (required)
+                      <select (change)="pickClass(fr.id, d.id, $any($event.target).value)"><option value="" [selected]="clsOf(fr, d) === undefined" disabled>Choose the class…</option>
+                        @for (c of choices(d.className); track c.id) { <option [value]="c.id" [selected]="clsOf(fr, d) === c.id">{{ c.name }}</option> }</select></label> }
                 </fieldset> }
-              <label for="note">Reviewer note {{ needsNote(fr) ? '(required for Wrong class: name the class)' : '(optional)' }}</label>
+              <label for="note">Reviewer note {{ needsNote(fr) ? '(required for Wrong class: say why)' : '(optional)' }}</label>
               <textarea id="note" rows="3" [maxLength]="max" [value]="notes()[fr.id] ?? ''" (input)="setNote(fr.id, $any($event.target).value)"></textarea>
               <small>{{ (notes()[fr.id] ?? '').length }} / {{ max }}</small>
               @if (msg()) { <p [class]="ok() ? 'pill' : 'err'" role="status">{{ msg() }}</p> }
@@ -283,6 +289,13 @@ export class Review {
   idx = signal(0); view = signal<'annotated' | 'original' | 'compare'>('annotated'); filter = signal<'' | FrameStatus>(''); selDet = signal(0);
   /** Unsaved local choices only; saved verdicts come from the server (d.myVerdict). */
   dec = signal<Record<string, Record<number, Decision>>>({}); notes = signal<Record<string, string>>({});
+  /** R4b: unsaved corrected-class picks per frame; the saved one comes from the caller's current version. */
+  cls = signal<Record<string, Record<number, number>>>({}); choices = classChoices;
+  clsOf = (f: ReviewFrame, d: ReviewDetection): number | undefined =>
+    this.cls()[f.id]?.[d.id] ?? d.history?.find(v => v.isMine && v.isCurrent && v.verdict === 'WRONG_CLASS')?.correctedClassId ?? undefined;
+  classesOf = (f: ReviewFrame) => Object.fromEntries(f.detections.flatMap(d => {
+    const c = this.decision(f, d.id) === 'WRONG_CLASS' ? this.clsOf(f, d) : undefined; return c === undefined ? [] : [[d.id, c]]; })) as Record<number, number>;
+  pickClass(fid: string, did: number, v: string) { if (v !== '') this.cls.update(m => ({ ...m, [fid]: { ...(m[fid] ?? {}), [did]: +v } })); }
   msg = signal(''); ok = signal(true); saving = signal(false);
   cur = computed(() => this.frames()[this.idx()] ?? null);
   /** Effective decision: the local unsaved choice, else the caller's saved verdict. */
@@ -305,7 +318,7 @@ export class Review {
   queue = computed(() => this.frames().map((f, i) => ({ f, i, s: this.status(f) })).filter(x => !this.filter() || x.s === this.filter() || (this.filter() === 'PENDING' && x.s === 'IN_REVIEW')));
   count = (s: FrameStatus) => this.frames().filter(f => (s === 'PENDING' ? this.status(f) !== 'REVIEWED' : this.status(f) === s)).length;
   totalDets = () => this.frames().reduce((a, f) => a + f.detections.length, 0);
-  ready = () => { const f = this.cur(); return !!f && f.detections.length > 0 && canSubmit(f, this.decisionsOf(f), this.notes()[f.id] ?? ''); };
+  ready = () => { const f = this.cur(); return !!f && f.detections.length > 0 && canSubmit(f, this.decisionsOf(f), this.notes()[f.id] ?? '', this.classesOf(f)); };
   open(i: number) { this.msg.set(''); this.idx.set(Math.min(Math.max(i, 0), this.frames().length - 1)); this.selDet.set(this.cur()?.detections[0]?.id ?? 0); }
   /** Arrow keys change frame only when focus is not in a form control, so typing a note never moves the frame. */
   key(e: KeyboardEvent) {
@@ -318,7 +331,7 @@ export class Review {
   setNote(fid: string, v: string) { this.notes.update(m => ({ ...m, [fid]: v })); }
   submit(fr: ReviewFrame) {
     this.saving.set(true);
-    this.api.submitReview(fr, this.decisionsOf(fr), this.notes()[fr.id] ?? '').subscribe({
+    this.api.submitReview(fr, this.decisionsOf(fr), this.notes()[fr.id] ?? '', this.classesOf(fr)).subscribe({
       next: saved => {
         this.saving.set(false);
         // Fold the server's answer into the queue so status and "Saved:" pills reflect what was stored.
@@ -328,6 +341,7 @@ export class Review {
           return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? d.myVerdict, dispute: r.dispute?.state ?? null, required: effectiveVerdict(r) === null, history: r.versions };
         }) }));
         this.dec.update(m => { const { [fr.id]: _, ...rest } = m; return rest; });
+        this.cls.update(m => { const { [fr.id]: _, ...rest } = m; return rest; });
         this.notes.update(m => ({ ...m, [fr.id]: '' }));
         const opened = saved.some(r => r.dispute?.state === 'Open');
         this.msg.set(!saved.length ? 'No changes to save.' : opened ? 'Saved. Another reviewer disagrees on a detection, so an SPHI will resolve it.' : 'Review saved.');

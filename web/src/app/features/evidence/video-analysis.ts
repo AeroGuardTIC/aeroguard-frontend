@@ -13,6 +13,7 @@ import { Hero, Icon, MockNote, Panel } from '../shared/ui';
 import { concat, forkJoin, of, toArray } from 'rxjs';
 import { Finding, TimedDetection, VERDICT_LABEL, chunk, classColor, groupFindings, isMockProvenance, latestPerFrame, timed, visibleAt } from './findings';
 import { fmtMs, procTone } from './gallery';
+import { classChoices } from '../../core/classes';
 
 const RUNNING = ['Queued', 'Processing'];
 const MAX_FRAMES = 600; // backend AiInference:MaxSelection default
@@ -145,7 +146,11 @@ export class BoxedFrame {
                 <fieldset><legend>Is this AI detection right?</legend>
                   @for (v of verdicts; track v) { <label class="opt"><input type="radio" name="verdict" [value]="v" [checked]="verdict() === v" (change)="verdict.set(v)" /> {{ label(v) }}</label> }
                 </fieldset>
-                <label for="rc">{{ verdict() === 'WRONG_CLASS' ? 'Which class is it? (required)' : 'Comment (optional)' }}</label>
+                @if (verdict() === 'WRONG_CLASS') {
+                  <label for="rcc">Corrected class (required)</label>
+                  <select id="rcc" (change)="corrected.set($any($event.target).value === '' ? undefined : +$any($event.target).value)"><option value="" [selected]="corrected() === undefined" disabled>Choose the class…</option>
+                    @for (c of choices(f.best.className); track c.id) { <option [value]="c.id" [selected]="corrected() === c.id">{{ c.name }}</option> }</select> }
+                <label for="rc">{{ verdict() === 'WRONG_CLASS' ? 'Why is the class wrong? (required)' : 'Comment (optional)' }}</label>
                 <textarea id="rc" rows="2" maxlength="500" [value]="comment()" (input)="comment.set($any($event.target).value)"></textarea>
                 <p class="hint">Recorded on the strongest detection of this finding (frame #{{ f.best.frameIndex }}). Saving again adds a new version; earlier versions stay.</p>
                 @if (reviewMsg()) { <p [class]="reviewOk() ? 'pill' : 'err'" role="status">{{ reviewMsg() }}</p> }
@@ -267,7 +272,9 @@ export class VideoAnalysis {
   label = (v: Verdict | null) => (v ? VERDICT_LABEL[v] : '—');
   reviews = signal(new Map<number, DetectionReviewsDto>());
   verdict = signal<Verdict | ''>(''); comment = signal(''); saving = signal(false); reviewMsg = signal(''); reviewOk = signal(true);
-  canReview = computed(() => !!this.verdict() && (this.verdict() !== 'WRONG_CLASS' || this.comment().trim().length > 0));
+  /** R4b (D13.1 a): Wrong class needs the structured corrected class and a comment. */
+  corrected = signal<number | undefined>(undefined); choices = classChoices;
+  canReview = computed(() => !!this.verdict() && (this.verdict() !== 'WRONG_CLASS' || (this.comment().trim().length > 0 && this.corrected() !== undefined)));
   reviewOf = (f: Finding) => this.reviews().get(f.best.id) ?? null;
   status(f: Finding): { text: string; tone: string } {
     const r = this.reviewOf(f);
@@ -282,11 +289,11 @@ export class VideoAnalysis {
   saveReview(f: Finding) {
     const v = this.verdict(); if (!v || !this.canReview()) return;
     this.saving.set(true);
-    this.api.submitDetectionReview(f.best.id, v, this.comment(), this.reviewOf(f)?.myCurrentVersion ?? 0).subscribe({
+    this.api.submitDetectionReview(f.best.id, v, this.comment(), this.reviewOf(f)?.myCurrentVersion ?? 0, this.corrected()).subscribe({
       next: r => {
         this.saving.set(false); this.reviews.update(m => new Map(m).set(r.detectionId, r));
         this.reviewMsg.set(r.dispute?.state === 'Open' ? 'Saved. Another reviewer disagrees, so this is now a dispute for an SPHI.' : 'Review saved.');
-        this.reviewOk.set(true); this.verdict.set(''); this.comment.set('');
+        this.reviewOk.set(true); this.verdict.set(''); this.comment.set(''); this.corrected.set(undefined);
       },
       error: e => {
         this.saving.set(false); this.reviewOk.set(false);

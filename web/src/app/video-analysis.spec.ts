@@ -73,11 +73,13 @@ describe('video analysis page (mock)', () => {
 
     c.select(pot); await settle(f);
     c.verdict.set('WRONG_CLASS'); expect(c.canReview()).toBe(false); // needs the suggested class
-    c.comment.set('Looks like a gutter'); expect(c.canReview()).toBe(true);
+    c.comment.set('Looks like a gutter'); expect(c.canReview()).toBe(false); // R4b: also needs the structured class
+    c.corrected.set(3); expect(c.canReview()).toBe(true);
     c.saveReview(pot); await settle(f);
     expect(c.reviewMsg()).toBe('Review saved.');
     expect(c.status(pot).text).toBe('You: Wrong class');
     expect(c.reviewOf(pot)!.myCurrentVersion).toBe(1);
+    expect(c.reviewOf(pot)!.versions.find(v => v.isMine)!.correctedClassName).toBe('Tire');
 
     c.verdict.set('CORRECT'); c.saveReview(pot); await settle(f);
     expect(c.reviewOf(pot)!.versions.map(v => [v.versionNo, v.isCurrent])).toEqual([[1, false], [2, true]]);

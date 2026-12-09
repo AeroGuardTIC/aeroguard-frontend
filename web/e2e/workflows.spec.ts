@@ -169,9 +169,10 @@ test.describe('PHI operations', () => {
     const save = page.getByRole('button', { name: 'Save review' }); await expect(save).toBeDisabled();
     const groups = await page.locator('fieldset').all();
     await groups[0].getByLabel('Wrong class').check(); for (const g of groups.slice(1)) await g.getByLabel('Correct detection').check();
-    await expect(save).toBeDisabled(); await page.getByLabel(/Reviewer note \(required for Wrong class/).fill('A bucket, not a tire'); await expect(save).toBeEnabled();
+    await expect(save).toBeDisabled(); await page.getByLabel(/Reviewer note \(required for Wrong class/).fill('A bucket, not a tire'); await expect(save).toBeDisabled();
+    await groups[0].getByLabel('Corrected class (required)').selectOption({ label: 'Drain-Inlet' }); await expect(save).toBeEnabled(); // R4b: structured class required
     await save.click(); await expect(page.getByText(/^Saved\. Another reviewer disagrees|^Review saved\./)).toBeVisible();
-    await expect(page.locator('fieldset').first()).toContainText(/Saved: Wrong class|Disputed/);
+    await expect(page.locator('fieldset').first()).toContainText(/Saved: Wrong class|Disputed/); await expect(page.locator('fieldset').first()).toContainText('Wrong class → Drain-Inlet');
     await page.getByRole('button', { name: 'Compare side by side' }).click(); await expect(page.getByText('Original source (immutable)')).toBeVisible();
     await expect(page.locator('.mockbar')).toContainText('NOT saved to any server');
   });

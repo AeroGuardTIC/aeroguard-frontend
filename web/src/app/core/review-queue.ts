@@ -4,6 +4,13 @@ import { AnalysisJobDto, DetectionDto, DetectionReviewsDto, FrameDto, MediaDto, 
  * Mirror of the server rule ReviewCoverage.Effective: an open dispute is unresolved; a resolved dispute takes the SPHI
  * verdict; otherwise every reviewer's current verdict must agree and must not be UNSURE. null = review still required.
  */
+/** Detections whose save would change something: new/changed verdict, a note, or (R4b) a different corrected class. */
+export function reviewChanges(frame: ReviewFrame, decisions: Record<number, Verdict>, note: string, classes: Record<number, number> = {}) {
+  const savedClass = (d: ReviewFrame['detections'][number]) => d.history?.find(v => v.isMine && v.isCurrent)?.correctedClassId ?? undefined;
+  return frame.detections.filter(d => decisions[d.id] && (decisions[d.id] !== d.myVerdict || !d.myCurrentVersion || note.trim()
+    || (decisions[d.id] === 'WRONG_CLASS' && classes[d.id] !== savedClass(d))));
+}
+
 export function effectiveVerdict(r: DetectionReviewsDto | undefined): Verdict | null {
   if (r?.dispute?.state === 'Open') return null;
   if (r?.dispute?.state === 'Resolved') return r.dispute.effectiveVerdict;

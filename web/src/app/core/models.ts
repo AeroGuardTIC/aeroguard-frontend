@@ -122,7 +122,9 @@ export interface ShareCandidate { uid: string; name: string }
 export interface OrgUnit { code: string; name: string }
 
 // ---- S09 human review (backend ReviewController) ----
-export interface ReviewVersionDto { reviewerPublicUid: string; versionNo: number; verdict: Verdict; comment: string | null; createdAtUtc: string; isCurrent: boolean; isMine: boolean }
+export interface ReviewVersionDto { reviewerPublicUid: string; versionNo: number; verdict: Verdict; comment: string | null; createdAtUtc: string; isCurrent: boolean; isMine: boolean;
+  /** R4b: structured corrected class (WRONG_CLASS only; older reviews have none). */
+  correctedClassId?: number | null; correctedClassName?: string | null }
 /** C-04 4.1: decision on an analysed image/frame without an AI box. */
 export type SourceVerdict = 'CORRECT' | 'INCORRECT' | 'UNSURE';
 export type SourceReviewVersionDto = Omit<ReviewVersionDto, 'verdict'> & { verdict: SourceVerdict };
@@ -130,12 +132,13 @@ export type SourceReviewVersionDto = Omit<ReviewVersionDto, 'verdict'> & { verdi
 export interface SourceReviewsDto { attemptId: string; mediaId: string; frameId: string | null; mediaName: string; timestampMs: number | null; provenance: string | null;
   myCurrentVersion: number; versions: SourceReviewVersionDto[]; effective: SourceVerdict | null }
 export interface BatchSourceReviewDto { batchId: string; count: number; sources: SourceReviewsDto[] }
-export interface DisputeSummaryDto { id: string; state: 'Open' | 'Resolved'; effectiveVerdict: Verdict | null; openedAtUtc: string; updatedAtUtc: string; version: string }
+export interface DisputeSummaryDto { id: string; state: 'Open' | 'Resolved'; effectiveVerdict: Verdict | null; openedAtUtc: string; updatedAtUtc: string; version: string; effectiveCorrectedClassName?: string | null }
 /** All review evidence for one detection; myCurrentVersion is the expectedVersion for the caller's next save. */
 export interface DetectionReviewsDto { detectionId: number; myCurrentVersion: number; versions: ReviewVersionDto[]; dispute: DisputeSummaryDto | null }
-export interface DisputeEventDto { action: 'Opened' | 'Resolved' | 'Reopened'; effectiveVerdict: Verdict | null; reason: string | null; actorPublicUid: string; occurredAtUtc: string }
+export interface DisputeEventDto { action: 'Opened' | 'Resolved' | 'Reopened'; effectiveVerdict: Verdict | null; reason: string | null; actorPublicUid: string; occurredAtUtc: string; effectiveCorrectedClassName?: string | null }
 export interface DisputeDto {
   id: string; state: 'Open' | 'Resolved'; effectiveVerdict: Verdict | null; version: string; openedAtUtc: string; updatedAtUtc: string;
+  effectiveCorrectedClassName?: string | null;
   detectionId: number; jobId: string; missionCode: string; flightCode: string; className: string; confidence: number; provenance: string;
   /** videoMediaId: the video a frame belongs to, so the dispute can open that video's analysis page. */
   sourceMediaId: string | null; sourceFrameId: string | null; videoMediaId: string | null; timestampMs: number | null;
