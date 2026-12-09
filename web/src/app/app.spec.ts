@@ -185,7 +185,7 @@ describe('mission form + upload queue', () => {
   it('requires name, location and date', () => {
     setup(); const f = TestBed.createComponent(MissionNew); f.detectChanges(); const c = f.componentInstance;
     c.save(); expect(c.f.invalid).toBe(true);
-    c.f.setValue({ name: 'a', locationName: 'b', missionDate: c.today, notes: '' }); expect(c.f.valid).toBe(true); // today is allowed
+    c.f.patchValue({ name: 'a', locationName: 'b', missionDate: c.today, notes: '' }); expect(c.f.valid).toBe(true); // today is allowed
     c.f.controls.missionDate.setValue('2026-01-01'); expect(c.f.controls.missionDate.hasError('past')).toBe(true); // a past date is not
   });
   it('queues only valid files and uploads them one at a time through the adapter', async () => {

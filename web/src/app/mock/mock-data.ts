@@ -159,7 +159,7 @@ export class MockDataApi extends DataApi {
   }
   mission(code: string) { const m = this.missionsDb.find(x => x.code === code); return m ? of(m) : fail(404, 'NOT_FOUND'); }
   createMission(m: MissionInput) {
-    const x: MissionDto = { code: 'AG-MOCK-' + String(this.missionsDb.length + 1).padStart(3, '0'), name: m.name, locationName: m.locationName, missionDate: m.missionDate, notes: m.notes ?? null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 0, version: 'v1', access: 'OWNER' };
+    const x: MissionDto = { code: 'AG-MOCK-' + String(this.missionsDb.length + 1).padStart(3, '0'), name: m.name, locationName: m.locationName, missionDate: m.missionDate, notes: m.notes ?? null, state: 'Draft', organizationUnitCode: 'DEMO', createdByPublicUid: 'PHI-0001', isOwner: true, flightCount: 0, version: 'v1', access: 'OWNER', inspectionRadiusM: m.inspectionRadiusM ?? null };
     this.missionsDb = [x, ...this.missionsDb]; return of(x).pipe(delay(120));
   }
   updateMission(code: string, m: MissionInput, version: string) {

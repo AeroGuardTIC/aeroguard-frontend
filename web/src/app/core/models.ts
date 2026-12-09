@@ -10,7 +10,7 @@ export interface Session { accessToken: string; user: User }
 export interface UserProfileDto { publicUid: string; roleKey: string; displayName: string; accountStatus: string; mustChangePassword?: boolean; email?: string | null; emailVerified?: boolean }
 export interface AuthResponseDto { accessToken: string; accessTokenExpiresAtUtc: string; tokenType: string; user: UserProfileDto }
 
-export interface MissionDto { /** Migration #9 / D1: the chosen or pinned place; null = "Location unavailable" (never drone GPS). */ location?: LocationDto | null; code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string; /** S06 relation of the caller */ access: MissionAccess }
+export interface MissionDto { /** Migration #9 / D1: the chosen or pinned place; null = "Location unavailable" (never drone GPS). */ location?: LocationDto | null; /** R11 / migration #13: inspection radius in metres; null = not set. */ inspectionRadiusM?: number | null; code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string; /** S06 relation of the caller */ access: MissionAccess }
 export type MissionAccess = 'OWNER' | 'SUPERVISOR' | 'EDITOR' | 'VIEWER';
 /** Editor writes evidence (S06); Viewer reads only. */
 export const canEditMission = (m: { access: MissionAccess } | null | undefined) => !!m && m.access !== 'VIEWER';
@@ -22,7 +22,15 @@ export const canManageMission = (m: { access: MissionAccess } | null | undefined
  */
 export const classLabel = (name: string) => (name.trim().toLowerCase() === 'breeding place' ? 'Potential Breeding Place' : name);
 
-export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string; /** Omitted = unchanged on update; no coordinates = cleared. */ location?: LocationInput | null }
+export interface MissionInput { name: string; locationName: string; missionDate: string; notes?: string; /** Omitted = unchanged on update; no coordinates = cleared. */ location?: LocationInput | null; /** R11: omitted = unchanged on update. */ inspectionRadiusM?: number }
+/** R11 / DEC-A2: inspection radius 50-5000 m in 50 m steps. Empty = not set. Returns the reason the value is refused, or null. */
+export const radiusError = (v: string | number | null | undefined): string | null => {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 50 && n <= 5000 && n % 50 === 0 ? null : 'Use 50 to 5000 metres, in steps of 50.';
+};
+/** The radius to send: a number when set, otherwise omitted (unchanged). */
+export const radiusField = (v: string | number | null | undefined): { inspectionRadiusM?: number } => v === '' || v === null || v === undefined ? {} : { inspectionRadiusM: Number(v) };
 
 /** A stored location (migration #9 / D1). WGS84, the place a person chose or pinned, never drone GPS. */
 export interface LocationDto { placeName: string | null; address: string | null; lat: number; lon: number; source: PlaceSource; osmRef: string | null; dataVersion: string | null }

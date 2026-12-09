@@ -1,11 +1,11 @@
 import { Component, ElementRef, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, tap } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
-import { FlightDto, LocationInput, MissionDto, canEditMission } from '../../core/models';
+import { FlightDto, LocationInput, MissionDto, canEditMission, radiusError, radiusField } from '../../core/models';
 import { LatLon, PlaceMap } from '../shared/place-map';
 import { StateView } from '../shared/state';
 import { Time } from '../shared/time';
@@ -69,6 +69,8 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
                 <label for="loc">Site description</label><input id="loc" formControlName="locationName" />
                 <label for="date">Mission date</label><input id="date" type="date" formControlName="missionDate" />
                 <label for="notes">Purpose / notes</label><textarea id="notes" rows="2" formControlName="notes"></textarea>
+                <label for="radius">Inspection radius (metres)</label><input id="radius" type="number" min="50" max="5000" step="50" formControlName="inspectionRadiusM" aria-describedby="radius-hint" [attr.aria-invalid]="f.controls.inspectionRadiusM.invalid" />
+                <small id="radius-hint" class="hint">50 to 5000 m in steps of 50. Flight sites outside it need a reason.</small>@if (f.controls.inspectionRadiusM.invalid) { <p class="err" role="alert">Use 50 to 5000 metres, in steps of 50.</p> }
               </fieldset>
               <p class="muted">Map location: {{ locText(x) }} The place you choose, never drone GPS.</p>
               @if (edit(x) && !api.isMock) { <p><button type="button" class="btn outline sm" (click)="showMap.set(!showMap())"><ag-icon name="pin" /> {{ showMap() ? 'Close the map' : 'Change map location' }}</button>
@@ -123,7 +125,8 @@ export class MissionDetail {
   flight = signal<string | null>(this.route.snapshot.queryParamMap.get('flight'));
   private isSphi = inject(AuthService).role() === 'SPHI';
   msg = signal(''); ok = signal(true); ask = signal(false); pending = signal<string[] | null>(null); reason = signal('');
-  f = this.fb.nonNullable.group({ name: ['', Validators.required], locationName: ['', Validators.required], missionDate: ['', Validators.required], notes: [''] });
+  f = this.fb.nonNullable.group({ name: ['', Validators.required], locationName: ['', Validators.required], missionDate: ['', Validators.required], notes: [''],
+    inspectionRadiusM: ['' as string | number, (c: AbstractControl) => radiusError(c.value) ? { radius: true } : null] });
   // tap, not a second subscribe: the mission is fetched once.
   m = loader(() => this.api.mission(this.code).pipe(tap(x => this.patch(x))));
   flights = loader(() => this.api.flights(this.code));
@@ -134,7 +137,7 @@ export class MissionDetail {
   toLifecycle() { this.host.nativeElement.querySelector<HTMLElement>('#lifecycle button:not([disabled])')?.focus(); }
   actions = (x: MissionDto) => lifecycleActions(x, this.isSphi, this.flights.data());
   edit = (x: MissionDto) => canEditMission(x) && (x.state === 'Draft' || x.state === 'Active');
-  private patch(x: MissionDto) { this.f.setValue({ name: x.name, locationName: x.locationName, missionDate: x.missionDate, notes: x.notes ?? '' }); this.f.markAsPristine(); }
+  private patch(x: MissionDto) { this.f.setValue({ name: x.name, locationName: x.locationName, missionDate: x.missionDate, notes: x.notes ?? '', inspectionRadiusM: x.inspectionRadiusM ?? '' }); this.f.markAsPristine(); }
   private done(x: MissionDto, text: string) { this.m.data.set(x); this.patch(x); this.locEdit.set(undefined); this.showMap.set(false); this.msg.set(text); this.ok.set(true); }
   /** L-2: undefined = unchanged, null = remove, a value = the new pin (saved with Save). */
   locEdit = signal<LocationInput | null | undefined>(undefined); showMap = signal(false);
@@ -147,6 +150,6 @@ export class MissionDetail {
     return x.location ? `${x.location.lat.toFixed(6)}, ${x.location.lon.toFixed(6)} (${x.location.source === 'MAP_PIN' ? 'map pin' : x.location.placeName ?? 'chosen place'}).` : 'Location unavailable (no coordinates recorded).';
   };
   private fail(e: unknown) { this.msg.set(problemText(e)); this.ok.set(false); }
-  save(x: MissionDto) { this.ask.set(false); this.api.updateMission(x.code, { ...this.f.getRawValue(), ...(this.locEdit() === undefined ? {} : { location: this.locEdit() ?? {} }) }, x.version).subscribe({ next: r => this.done(r, 'Saved.'), error: e => this.fail(e) }); }
+  save(x: MissionDto) { this.ask.set(false); const { inspectionRadiusM, ...fields } = this.f.getRawValue(); this.api.updateMission(x.code, { ...fields, ...radiusField(inspectionRadiusM), ...(this.locEdit() === undefined ? {} : { location: this.locEdit() ?? {} }) }, x.version).subscribe({ next: r => this.done(r, 'Saved.'), error: e => this.fail(e) }); }
   move(x: MissionDto) { const [t, r] = this.pending()!; this.pending.set(null); this.api.transitionMission(x.code, t, r, x.version).subscribe({ next: res => { this.reason.set(''); this.done(res, 'State updated.'); this.progress.retry(); }, error: e => this.fail(e) }); }
 }
