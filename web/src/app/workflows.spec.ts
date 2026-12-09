@@ -1,3 +1,4 @@
+import { Recovery } from './features/auth/recovery';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -291,9 +292,28 @@ describe('real mode (no mock): server-backed screens and honest deferred states'
   function real() {
     TestBed.configureTestingModule({ providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting(), HttpAuthApi, { provide: AuthApi, useExisting: HttpAuthApi }, { provide: DataApi, useClass: HttpDataApi }] });
   }
-  it('only the e-mail-dependent auth flows still report BLOCKED (no e-mail channel)', async () => {
-    real(); const auth = TestBed.inject(HttpAuthApi);
-    await expect(firstValueFrom(auth.activateSphi())).rejects.toMatchObject({ status: 501 }); await expect(firstValueFrom(auth.verifyEmail())).rejects.toMatchObject({ status: 501 });
+  it('SPHI activation still reports BLOCKED; AUTH-SMTP recovery and verification call the server', async () => {
+    real(); const auth = TestBed.inject(HttpAuthApi); const ctl = TestBed.inject(HttpTestingController);
+    await expect(firstValueFrom(auth.activateSphi())).rejects.toMatchObject({ status: 501 });
+    const calls: [Promise<unknown>, string, object][] = [
+      [firstValueFrom(auth.requestPasswordReset('AG-000000001'), { defaultValue: undefined }), '/auth/password-reset/request', { identifier: 'AG-000000001' }],
+      [firstValueFrom(auth.resetPassword('AG-000000001', 'tok', 'A-long-new-passphrase-1'), { defaultValue: undefined }), '/auth/password-reset/confirm', { publicUid: 'AG-000000001', token: 'tok', newPassword: 'A-long-new-passphrase-1' }],
+      [firstValueFrom(auth.sendEmailVerification(), { defaultValue: undefined }), '/auth/email/verification', {}],
+      [firstValueFrom(auth.confirmEmail('AG-000000001', 'tok'), { defaultValue: undefined }), '/auth/email/confirm', { publicUid: 'AG-000000001', token: 'tok' }],
+    ];
+    for (const [p, url, body] of calls) {
+      const req = ctl.expectOne(r => r.url.endsWith(url)); expect(req.request.method).toBe('POST'); expect(req.request.body).toEqual(body);
+      req.flush(null, { status: url.endsWith('request') || url.endsWith('verification') ? 202 : 204, statusText: 'OK' }); await p;
+    }
+    ctl.verify();
+  });
+  it('recovery page shows the honest "not available" state when the server has e-mail recovery off', async () => {
+    real(); const ctl = TestBed.inject(HttpTestingController);
+    const fx = TestBed.createComponent(Recovery); fx.detectChanges();
+    ctl.expectOne(r => r.url.endsWith('/auth/recovery')).flush({ emailRecovery: false });
+    await fx.whenStable(); fx.detectChanges();
+    expect(fx.nativeElement.textContent).toContain('Recovery by e-mail is not available on this server.');
+    expect(fx.nativeElement.querySelector('form')).toBeNull();
   });
   it('maps server account rows, audit events and notifications to the screen models', async () => {
     real(); const api = TestBed.inject(DataApi); const ctl = TestBed.inject(HttpTestingController);

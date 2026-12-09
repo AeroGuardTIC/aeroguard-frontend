@@ -31,9 +31,23 @@ test.describe('authentication', () => {
     await page.getByRole('button', { name: 'Update Password & Continue' }).click();
     await expect(page.getByText('Password updated')).toBeVisible();
   });
+  test('AUTH-SMTP: forgot password answers generically; the e-mail link resets once; a bad link is refused', async ({ page }) => {
+    await page.goto('/login'); await page.getByRole('link', { name: 'Forgot password?' }).click();
+    await page.getByLabel('UserID or verified Gmail').fill('AG-999999999'); await page.getByRole('button', { name: 'Send reset link' }).click();
+    await expect(page.getByText('If this account can be recovered by e-mail, a reset link has been sent.')).toBeVisible();
+    await page.goto('/reset-password'); await expect(page.getByText('This page needs the reset link from your e-mail.')).toBeVisible();
+    await page.goto('/reset-password#uid=PHI-0001&token=wrong'); await expect(page).not.toHaveURL(/token=/);
+    await page.getByLabel('New password', { exact: true }).fill('A-long-new-passphrase-1'); await page.getByLabel('Confirm new password').fill('A-long-new-passphrase-1');
+    await page.getByRole('button', { name: 'Reset password' }).click(); await expect(page.getByText('This link is invalid or has expired.')).toBeVisible();
+    await page.goto('/reset-password#uid=PHI-0001&token=mock-token');
+    await page.getByLabel('New password', { exact: true }).fill('A-long-new-passphrase-1'); await page.getByLabel('Confirm new password').fill('A-long-new-passphrase-1');
+    await page.getByRole('button', { name: 'Reset password' }).click(); await expect(page.getByText('Password reset. Every earlier session was signed out.')).toBeVisible();
+  });
   test('activation, email verification and session-ended screens render', async ({ page }) => {
     await page.goto('/activate'); await expect(page.getByRole('heading', { name: 'Activate your account' })).toBeVisible(); await expect(page.locator('.badge.mock').first()).toContainText('MOCK');
-    await page.goto('/verify-email'); await page.getByLabel('Verification code').fill('123456'); await page.getByRole('button', { name: 'Verify email' }).click(); await expect(page.getByText('Email verified (simulated)')).toBeVisible();
+    await page.goto('/verify-email'); await expect(page.getByText('Open the link from your verification e-mail')).toBeVisible();
+    await page.goto('/verify-email#uid=PHI-0001&token=mock-token'); await expect(page).not.toHaveURL(/token=/); // token leaves the address bar
+    await page.getByRole('button', { name: 'Verify email' }).click(); await expect(page.getByText('Email verified.')).toBeVisible();
     await page.goto('/session-expired'); await expect(page.getByRole('heading', { name: 'Your session has ended' })).toBeVisible();
   });
 });

@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { AuthApi } from './auth.api';
 import { Role, Session, User } from './models';
 
@@ -30,7 +31,11 @@ export class AuthService {
     return new Promise<void>((ok, fail) => this.api.changePassword(current, next, email).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));
   }
   activateSphi(id: string, temp: string, gmail: string) { return new Promise<void>((ok, fail) => this.api.activateSphi(id, temp, gmail).subscribe({ next: () => ok(), error: fail })); }
-  verifyEmail(code: string) { return new Promise<void>((ok, fail) => this.api.verifyEmail(code).subscribe({ next: () => ok(), error: fail })); }
+  recoveryAvailable() { return firstValueFrom(this.api.recoveryAvailable(), { defaultValue: false }); }
+  requestPasswordReset(identifier: string) { return firstValueFrom(this.api.requestPasswordReset(identifier), { defaultValue: undefined }); }
+  resetPassword(uid: string, token: string, next: string) { return firstValueFrom(this.api.resetPassword(uid, token, next), { defaultValue: undefined }); }
+  sendEmailVerification() { return firstValueFrom(this.api.sendEmailVerification(), { defaultValue: undefined }); }
+  confirmEmail(uid: string, token: string) { return firstValueFrom(this.api.confirmEmail(uid, token), { defaultValue: undefined }); }
   /** Single-flight refresh from the HttpOnly cookie (concurrent callers share one request). */
   restore(): Promise<boolean> {
     this.inflight ??= new Promise<boolean>(res => this.api.refresh().subscribe({
