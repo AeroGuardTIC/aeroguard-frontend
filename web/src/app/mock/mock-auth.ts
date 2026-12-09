@@ -35,6 +35,8 @@ export class MockAuthApi extends AuthApi {
   confirmEmail(_uid: string, token: string) { return token === 'mock-token' ? of(void 0).pipe(delay(200)) : throwError(() => ({ status: 400, error: { code: 'VALIDATION_FAILED' } })); }
   /** Mock accounts never hold a temporary password, so the dialog that calls this never opens in mock mode. */
   changePassword(_current: string, _next: string, _email: string): Observable<Session> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
+  /** Mock: nothing is stored, so the address cannot really change either. */
+  correctEmail(_current: string, _email: string): Observable<User> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
   /** Mock: nothing is stored, so the password cannot really change. */
   changeOwnPassword(_current: string, _next: string): Observable<Session> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
   /** Same D56-A1 rules as the backend (minus the server-side common-password list), with the backend's 400 shape and message. */

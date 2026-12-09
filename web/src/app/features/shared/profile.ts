@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
 import { problemText } from '../../core/load';
 import { ROLE_LABEL } from '../../core/models';
+import { GMAIL } from '../auth/change-password-dialog';
 import { PasswordChecklist } from '../auth/password-checklist';
 import { PW_MAX, PW_MIN, passwordPolicy, passwordPolicyError, passwordsMatch } from '../auth/password-policy';
 import { RoleIdentity } from './role-identity';
@@ -22,13 +23,28 @@ import { Hero, Icon, Panel } from './ui';
           <div><dt>UserID (permanent)</dt><dd class="mono">{{ auth.user()?.uid }}</dd></div>
           @if (status()) { <div><dt>Account status</dt><dd><span class="pill" [class.bad]="status() !== 'Active'">{{ status() }}</span></dd></div> }
         </dl>
-        @if (emailRecovery() && auth.user()?.email; as mail) {
-          <div class="verify"><span>Gmail <b class="mono">{{ mail }}</b></span>
-            <button class="btn outline" type="button" (click)="sendVerification()" [disabled]="vBusy()"><ag-icon name="mail" /> {{ vBusy() ? 'Sending…' : 'Send verification link' }}</button>
-            @if (vMsg()) { <p class="note-box" role="status">{{ vMsg() }}</p> }
-            <small>A verified Gmail is needed for password recovery by e-mail (PHI and SPHI).</small></div>
+        @if (auth.user()?.email; as mail) {
+          <div class="verify"><span>Gmail <b class="mono">{{ mail }}</b> <span class="pill" [class.bad]="!auth.user()?.emailVerified">{{ auth.user()?.emailVerified ? 'Verified' : 'Not verified' }}</span></span>
+            @if (!auth.user()?.emailVerified) {
+              @if (emailRecovery()) {
+                <button class="btn outline" type="button" (click)="sendVerification()" [disabled]="vBusy()"><ag-icon name="mail" /> {{ vBusy() ? 'Sending…' : 'Send verification link' }}</button>
+                @if (vMsg()) { <p class="note-box" role="status">{{ vMsg() }}</p> }
+                <small>A verified Gmail is needed for password recovery by e-mail (PHI and SPHI).</small>
+              }
+              <!-- F-plan #8: a mistyped, still-unverified address is corrected by the account itself (current password re-proof). -->
+              <details class="fix"><summary>Wrong address? Correct it</summary>
+                <form [formGroup]="ef" (ngSubmit)="correctEmail()" novalidate>
+                  <div class="fld"><label for="ecur">Current password</label><input id="ecur" type="password" formControlName="cur" autocomplete="current-password" /></div>
+                  <div class="fld"><label for="egm">Correct Gmail address</label><input id="egm" type="email" formControlName="gmail" autocomplete="email" placeholder="name@gmail.com" /></div>
+                  @if (eErr()) { <p class="err" role="alert">{{ eErr() }}</p> }
+                  <div><button class="btn outline" type="submit" [disabled]="eBusy()">{{ eBusy() ? 'Saving…' : 'Save address' }}</button></div>
+                </form>
+              </details>
+              @if (eInfo()) { <p class="note-box" role="status">{{ eInfo() }}</p> }
+            }
+          </div>
         }
-        <p class="note-box"><ag-icon name="info" /><span>Name and email changes are not available in this build.</span></p>
+        <p class="note-box"><ag-icon name="info" /><span>Name changes, and changes to a verified e-mail address, are not available in this build.</span></p>
       </ag-panel>
       <ag-panel title="Password & security" tag="Protected" tone="blue">
         <form [formGroup]="f" (ngSubmit)="submit()" novalidate>
@@ -49,7 +65,7 @@ import { Hero, Icon, Panel } from './ui';
       <li><span class="tile-ico"><ag-icon name="fileLock" /></span><span><b>Private evidence</b><small>Images and reports require authorized access; storage paths are never exposed.</small></span></li>
       <li><span class="tile-ico"><ag-icon name="support" /></span><span><b>Need assistance?</b><small>Contact your supervisor or Super Admin.</small></span></li>
     </ul></ag-panel>`,
-  styles: `.verify { display: grid; gap: .4rem; margin: .6rem 0; small { color: var(--ag-muted); } } /* Final Profile & Security refinement (25 Nov): compact band, each fact once, natural card heights, form rhythm, icons. */
+  styles: `.verify { display: grid; gap: .4rem; margin: .6rem 0; small { color: var(--ag-muted); } } .fix summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; } .fix form { margin-top: .5rem; } /* Final Profile & Security refinement (25 Nov): compact band, each fact once, natural card heights, form rhythm, icons. */
     .two { display: grid; gap: var(--ag-s-4); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; @media (max-width: 1199px) { grid-template-columns: 1fr; } } /* Sessions panel removed (Abi, 24 Nov); Sign out stays in the account menu */
     .band { display: flex; margin: 0 0 .9rem; }
     .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem 1.25rem; margin: 0 0 .9rem; padding: 0 .1rem;
@@ -75,6 +91,16 @@ export class Profile {
   f = this.fb.nonNullable.group({ cur: ['', Validators.required], next: ['', [Validators.required, passwordPolicy]], confirm: ['', Validators.required] }, { validators: passwordsMatch });
   busy = signal(false);
   vBusy = signal(false); vMsg = signal('');
+  ef = this.fb.nonNullable.group({ cur: ['', Validators.required], gmail: ['', [Validators.required, Validators.pattern(GMAIL)]] });
+  eBusy = signal(false); eErr = signal(''); eInfo = signal('');
+  async correctEmail() {
+    this.eErr.set(''); this.eInfo.set('');
+    if (this.ef.invalid) { this.ef.markAllAsTouched(); this.eErr.set(this.ef.controls.cur.value ? 'Enter a valid Gmail address (name@gmail.com).' : 'Fill in every field.'); return; }
+    const v = this.ef.getRawValue(); this.eBusy.set(true);
+    try { await this.auth.correctEmail(v.cur, v.gmail.trim()); this.ef.reset(); this.vMsg.set(''); this.eInfo.set('Address saved. It is not verified yet.'); }
+    catch (e) { this.eErr.set(problemText(e)); }
+    finally { this.eBusy.set(false); }
+  }
   emailRecovery = signal(false);
   constructor() { this.auth.recoveryAvailable().then(v => this.emailRecovery.set(v), () => undefined); }
   async sendVerification() {

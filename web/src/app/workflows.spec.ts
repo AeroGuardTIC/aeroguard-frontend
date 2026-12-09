@@ -305,6 +305,12 @@ describe('real mode (no mock): server-backed screens and honest deferred states'
       const req = ctl.expectOne(r => r.url.endsWith(url)); expect(req.request.method).toBe('POST'); expect(req.request.body).toEqual(body);
       req.flush(null, { status: url.endsWith('request') || url.endsWith('verification') ? 202 : 204, statusText: 'OK' }); await p;
     }
+    // F-plan #8: the corrected address comes back as the profile, still unverified.
+    const fixed = firstValueFrom(auth.correctEmail('Current-pass-123', 'new.name@gmail.com'));
+    const req = ctl.expectOne(r => r.url.endsWith('/auth/email')); expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ currentPassword: 'Current-pass-123', email: 'new.name@gmail.com' });
+    req.flush({ publicUid: 'AG-000000001', roleKey: 'PHI', displayName: 'P', accountStatus: 'ACTIVE', mustChangePassword: false, email: 'new.name@gmail.com', emailVerified: false });
+    expect(await fixed).toMatchObject({ uid: 'AG-000000001', email: 'new.name@gmail.com', emailVerified: false });
     ctl.verify();
   });
   it('recovery page shows the honest "not available" state when the server has e-mail recovery off', async () => {

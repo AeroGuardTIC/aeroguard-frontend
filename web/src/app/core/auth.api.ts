@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { AuthResponseDto, Session, roleFromKey } from './models';
+import { AuthResponseDto, Session, User, UserProfileDto, roleFromKey } from './models';
 
 export abstract class AuthApi {
   abstract login(identifier: string, password: string): Observable<Session>;
@@ -23,6 +23,8 @@ export abstract class AuthApi {
   /** Signed-in user: send a verification link to the account's own address. */
   abstract sendEmailVerification(): Observable<void>;
   abstract confirmEmail(publicUid: string, token: string): Observable<void>;
+  /** F-plan #8: correct the account's own still-unverified address (current password required); returns the updated profile. */
+  abstract correctEmail(currentPassword: string, email: string): Observable<User>;
 }
 
 /** Backend CSRF double-submit: readable cookie echoed in X-CSRF-Token (refresh/logout). */
@@ -32,11 +34,12 @@ export function readCsrf(cookies: string = document.cookie): string {
   const m = cookies.split('; ').find(c => c.startsWith(CSRF_COOKIE + '='));
   return m ? decodeURIComponent(m.slice(CSRF_COOKIE.length + 1)) : '';
 }
-export function toSession(r: AuthResponseDto): Session {
-  const role = roleFromKey(r.user.roleKey);
+export function toUser(p: UserProfileDto): User {
+  const role = roleFromKey(p.roleKey);
   if (!role) throw { status: 401, code: 'UNKNOWN_ROLE' };
-  return { accessToken: r.accessToken, user: { uid: r.user.publicUid, displayName: r.user.displayName, role, mustChangePassword: r.user.mustChangePassword === true, email: r.user.email ?? null, accountStatus: r.user.accountStatus } };
+  return { uid: p.publicUid, displayName: p.displayName, role, mustChangePassword: p.mustChangePassword === true, email: p.email ?? null, emailVerified: p.emailVerified === true, accountStatus: p.accountStatus };
 }
+export function toSession(r: AuthResponseDto): Session { return { accessToken: r.accessToken, user: toUser(r.user) }; }
 
 /** Real adapter: POST /api/v1/auth/{login,refresh,logout,first-login} per AuthController (BE-1). Refresh token is an HttpOnly cookie. */
 @Injectable()
@@ -60,4 +63,5 @@ export class HttpAuthApi extends AuthApi {
   resetPassword(publicUid: string, token: string, newPassword: string) { return this.http.post<void>(`${this.base}/password-reset/confirm`, { publicUid, token, newPassword }); }
   sendEmailVerification() { return this.http.post<void>(`${this.base}/email/verification`, {}).pipe(map(() => void 0)); }
   confirmEmail(publicUid: string, token: string) { return this.http.post<void>(`${this.base}/email/confirm`, { publicUid, token }); }
+  correctEmail(currentPassword: string, email: string) { return this.http.post<UserProfileDto>(`${this.base}/email`, { currentPassword, email }).pipe(map(toUser)); }
 }
