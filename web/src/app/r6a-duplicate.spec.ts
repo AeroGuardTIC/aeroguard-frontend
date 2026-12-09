@@ -45,7 +45,7 @@ describe('R6a upload page: duplicate warning', () => {
     expect(c.items()[0].dup).toEqual({ name: 'AG_00456.jpg', kept: false });
     const warn = el.querySelector('#dup-0')!;
     expect(text(warn)).toContain('Duplicate of "AG_00456.jpg": the same file is already in this flight.');
-    expect(text(warn)).toContain('Removing a duplicate is not available yet.');
+    expect(text(warn)).toContain('The mission owner or a supervising SPHI can remove the copy on the Evidence page.');
     expect(warn.querySelector('ag-icon')).not.toBeNull(); // icon + text, not colour alone
     const keep = Array.from(el.querySelectorAll('button')).find(b => b.textContent!.includes('Keep both'))!;
     expect(keep.getAttribute('aria-describedby')).toBe('dup-0');
@@ -116,7 +116,7 @@ describe('R6a evidence gallery: duplicate identification', () => {
     card(el, 'm4').click(); f.detectChanges();
     const link = dd(el, 'Duplicate of')!.querySelector('button')!;
     expect(link.textContent!.trim()).toBe('AG_00456.jpg');
-    expect(text(el)).toContain('Removing a duplicate is not available yet.');
+    expect(text(el)).toContain('The original is never removed.');
     link.click(); f.detectChanges(); await tick();
     expect(c.sel()?.id).toBe('m2');
     expect(document.activeElement).toBe(card(el, 'm2'));

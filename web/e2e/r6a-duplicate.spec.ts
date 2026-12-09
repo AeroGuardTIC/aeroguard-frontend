@@ -24,7 +24,7 @@ test.describe('R6a upload page', () => {
       const dup = page.getByRole('row', { name: /scan-duplicate\.jpg/ });
       await expect(dup).toContainText('DONE');
       await expect(dup).toContainText('Duplicate of "AG_00456.jpg": the same file is already in this flight.');
-      await expect(dup).toContainText('Removing a duplicate is not available yet.');
+      await expect(dup).toContainText('The mission owner or a supervising SPHI can remove the copy on the Evidence page.');
       await expect(page.getByRole('row', { name: /scan-orphan\.jpg/ })).toContainText('Duplicate of an earlier upload in this flight (original not available)');
       await expect(page.getByRole('row', { name: /ok\.jpg/ })).toContainText('DONE');
       await expect(page.getByRole('row', { name: /ok\.jpg/ })).not.toContainText('Duplicate');
@@ -82,7 +82,7 @@ test.describe('R6a evidence gallery', () => {
     await expect(page.locator('.mc').filter({ hasText: 'Duplicate' })).toHaveCount(2);
     await page.locator('[data-mid="m4"]').click();
     await expect(page.locator('dl')).toContainText('Duplicate of');
-    await expect(page.locator('.note-box.warn')).toContainText('Removing a duplicate is not available yet.');
+    await expect(page.locator('.note-box.warn')).toContainText('The original is never removed.');
     const original = page.getByRole('button', { name: 'AG_00456.jpg', exact: true });
     await original.focus(); await page.keyboard.press('Enter');
     await expect(page.locator('[data-mid="m2"]')).toBeFocused();
