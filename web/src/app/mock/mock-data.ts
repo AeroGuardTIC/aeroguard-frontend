@@ -280,7 +280,7 @@ export class MockDataApi extends DataApi {
     const n = { ...a, status }; this.accountsDb = this.accountsDb.map(x => (x.uid === uid ? n : x));
     this.audit = [{ time: 'now', actor: 'SA-0001', target: uid, action: `Status set to ${status}`, status: 'MOCK' }, ...this.audit]; return of(n);
   }
-  resetAccount(uid: string) { return of({ publicUid: uid, roleKey: 'PHI', temporaryPassword: 'MOCK-not-a-real-secret' }); }
+  resetAccount(uid: string, _verificationMethod: string, _reference: string) { return of({ publicUid: uid, roleKey: 'PHI', temporaryPassword: 'MOCK-not-a-real-secret' }); }
   shares(code: string) { return of(this.sharesDb[code] ?? [{ uid: 'PHI-0001', name: 'Demo PHI One', grant: 'OWNER' as const, status: 'ACTIVE' as const }]); }
   grantShare(code: string, uid: string, grant: 'EDITOR' | 'VIEWER') {
     const acc = this.accountsDb.find(a => a.uid === uid && a.role === 'PHI'); if (!acc) return fail(404, 'NOT_FOUND');
