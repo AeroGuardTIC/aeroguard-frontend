@@ -24,7 +24,7 @@ import { Hero, Icon, Panel } from './ui';
           @if (status()) { <div><dt>Account status</dt><dd><span class="pill" [class.bad]="status() !== 'Active'">{{ status() }}</span></dd></div> }
         </dl>
         @if (auth.user()?.email; as mail) {
-          <div class="verify"><span>Gmail <b class="mono">{{ mail }}</b> <span class="pill" [class.bad]="!auth.user()?.emailVerified">{{ auth.user()?.emailVerified ? 'Verified' : 'Not verified' }}</span></span>
+          <div class="verify"><span>Gmail <b class="mono">{{ mail }}</b> <span class="pill">{{ auth.user()?.emailVerified ? 'Verified' : 'Not verified' }}</span></span>
             @if (!auth.user()?.emailVerified) {
               @if (emailRecovery()) {
                 <button class="btn outline" type="button" (click)="sendVerification()" [disabled]="vBusy()"><ag-icon name="mail" /> {{ vBusy() ? 'Sending…' : 'Send verification link' }}</button>
