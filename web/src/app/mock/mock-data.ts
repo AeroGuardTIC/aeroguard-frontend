@@ -6,7 +6,7 @@ import { isVisible } from '../core/notifications';
 import { effectiveVerdict, reviewChanges } from '../core/review-queue';
 import { APPROVED_CLASSES } from '../core/classes';
 
-import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportReadiness, ReportRow, Role, ActivityRow, ReviewFrame, ReviewVersionDto, ShareRow, Verdict, SourceReviewsDto, BatchSourceReviewDto, OrgUnit } from '../core/models';
+import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportReadiness, ReportRow, Role, ActivityRow, ReviewFrame, ReviewVersionDto, ShareRow, Verdict, SourceReviewsDto, BatchSourceReviewDto, OrgUnit, MissedRiskSourceDto, MissedRiskVersionDto } from '../core/models';
 
 const now = () => new Date().toISOString();
 const fail = (status: number, code: string) => throwError(() => ({ status, error: { code } }));
@@ -195,6 +195,36 @@ export class MockDataApi extends DataApi {
   noBoxSources(): Observable<SourceReviewsDto[]> { return of<SourceReviewsDto[]>([]).pipe(delay(40)); }
   submitSourceReview(): Observable<SourceReviewsDto> { return fail(400, 'MOCK_NO_SOURCE_REVIEW'); }
   batchSourceReview(): Observable<BatchSourceReviewDto> { return fail(400, 'MOCK_NO_SOURCE_REVIEW'); }
+  /** R4c in MOCK: every demo frame with boxes is a target; records live in this tab only (same rules as the server). */
+  private missedDb: { key: string; attemptId: string; uid: string; versions: MissedRiskVersionDto[] }[] = [];
+  private missedTargets(flightCode: string): MissedRiskSourceDto[] {
+    const frames = flightCode === 'AG-FLT-032' ? this.r3Db : flightCode === 'AG-FLT-036' ? this.r4Db : this.reviewDb;
+    const uid = this.auth.user()?.uid ?? 'PHI-0001';
+    return frames.filter(f => f.detections.length).map(f => ({ attemptId: 'mock-att-' + f.id, mediaId: f.id, frameId: null, mediaName: f.name, timestampMs: f.timestampMs,
+      imageWidth: null, imageHeight: null, records: this.missedDb.filter(r => r.attemptId === 'mock-att-' + f.id).map(r => ({
+        recordKey: r.key, reviewerPublicUid: r.uid, isMine: r.uid === uid, current: r.versions[r.versions.length - 1], versions: r.versions })) }));
+  }
+  missedRisks(flightCode: string) { return of(this.missedTargets(flightCode)).pipe(delay(40)); }
+  createMissedRisk(attemptId: string, riskClass: string | null, comment: string) {
+    if (comment.trim().length < 3) return fail(400, 'VALIDATION');
+    const key = 'mock-mr-' + (this.missedDb.length + 1);
+    this.missedDb = [...this.missedDb, { key, attemptId, uid: this.auth.user()?.uid ?? 'PHI-0001',
+      versions: [{ versionNo: 1, riskClass, comment: comment.trim(), box: null, isWithdrawn: false, createdAtUtc: now() }] }];
+    return of(this.missedTargetOf(attemptId));
+  }
+  missedRiskVersion(recordKey: string, expectedVersion: number, change: { riskClass: string | null; comment: string } | 'WITHDRAW') {
+    const r = this.missedDb.find(x => x.key === recordKey);
+    if (!r) return fail(404, 'NOT_FOUND');
+    const head = r.versions[r.versions.length - 1];
+    if (head.versionNo !== expectedVersion) return fail(409, 'STALE');
+    if (head.isWithdrawn) return fail(409, 'INVALID_STATE');
+    r.versions = [...r.versions, change === 'WITHDRAW' ? { ...head, versionNo: head.versionNo + 1, isWithdrawn: true, createdAtUtc: now() }
+      : { versionNo: head.versionNo + 1, riskClass: change.riskClass, comment: change.comment.trim(), box: null, isWithdrawn: false, createdAtUtc: now() }];
+    return of(this.missedTargetOf(r.attemptId));
+  }
+  private missedTargetOf(attemptId: string): MissedRiskSourceDto {
+    return [...this.missedTargets('AG-FLT-032'), ...this.missedTargets('AG-FLT-036'), ...this.missedTargets('')].find(t => t.attemptId === attemptId)!;
+  }
   updateFlight(): Observable<FlightDto> { return fail(400, 'MOCK_NO_FLIGHT_SITE'); } // flight sites are saved in real mode only (migration #9)
   createFlight(missionCode: string, name: string, notes: string, _site?: unknown) { // the mock keeps no flight site
     const m = this.missionsDb.find(x => x.code === missionCode);

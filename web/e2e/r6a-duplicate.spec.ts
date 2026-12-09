@@ -76,7 +76,7 @@ test.describe('R6a responsive layout', () => {
 });
 
 test.describe('R6a evidence gallery', () => {
-  test('duplicate badge, relationship both ways, keyboard navigation to the original, fallback, no removal control', async ({ page }) => {
+  test('duplicate badge, relationship both ways, keyboard navigation to the original, fallback, removal stays disabled until confirmed', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/flights/AG-FLT-032/media');
     await expect(page.locator('.mc')).toHaveCount(5);
     await expect(page.locator('.mc').filter({ hasText: 'Duplicate' })).toHaveCount(2);
@@ -91,7 +91,8 @@ test.describe('R6a evidence gallery', () => {
     await expect(page.getByRole('button', { name: 'AG_00456_resend.jpg', exact: true })).toBeVisible();
     await page.locator('[data-mid="m5"]').click();
     await expect(page.locator('dl')).toContainText('An earlier upload in this flight (original not available)');
-    await expect(page.getByRole('button', { name: /remove|delete/i })).toHaveCount(0);
+    // R9 (DEC-B1): every duplicate offers permanent removal, disabled until a reason and REMOVE are typed.
+    await expect(page.getByRole('button', { name: 'Remove duplicate permanently' })).toBeDisabled();
     expect(await axeViolations(page)).toEqual([]);
   });
 

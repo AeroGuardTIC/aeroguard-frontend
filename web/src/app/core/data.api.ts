@@ -4,7 +4,7 @@ import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray }
 import { environment } from '../../environments/environment';
 import { buildReviewQueue, reviewChanges } from './review-queue';
 import { slStamp } from './format-time';
-import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel, OrgUnit } from './models';
+import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel, OrgUnit, MissedRiskSourceDto } from './models';
 
 /** D33: every API response that carries an AI class name is relabelled once here, so every screen shows the same label. */
 const labelled = <T extends { className: string }>(x: T): T => ({ ...x, className: classLabel(x.className) });
@@ -84,6 +84,10 @@ export abstract class DataApi {
   abstract submitSourceReview(attemptId: string, verdict: SourceVerdict, comment: string, expectedVersion: number): Observable<SourceReviewsDto>;
   /** CORRECT only, for an explicit list the reviewer has looked at (no select-all); all or nothing on the server. */
   abstract batchSourceReview(attemptIds: string[]): Observable<BatchSourceReviewDto>;
+  /** R4c (D12): missed-risk records on the flight's boxed images/frames (current runs only). */
+  abstract missedRisks(flightCode: string): Observable<MissedRiskSourceDto[]>;
+  abstract createMissedRisk(attemptId: string, riskClass: string | null, comment: string): Observable<MissedRiskSourceDto>;
+  abstract missedRiskVersion(recordKey: string, expectedVersion: number, change: { riskClass: string | null; comment: string } | 'WITHDRAW'): Observable<MissedRiskSourceDto>;
   abstract resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string, effectiveCorrectedClassId?: number): Observable<DisputeDto>;
   /** Location search prototype (Abi, 25 Nov): suggestions while typing, optionally ranked around a point. */
   abstract placeSearch(q: string, near?: { lat: number; lon: number } | null): Observable<PlaceDto[]>;
@@ -217,6 +221,18 @@ export class HttpDataApi extends DataApi {
     return this.http.post<SourceReviewsDto>(`${this.b}/analysis-attempts/${id}/source-reviews`, { verdict, comment: comment.trim() || null, expectedVersion });
   }
   batchSourceReview(attemptIds: string[]) { return this.http.post<BatchSourceReviewDto>(`${this.b}/source-reviews/batch`, { verdict: 'CORRECT', attemptIds }); }
+  missedRisks(flight: string): Observable<MissedRiskSourceDto[]> {
+    return this.jobs(flight).pipe(switchMap(jobs => jobs.length
+      ? forkJoin(jobs.map(j => this.http.get<MissedRiskSourceDto[]>(`${this.b}/ai-jobs/${j.id}/missed-risks`))).pipe(map(l => l.flat()))
+      : of<MissedRiskSourceDto[]>([])));
+  }
+  createMissedRisk(attemptId: string, riskClass: string | null, comment: string) {
+    return this.http.post<MissedRiskSourceDto>(`${this.b}/analysis-attempts/${attemptId}/missed-risks`, { riskClass, comment: comment.trim(), box: null });
+  }
+  missedRiskVersion(recordKey: string, expectedVersion: number, change: { riskClass: string | null; comment: string } | 'WITHDRAW') {
+    return this.http.post<MissedRiskSourceDto>(`${this.b}/missed-risks/${recordKey}/versions`, change === 'WITHDRAW'
+      ? { expectedVersion, withdraw: true } : { expectedVersion, riskClass: change.riskClass, comment: change.comment.trim(), box: null, withdraw: false });
+  }
   submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number, correctedClassId?: number) {
     return this.http.post<DetectionReviewsDto>(`${this.b}/detections/${id}/reviews`,
       { verdict, comment: comment.trim() || null, expectedVersion, ...(verdict === 'WRONG_CLASS' ? { correctedClassId: correctedClassId ?? null } : {}) });
