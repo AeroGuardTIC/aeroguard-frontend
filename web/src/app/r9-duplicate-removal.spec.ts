@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import axe from 'axe-core';
 import { provideRouter, ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { DataApi } from './core/data.api';
@@ -34,5 +35,13 @@ describe('R9 duplicate removal (gallery)', () => {
     expect((f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('form.rm button[type=submit]')!.disabled).toBe(true);
     c.remove(m('b', 'a'));
     expect(c.rmError()).not.toBe('');
+  });
+  it('the open removal form has no serious axe violations', async () => {
+    const { f, c } = setup(vi.fn(() => of({})));
+    c.select(m('b', 'a')); f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('form.rm')).not.toBeNull();
+    const r = await axe.run(el, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
 });
