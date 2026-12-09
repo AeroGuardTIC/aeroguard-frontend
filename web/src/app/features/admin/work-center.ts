@@ -5,6 +5,7 @@ import { loader, problemText } from '../../core/load';
 import { DetectionDto, DisputeDto, Verdict } from '../../core/models';
 import { VERDICT_LABEL, isMockProvenance } from '../evidence/findings';
 import { fmtMs } from '../evidence/gallery';
+import { classChoices } from '../../core/classes';
 import { BoxedFrame } from '../evidence/video-analysis';
 import { StateView } from '../shared/state';
 import { Time } from '../shared/time';
@@ -47,13 +48,17 @@ export const OUTCOMES: Verdict[] = ['CORRECT', 'FALSE_POSITIVE', 'WRONG_CLASS'];
           <ag-panel title="Dispute decision" tag="SPHI only" tone="blue">
             <p><span [class]="'pill ' + (s.state === 'Open' ? 'bad' : '')">{{ s.state === 'Open' ? 'DISPUTED' : 'RESOLVED · ' + label(s.effectiveVerdict) }}</span></p>
             <div class="rv">@for (r of s.currentVerdicts; track r.reviewerPublicUid) {
-              <div><b>{{ r.reviewerPublicUid }} · v{{ r.versionNo }} · {{ label(r.verdict) }}</b><small>{{ r.comment || 'No comment' }}</small></div> }</div>
+              <div><b>{{ r.reviewerPublicUid }} · v{{ r.versionNo }} · {{ label(r.verdict) }}{{ r.correctedClassName ? ' → ' + r.correctedClassName : '' }}</b><small>{{ r.comment || 'No comment' }}</small></div> }</div>
             @if (s.state === 'Open') {
               @if (s.callerReviewed) {
                 <p class="note-box warn" role="note"><ag-icon name="alert" /><span>You reviewed this detection, so another SPHI must resolve it (conflict of interest).</span></p>
               } @else {
                 <fieldset><legend>Outcome</legend>@for (o of outcomes; track o) {
                   <label class="opt"><input type="radio" name="oc" [checked]="outcome() === o" (change)="outcome.set(o)" /> {{ label(o) }}</label> }</fieldset>
+                @if (outcome() === 'WRONG_CLASS') {
+                  <label for="rcls">Effective corrected class (required)</label>
+                  <select id="rcls" (change)="cls.set($any($event.target).value === '' ? undefined : +$any($event.target).value)"><option value="" [selected]="cls() === undefined" disabled>Choose the class…</option>
+                    @for (c of choices(s.className); track c.id) { <option [value]="c.id" [selected]="cls() === c.id">{{ c.name }}</option> }</select> }
                 <label for="rr">Reason (required, 3–500 characters)</label>
                 <textarea id="rr" rows="3" maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
                 <p class="acts"><button class="btn" type="button" [disabled]="!canSave()" (click)="ask.set(true)"><ag-icon name="check" /> Save resolution</button></p>
@@ -66,7 +71,7 @@ export const OUTCOMES: Verdict[] = ['CORRECT', 'FALSE_POSITIVE', 'WRONG_CLASS'];
           <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable table"><table><caption class="sr-only">History</caption>
             <thead><tr><th>Time (Sri Lanka)</th><th>Actor</th><th>Event</th><th>Reason</th></tr></thead>
             <tbody>@for (h of s.history; track $index) { <tr><td><ag-time [utc]="h.occurredAtUtc" /></td><td>{{ h.actorPublicUid }}</td>
-              <td>{{ h.action }}{{ h.effectiveVerdict ? ' · ' + label(h.effectiveVerdict) : '' }}</td><td>{{ h.reason ?? '—' }}</td></tr> }</tbody></table></div>
+              <td>{{ h.action }}{{ h.effectiveVerdict ? ' · ' + label(h.effectiveVerdict) : '' }}{{ h.effectiveCorrectedClassName ? ' → ' + h.effectiveCorrectedClassName : '' }}</td><td>{{ h.reason ?? '—' }}</td></tr> }</tbody></table></div>
         </ag-panel>
       }
     </app-state>
@@ -84,16 +89,18 @@ export class WorkCenter {
   view = signal<'Open' | 'Resolved' | ''>('Open');
   shown = computed(() => (this.d.data() ?? []).filter(x => !this.view() || x.state === this.view()));
   sel = computed(() => this.d.data()?.find(x => x.id === this.selId()) ?? this.shown().at(0) ?? null);
-  canSave = computed(() => !!this.outcome() && this.reason().trim().length >= 3);
+  /** R4b (D13.2 a): a Wrong-class resolution names the effective class. */
+  cls = signal<number | undefined>(undefined); choices = classChoices;
+  canSave = computed(() => !!this.outcome() && this.reason().trim().length >= 3 && (this.outcome() !== 'WRONG_CLASS' || this.cls() !== undefined));
   count = (s: string) => (this.d.data() ?? []).filter(x => x.state === s).length;
   label = (v: Verdict | null) => (v ? VERDICT_LABEL[v] : '—');
   asDetection = (s: DisputeDto) => ({ id: s.detectionId, className: s.className, confidence: s.confidence, xMin: s.xMin, yMin: s.yMin, xMax: s.xMax, yMax: s.yMax, imageWidth: s.imageWidth, imageHeight: s.imageHeight } as DetectionDto);
-  pick(id: string) { this.selId.set(id); this.outcome.set(''); this.reason.set(''); this.msg.set(''); }
+  pick(id: string) { this.selId.set(id); this.outcome.set(''); this.reason.set(''); this.cls.set(undefined); this.msg.set(''); }
   save() {
     this.ask.set(false); const s = this.sel(); if (!s || !this.canSave()) return;
-    this.api.resolveDispute(s.id, this.outcome() as Verdict, this.reason().trim(), s.version).subscribe({
+    this.api.resolveDispute(s.id, this.outcome() as Verdict, this.reason().trim(), s.version, this.cls()).subscribe({
       // Pin the resolved dispute: it leaves the Open filter, but the SPHI should still see what was recorded.
-      next: r => { this.selId.set(r.id); this.d.data.update(l => (l ?? []).map(x => (x.id === r.id ? r : x))); this.msg.set('Resolution saved.'); this.ok.set(true); this.outcome.set(''); this.reason.set(''); },
+      next: r => { this.selId.set(r.id); this.d.data.update(l => (l ?? []).map(x => (x.id === r.id ? r : x))); this.msg.set('Resolution saved.'); this.ok.set(true); this.outcome.set(''); this.reason.set(''); this.cls.set(undefined); },
       error: e => { this.msg.set(e?.status === 409 ? 'This dispute changed meanwhile. The list was reloaded; check it again.' : problemText(e)); this.ok.set(false); if (e?.status === 409) this.d.retry(); },
     });
   }

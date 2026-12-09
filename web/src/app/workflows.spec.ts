@@ -39,7 +39,8 @@ describe('multi-frame human review', () => {
     expect(canSubmit(fr, { 1: 'CORRECT' }, 'note')).toBe(false);
     expect(canSubmit(fr, { 1: 'CORRECT', 2: 'UNSURE' }, '')).toBe(true);
     expect(canSubmit(fr, { 1: 'CORRECT', 2: 'WRONG_CLASS' }, '  ')).toBe(false);
-    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'WRONG_CLASS' }, 'a bucket')).toBe(true);
+    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'WRONG_CLASS' }, 'a bucket')).toBe(false); // R4b: the corrected class is required too
+    expect(canSubmit(fr, { 1: 'CORRECT', 2: 'WRONG_CLASS' }, 'a bucket', { 2: 3 })).toBe(true);
     expect(canSubmit(fr, { 1: 'CORRECT', 2: 'UNSURE' }, 'a'.repeat(501))).toBe(false);
   });
   it('navigates frames, saves a review as versions and shows the saved state (mock)', async () => {

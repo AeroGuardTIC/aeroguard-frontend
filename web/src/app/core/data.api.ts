@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { buildReviewQueue } from './review-queue';
+import { buildReviewQueue, reviewChanges } from './review-queue';
 import { slStamp } from './format-time';
 import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel, OrgUnit } from './models';
 
@@ -64,7 +64,8 @@ export abstract class DataApi {
   /** The flight's review queue: images/frames with current AI findings and the caller's own review state. */
   abstract reviewFrames(flightCode: string): Observable<ReviewFrame[]>;
   /** Saves a new review version for every detection of the frame whose decision changed (or was never saved). */
-  abstract submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string): Observable<DetectionReviewsDto[]>;
+  /** classes: R4b corrected class per WRONG_CLASS detection id. */
+  abstract submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string, classes?: Record<number, number>): Observable<DetectionReviewsDto[]>;
   /** S10 Inspection reports V1 (real endpoints). */
   abstract reports(missionCode: string): Observable<ReportRow[]>;
   abstract reportReadiness(missionCode: string): Observable<ReportReadiness>;
@@ -74,14 +75,14 @@ export abstract class DataApi {
   abstract accountAudit(): Observable<AuditRow[]>;
   /** S09 human review (real endpoints). */
   abstract jobReviews(jobId: string): Observable<DetectionReviewsDto[]>;
-  abstract submitDetectionReview(detectionId: number, verdict: Verdict, comment: string, expectedVersion: number): Observable<DetectionReviewsDto>;
+  abstract submitDetectionReview(detectionId: number, verdict: Verdict, comment: string, expectedVersion: number, correctedClassId?: number): Observable<DetectionReviewsDto>;
   abstract disputes(state?: 'Open' | 'Resolved'): Observable<DisputeDto[]>;
   /** C-04 4.1: the flight's analysed images/frames without an AI box (current runs) with every reviewer's decisions. */
   abstract noBoxSources(flightCode: string): Observable<SourceReviewsDto[]>;
   abstract submitSourceReview(attemptId: string, verdict: SourceVerdict, comment: string, expectedVersion: number): Observable<SourceReviewsDto>;
   /** CORRECT only, for an explicit list the reviewer has looked at (no select-all); all or nothing on the server. */
   abstract batchSourceReview(attemptIds: string[]): Observable<BatchSourceReviewDto>;
-  abstract resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string): Observable<DisputeDto>;
+  abstract resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string, effectiveCorrectedClassId?: number): Observable<DisputeDto>;
   /** Location search prototype (Abi, 25 Nov): suggestions while typing, optionally ranked around a point. */
   abstract placeSearch(q: string, near?: { lat: number; lon: number } | null): Observable<PlaceDto[]>;
   abstract placeReverse(lat: number, lon: number): Observable<PlaceDto>;
@@ -183,11 +184,11 @@ export class HttpDataApi extends DataApi {
       ]).pipe(map(([details, dets, reviews, frames]) => buildReviewQueue(media, details, dets.flat(), reviews.flat(), frames.flat())));
     }));
   }
-  submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string): Observable<DetectionReviewsDto[]> {
-    const changed = frame.detections.filter(d => decisions[d.id] && (decisions[d.id] !== d.myVerdict || !d.myCurrentVersion || note.trim()));
+  submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string, classes: Record<number, number> = {}): Observable<DetectionReviewsDto[]> {
+    const changed = reviewChanges(frame, decisions, note, classes);
     if (!changed.length) return of([]);
     // One at a time: each save is its own version; a 409 stops the rest so nothing is saved against a stale view.
-    return concat(...changed.map(d => this.submitDetectionReview(d.id, decisions[d.id], note, d.myCurrentVersion ?? 0))).pipe(toArray());
+    return concat(...changed.map(d => this.submitDetectionReview(d.id, decisions[d.id], note, d.myCurrentVersion ?? 0, classes[d.id]))).pipe(toArray());
   }
   reports(m: string) { return this.http.get<ReportRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/reports`); }
   reportReadiness(m: string) { return this.http.get<ReportReadiness>(`${this.b}/missions/${encodeURIComponent(m)}/reports/readiness`); }
@@ -213,12 +214,14 @@ export class HttpDataApi extends DataApi {
     return this.http.post<SourceReviewsDto>(`${this.b}/analysis-attempts/${id}/source-reviews`, { verdict, comment: comment.trim() || null, expectedVersion });
   }
   batchSourceReview(attemptIds: string[]) { return this.http.post<BatchSourceReviewDto>(`${this.b}/source-reviews/batch`, { verdict: 'CORRECT', attemptIds }); }
-  submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number) {
-    return this.http.post<DetectionReviewsDto>(`${this.b}/detections/${id}/reviews`, { verdict, comment: comment.trim() || null, expectedVersion });
+  submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number, correctedClassId?: number) {
+    return this.http.post<DetectionReviewsDto>(`${this.b}/detections/${id}/reviews`,
+      { verdict, comment: comment.trim() || null, expectedVersion, ...(verdict === 'WRONG_CLASS' ? { correctedClassId: correctedClassId ?? null } : {}) });
   }
   disputes(state?: 'Open' | 'Resolved') { return this.http.get<DisputeDto[]>(`${this.b}/review-disputes${state ? '?state=' + state : ''}`).pipe(map(l => l.map(labelled))); }
-  resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string) {
-    return this.http.post<DisputeDto>(`${this.b}/review-disputes/${id}/resolution`, { effectiveVerdict, reason, expectedVersion }).pipe(map(labelled));
+  resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string, effectiveCorrectedClassId?: number) {
+    return this.http.post<DisputeDto>(`${this.b}/review-disputes/${id}/resolution`,
+      { effectiveVerdict, reason, expectedVersion, ...(effectiveVerdict === 'WRONG_CLASS' ? { effectiveCorrectedClassId: effectiveCorrectedClassId ?? null } : {}) }).pipe(map(labelled));
   }
   placeSearch(q: string, near?: { lat: number; lon: number } | null) {
     const p = new URLSearchParams({ q });

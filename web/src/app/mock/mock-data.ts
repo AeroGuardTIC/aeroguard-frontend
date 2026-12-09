@@ -3,7 +3,8 @@ import { Observable, delay, forkJoin, from, map, of, throwError } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { DataApi, Uploaded, blocked } from '../core/data.api';
 import { isVisible } from '../core/notifications';
-import { effectiveVerdict } from '../core/review-queue';
+import { effectiveVerdict, reviewChanges } from '../core/review-queue';
+import { APPROVED_CLASSES } from '../core/classes';
 
 import { AccountRow, AccountStatus, AnalysisJobDto, AuditRow, DashboardDto, DashboardFilter, Decision, DetectionDto, DetectionReviewsDto, DisputeDto, FlightDto, MediaDto, MissionDto, MissionInput, NotificationRow, ReportReadiness, ReportRow, Role, ActivityRow, ReviewFrame, ReviewVersionDto, ShareRow, Verdict, SourceReviewsDto, BatchSourceReviewDto, OrgUnit } from '../core/models';
 
@@ -113,22 +114,25 @@ export class MockDataApi extends DataApi {
     return { detectionId: id, myCurrentVersion: mine.length ? Math.max(...mine) : 0, versions, dispute: d ? { id: d.id, state: d.state, effectiveVerdict: d.effectiveVerdict, openedAtUtc: d.openedAtUtc, updatedAtUtc: d.updatedAtUtc, version: d.version } : null };
   }
   jobReviews() { return of(this.reviewDb.flatMap(f => f.detections.map(d => this.reviewSummary(d.id)))).pipe(delay(40)); }
-  submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number) {
-    if (verdict === 'WRONG_CLASS' && !comment.trim()) return fail(400, 'VALIDATION_FAILED');
+  submitDetectionReview(id: number, verdict: Verdict, comment: string, expectedVersion: number, correctedClassId?: number) {
+    const cls = APPROVED_CLASSES.find(c => c.id === correctedClassId);
+    if (verdict === 'WRONG_CLASS' ? !comment.trim() || !cls : correctedClassId != null) return fail(400, 'VALIDATION_FAILED');
     const cur = this.reviewSummary(id).myCurrentVersion; if (cur !== expectedVersion) return fail(409, 'VERSION_CONFLICT');
     const uid = this.auth.user()?.uid ?? 'PHI-0001';
     this.reviewsDb[id] = [...(this.reviewsDb[id] ?? []).map(v => (v.isMine ? { ...v, isCurrent: false } : v)),
-      { reviewerPublicUid: uid, versionNo: cur + 1, verdict, comment: comment.trim() || null, createdAtUtc: now(), isCurrent: true, isMine: true }];
+      { reviewerPublicUid: uid, versionNo: cur + 1, verdict, comment: comment.trim() || null, createdAtUtc: now(), isCurrent: true, isMine: true,
+        correctedClassId: cls?.id ?? null, correctedClassName: verdict === 'WRONG_CLASS' ? cls?.name ?? null : null }];
     return of(this.reviewSummary(id)).pipe(delay(80));
   }
   disputes(state?: 'Open' | 'Resolved') { return of(this.disputesDb.filter(d => !state || d.state === state)).pipe(delay(60)); }
-  resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string) {
-    if (effectiveVerdict === 'UNSURE' || reason.trim().length < 3) return fail(400, 'VALIDATION_FAILED');
+  resolveDispute(id: string, effectiveVerdict: Verdict, reason: string, expectedVersion: string, effectiveCorrectedClassId?: number) {
+    const cls = APPROVED_CLASSES.find(c => c.id === effectiveCorrectedClassId)?.name ?? null;
+    if (effectiveVerdict === 'UNSURE' || reason.trim().length < 3 || (effectiveVerdict === 'WRONG_CLASS') !== (cls !== null)) return fail(400, 'VALIDATION_FAILED');
     const cur = this.disputesDb.find(x => x.id === id); if (!cur) return fail(404, 'NOT_FOUND');
     if (cur.state !== 'Open') return fail(409, 'INVALID_STATE');
     if (cur.version !== expectedVersion) return fail(409, 'VERSION_CONFLICT');
-    const next: DisputeDto = { ...cur, state: 'Resolved', effectiveVerdict, version: cur.version + 'r', updatedAtUtc: now(),
-      history: [...cur.history, { action: 'Resolved', effectiveVerdict, reason: reason.trim(), actorPublicUid: this.auth.user()?.uid ?? 'SPHI-0001', occurredAtUtc: now() }] };
+    const next: DisputeDto = { ...cur, state: 'Resolved', effectiveVerdict, effectiveCorrectedClassName: cls, version: cur.version + 'r', updatedAtUtc: now(),
+      history: [...cur.history, { action: 'Resolved', effectiveVerdict, reason: reason.trim(), actorPublicUid: this.auth.user()?.uid ?? 'SPHI-0001', occurredAtUtc: now(), effectiveCorrectedClassName: cls }] };
     this.disputesDb = this.disputesDb.map(x => (x.id === id ? next : x)); return of(next).pipe(delay(80));
   }
   /** Synthetic dashboard. The mission filter narrows the mission list; the counts are the same demo values for any selection. */
@@ -303,9 +307,9 @@ export class MockDataApi extends DataApi {
       return { ...d, myCurrentVersion: r.myCurrentVersion, myVerdict: r.versions.find(v => v.isMine && v.isCurrent)?.verdict ?? null, dispute: r.dispute?.state ?? null, required: effectiveVerdict(r) === null, history: r.versions };
     }) }))).pipe(delay(60));
   }
-  submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string) {
-    const changed = frame.detections.filter(d => decisions[d.id] && (decisions[d.id] !== d.myVerdict || !d.myCurrentVersion || note.trim()));
-    return changed.length ? forkJoin(changed.map(d => this.submitDetectionReview(d.id, decisions[d.id], note, d.myCurrentVersion ?? 0))) : of([]);
+  submitReview(frame: ReviewFrame, decisions: Record<number, Decision>, note: string, classes: Record<number, number> = {}) {
+    const changed = reviewChanges(frame, decisions, note, classes);
+    return changed.length ? forkJoin(changed.map(d => this.submitDetectionReview(d.id, decisions[d.id], note, d.myCurrentVersion ?? 0, classes[d.id]))) : of([]);
   }
   mediaBlob() { return of(new Blob([])); }
   reports(m: string) { return of(this.reportsDb.filter(r => r.missionCode === m)); }
