@@ -30,6 +30,8 @@ export abstract class DataApi {
   /** E2: key = the upload item's Idempotency-Key, created once per logical upload and reused on every retry of it. */
   abstract uploadMedia(flightCode: string, file: File, key: string): Observable<Uploaded>;
   abstract frames(mediaId: string): Observable<FrameDto[]>;
+  /** R9 / DEC-B1: permanently removes a later byte-identical copy (owner or supervising SPHI; server enforces every rule). */
+  abstract removeDuplicate(mediaId: string, reason: string, confirmation: string): Observable<unknown>;
   abstract frameBlob(frameId: string): Observable<Blob>;
   /** A still image's protected original (Bearer-authenticated), for the review viewer. */
   abstract mediaBlob(mediaId: string): Observable<Blob>;
@@ -134,6 +136,7 @@ export class HttpDataApi extends DataApi {
       .pipe(map(r => ({ ...r.body!, replayed: r.status === 200 }))); // 201 = stored now, 200 = replay of an earlier attempt
   }
   frames(id: string) { return this.http.get<FrameDto[]>(`${this.b}/media/${id}/frames`); }
+  removeDuplicate(id: string, reason: string, confirmation: string) { return this.http.post(`${this.b}/media/${encodeURIComponent(id)}/remove-duplicate`, { reason, confirmation }); }
   frameBlob(id: string) { return this.http.get(`${this.b}/frames/${id}/content`, { responseType: 'blob' }); }
   mediaBlob(id: string) { return this.http.get(`${this.b}/media/${id}/content`, { responseType: 'blob' }); }
   jobs(f: string) { return this.http.get<AnalysisJobDto[]>(`${this.b}/flights/${encodeURIComponent(f)}/ai-jobs`); }

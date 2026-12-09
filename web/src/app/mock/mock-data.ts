@@ -239,6 +239,7 @@ export class MockDataApi extends DataApi {
     this.uploadKeys.set(key, { sig, dto });
     return of<Uploaded>(dto).pipe(delay(/slow/i.test(file.name) ? 4000 : 250));
   }
+  removeDuplicate(_id: string, _reason: string, _confirmation: string) { return fail(409, 'INVALID_STATE'); } // the mock keeps no duplicates to remove
   frames(mediaId: string) { return of(mediaId === 'm1' ? this.reviewDb.map((f, i) => ({ id: f.id, mediaId, frameIndex: i, timestampMs: f.timestampMs, sizeBytes: 1000 })) : []); }
   /** Synthetic demonstration frames (development builds only; the watermark says so). */
   frameBlob(id: string) { return from(fetch(`/demo/frame-${id.replace(/\D/g, '')}.jpg`).then(r => (r.ok ? r.blob() : new Blob([]))).catch(() => new Blob([]))); }

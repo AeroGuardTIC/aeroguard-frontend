@@ -1,7 +1,7 @@
 import { Component, ElementRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataApi } from '../../core/data.api';
-import { loader } from '../../core/load';
+import { loader, problemText } from '../../core/load';
 import { FrameDto, MediaDto } from '../../core/models';
 import { StateView } from '../shared/state';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
@@ -38,11 +38,17 @@ export const procTone = (s: string) => (s === 'Completed' || s === 'NotRequired'
               <dt>Evidence source</dt><dd>{{ m.evidenceSource }}</dd><dt>GPS</dt><dd><span class="pill">Not imported</span> not in this release</dd><dt>Processing</dt><dd>{{ m.processingState === 'NotRequired' ? 'Not needed (still image)' : procLabel(m.processingState) }}</dd>
               @if (m.duplicateOfMediaId) { <dt>Duplicate of</dt><dd>@if (orig(m); as o) { <button type="button" class="rowbtn" (click)="goTo(o)">{{ o.originalFileName }}</button> } @else { An earlier upload in this flight (original not available) }</dd> }
               @if (copies(m); as cs) { @if (cs.length) { <dt>Duplicate copies</dt><dd>@for (c of cs; track c.id) { <button type="button" class="rowbtn" (click)="goTo(c)">{{ c.originalFileName }}</button> }</dd> } }</dl>
-            @if (m.duplicateOfMediaId) { <p class="note-box warn"><ag-icon name="alert" /><span><b>Duplicate:</b> the server found the same file content earlier in this flight. Both copies are kept. Removing a duplicate is not available yet.</span></p> }
+            @if (m.duplicateOfMediaId) { <p class="note-box warn"><ag-icon name="alert" /><span><b>Duplicate:</b> the server found the same file content earlier in this flight. Both copies are kept until the mission owner or a supervising SPHI removes this copy. The original is never removed.</span></p>
+              <form class="rm" (submit)="$event.preventDefault(); remove(m)" aria-label="Remove this duplicate permanently">
+                <label for="rm-reason">Reason for removal *</label><textarea id="rm-reason" rows="2" maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
+                <label for="rm-confirm">Type REMOVE to confirm *</label><input id="rm-confirm" autocomplete="off" [value]="confirm()" (input)="confirm.set($any($event.target).value)" />
+                <p><button type="submit" class="btn danger" [disabled]="busy() || reason().trim().length < 3 || confirm() !== 'REMOVE'"><ag-icon name="x" /> Remove duplicate permanently</button></p>
+                @if (rmError()) { <p class="err" role="alert">{{ rmError() }}</p> }
+              </form> }
             @if (m.processingError) { <p class="err" role="alert">{{ m.processingError }}</p> }
             <p>@if (m.kind === 'Video') { <a class="btn" [routerLink]="['/flights', code, 'media', m.id, 'analysis']"><ag-icon name="ai" /> Open video analysis</a> }
               @else { <a class="btn outline" [routerLink]="['/flights', code, 'analysis']"><ag-icon name="ai" /> AI analysis</a> }</p>
-          } @else { <div class="empty-state"><span class="tile-ico"><ag-icon name="evidence" /></span><h2>No media selected</h2><p>Choose a file on the left to see its type, size, source and processing state.</p></div> }
+          } @else { @if (removed()) { <p class="note-box" role="status">{{ removed() }}</p> }<div class="empty-state"><span class="tile-ico"><ag-icon name="evidence" /></span><h2>No media selected</h2><p>Choose a file on the left to see its type, size, source and processing state.</p></div> }
         </ag-panel>
       </div>
       @if (sel()?.kind === 'Video') {
@@ -67,6 +73,15 @@ export class Gallery {
   /** R6a: duplicates resolve only inside this flight's list, so a hidden or other-flight original is never named. */
   orig = (m: MediaDto) => (this.media.data() ?? []).find(x => x.id === m.duplicateOfMediaId) ?? null;
   copies = (m: MediaDto) => (this.media.data() ?? []).filter(x => x.duplicateOfMediaId === m.id);
+  reason = signal(''); confirm = signal(''); busy = signal(false); rmError = signal(''); removed = signal('');
+  /** R9: the server checks the role, the original, AI analysis and reports; its refusal is shown as is. */
+  remove(m: MediaDto) {
+    this.busy.set(true); this.rmError.set('');
+    this.api.removeDuplicate(m.id, this.reason().trim(), this.confirm()).subscribe({
+      next: () => { this.busy.set(false); this.reason.set(''); this.confirm.set(''); this.sel.set(null); this.removed.set(`${m.originalFileName} was removed permanently.`); this.media.retry(); },
+      error: e => { this.busy.set(false); this.rmError.set(problemText(e)); },
+    });
+  }
   /** Selects the related file and moves keyboard focus to its card. */
   goTo(m: MediaDto) { this.select(m); setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-mid="${CSS.escape(m.id)}"]`)?.focus()); }
 }

@@ -71,7 +71,7 @@ export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : '
               @if (i.status === 'UPLOADING') { <progress aria-label="Uploading"></progress> }
               @if (i.status === 'UNCONFIRMED') { <p class="note-box warn dup"><ag-icon name="alert" /><span>{{ E1.check }} <a [routerLink]="['/flights', code, 'media']">Check evidence</a></span></p> }
               @if (i.dup; as d) { <p class="note-box warn dup" [id]="'dup-' + $index" tabindex="-1"><ag-icon name="alert" /><span><b>{{ dupText(d) }}</b>
-                @if (d.kept) { Both copies kept. } Removing a duplicate is not available yet.</span></p> }</td>
+                @if (d.kept) { Both copies kept. } The mission owner or a supervising SPHI can remove the copy on the Evidence page.</span></p> }</td>
             <td>@if (i.status === 'READY' || i.status === 'UPLOADING') { <button class="btn sm outline" type="button" (click)="cancel($index)">Cancel</button> }
                 @if ((i.status === 'FAILED' || i.status === 'CANCELLED' || i.status === 'UNCONFIRMED') && !i.conflict) { <button class="btn sm outline" type="button" (click)="retry($index)">Retry</button> }
                 @if (i.dup && !i.dup.kept) { <button class="btn sm outline" type="button" [attr.aria-describedby]="'dup-' + $index" (click)="keep($index)"><ag-icon name="check" /> Keep both</button> }</td></tr> }</tbody></table></div>
