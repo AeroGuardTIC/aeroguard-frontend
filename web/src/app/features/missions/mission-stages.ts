@@ -53,7 +53,9 @@ function stagesFor(m: MissionDto, flights: FlightDto[], r: ReportReadiness | nul
     m.state !== 'Draft' ? s(1, 'done', `Mission ${m.state}.`)
       : canManageMission(m) ? s(1, 'progress', 'Draft: activate the mission to start uploading evidence.')
       : s(1, 'locked', 'Draft: the mission owner or a supervising SPHI activates it.'),
-    s(2, 'notset', 'Not set: the planned inspection area is not available yet.'),
+    m.inspectionRadiusM && m.location ? s(2, 'done', `${m.inspectionRadiusM} m around the mission map location.`)
+      : m.inspectionRadiusM ? s(2, 'progress', `${m.inspectionRadiusM} m radius set. Add a map location so flight sites can be checked.`)
+      : s(2, 'notset', 'Not set: add an inspection radius (50–5000 m) on the mission.'),
     flights.length ? s(3, 'done', `${flights.length} flight(s) planned, ${withSite} with a site.`, { path: ['/missions', m.code, 'flights'] })
       : s(3, 'progress', 'Plan the first flight.', { path: ['/missions', m.code, 'flights'] }),
   ];

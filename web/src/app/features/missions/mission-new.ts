@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { DataApi } from '../../core/data.api';
 import { problemText } from '../../core/load';
-import { PlaceDto, PlaceSource } from '../../core/models';
+import { PlaceDto, PlaceSource, radiusError, radiusField } from '../../core/models';
 import { LatLon, PlaceMap } from '../shared/place-map';
 import { PlaceSearch } from '../shared/place-search';
 import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
@@ -48,6 +48,7 @@ export const sriLankaToday = (now = new Date()) => new Intl.DateTimeFormat('en-C
             @if (f.controls.locationName.value.trim()) { <p class="hint">Custom site name: it is saved as typed, without a map pin. Coordinates are never guessed.</p> }
             <button type="button" class="btn outline sm pin-btn" (click)="pinning.set(true)"><ag-icon name="pin" /> Mark this site on the map</button>
           }
+          <label for="radius">Inspection radius (metres)</label><input id="radius" type="number" min="50" max="5000" step="50" formControlName="inspectionRadiusM" aria-describedby="radius-hint" [attr.aria-invalid]="radiusBad()" /><small id="radius-hint" class="hint">Optional. 50 to 5000 m in steps of 50, around the map location. Flight sites outside it need a reason.</small>@if (radiusBad()) { <p class="err" role="alert">Use 50 to 5000 metres, in steps of 50.</p> }
           <label for="notes">Purpose / notes</label><textarea id="notes" rows="3" formControlName="notes" maxlength="1000"></textarea>
           <div class="note-box"><ag-icon name="pin" /><span><b>A map location is optional.</b> It is the place you chose on the map; GPS is not collected in this release. A drone or camera location never identifies the ground target or breeding activity.</span></div>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
@@ -75,7 +76,9 @@ export class MissionNew {
   today = sriLankaToday();
   /** ISO dates compare correctly as strings. A typed date is checked too, since not every browser enforces min. */
   private notPast = (c: AbstractControl) => (c.value && c.value < this.today ? { past: true } : null);
-  f = this.fb.nonNullable.group({ name: ['', [Validators.required, Validators.maxLength(200)]], locationName: ['', Validators.required], missionDate: ['', [Validators.required, this.notPast]], notes: [''] });
+  f = this.fb.nonNullable.group({ name: ['', [Validators.required, Validators.maxLength(200)]], locationName: ['', Validators.required], missionDate: ['', [Validators.required, this.notPast]], notes: [''],
+    inspectionRadiusM: ['' as string | number, (c: AbstractControl) => radiusError(c.value) ? { radius: true } : null] });
+  radiusBad = () => this.f.controls.inspectionRadiusM.invalid && this.f.controls.inspectionRadiusM.touched;
   bad(c: 'name' | 'locationName' | 'missionDate') { const x = this.f.controls[c]; return x.invalid && x.touched; }
   /**
    * Map location. The site name follows the pin while the field still shows text the map wrote (`auto`), as in ride-booking
@@ -126,7 +129,8 @@ export class MissionNew {
     // Saved with the mission (migration #9 / D1); osmRef only for a search result, as the server requires.
     const location = pt ? { placeName: p?.name ?? null, address: p?.label ?? null, lat: +pt.lat.toFixed(6), lon: +pt.lon.toFixed(6), source,
                             osmRef: source === 'GEOCODER' ? p?.osmRef ?? null : null } : null;
-    this.api.createMission({ ...this.f.getRawValue(), location }).subscribe({
+    const { inspectionRadiusM, ...fields } = this.f.getRawValue();
+    this.api.createMission({ ...fields, ...radiusField(inspectionRadiusM), location }).subscribe({
       next: m => this.router.navigate(['/missions', m.code]),
       error: e => { this.error.set(problemText(e)); this.busy.set(false); },
     });

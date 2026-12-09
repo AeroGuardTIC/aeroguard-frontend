@@ -99,7 +99,7 @@ describe('new mission: the chosen location is saved with the mission (migration 
     TestBed.overrideComponent(MissionNew, { remove: { imports: [PlaceMap] }, add: { imports: [FakeMap] } });
     const f = TestBed.createComponent(MissionNew); f.detectChanges();
     const c = f.componentInstance;
-    c.f.setValue({ name: 'Synthetic survey', locationName: '', missionDate: '2099-01-01', notes: '' });
+    c.f.patchValue({ name: 'Synthetic survey', locationName: '', missionDate: '2099-01-01', notes: '' });
     return { c, sent: () => sent as { location: unknown }[] };
   }
 
