@@ -55,6 +55,8 @@ export abstract class DataApi {
   abstract markRead(id: string): Observable<void>;
   abstract accountDirectory(): Observable<AccountRow[]>;
   abstract setAccountStatus(uid: string, status: AccountStatus, reason: string): Observable<AccountRow>;
+  /** D22/D16/D24: the PHI's supervising SPHI moves it to another unit (sessions end; old-group access ends). */
+  abstract transferPhi(uid: string, unitCode: string, reason: string): Observable<AccountRow>;
   /** Assisted recovery: the officer records how identity was verified (PHONE | IN_PERSON) and the request reference. */
   abstract resetAccount(uid: string, verificationMethod: string, reference: string): Observable<CreatedAccountDto>;
   abstract shares(missionCode: string): Observable<ShareRow[]>;
@@ -167,6 +169,7 @@ export class HttpDataApi extends DataApi {
   }
   markRead(id: string) { return this.http.post<void>(`${this.b}/notifications/${encodeURIComponent(id)}/read`, {}); }
   accountDirectory() { return this.http.get<AccountRowApi[]>(`${this.b}/accounts`).pipe(map(l => l.map(toAccountRow))); }
+  transferPhi(uid: string, unitCode: string, reason: string) { return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/transfer`, { unitCode, reason: reason.trim() }).pipe(map(toAccountRow)); }
   setAccountStatus(uid: string, status: AccountStatus, reason: string) { return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/status`, { status, reason }).pipe(map(toAccountRow)); }
   resetAccount(uid: string, verificationMethod: string, reference: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/reset`, { verificationMethod, reference: reference.trim() }); }
   shares(m: string) { return this.http.get<ShareRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/shares`); }
