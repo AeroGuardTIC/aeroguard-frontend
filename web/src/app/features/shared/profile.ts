@@ -41,10 +41,26 @@ import { Hero, Icon, Panel } from './ui';
                 </form>
               </details>
               @if (eInfo()) { <p class="note-box" role="status">{{ eInfo() }}</p> }
+            } @else {
+              <!-- F4 (M16): a verified address changes only after the new mailbox confirms it; until then the current one stays in use. -->
+              @if (auth.user()?.pendingEmail; as pending) {
+                <p class="note-box" role="status">Change requested to <b class="mono">{{ pending }}</b>. Open the link sent there within 30 minutes. Until then <b>{{ mail }}</b> stays in use.</p>
+              }
+              @if (emailRecovery()) {
+                <details class="fix"><summary>Change verified address</summary>
+                  <form [formGroup]="cf" (ngSubmit)="requestChange()" novalidate>
+                    <div class="fld"><label for="ccur">Current password</label><input id="ccur" type="password" formControlName="cur" autocomplete="current-password" /></div>
+                    <div class="fld"><label for="cgm">New Gmail address</label><input id="cgm" type="email" formControlName="gmail" autocomplete="email" placeholder="name@gmail.com" /></div>
+                    @if (cErr()) { <p class="err" role="alert">{{ cErr() }}</p> }
+                    <div><button class="btn outline" type="submit" [disabled]="cBusy()">{{ cBusy() ? 'Sending…' : 'Send confirmation link' }}</button></div>
+                  </form>
+                </details>
+                <small>Confirming the new address signs this account out everywhere.</small>
+              }
             }
           </div>
         }
-        <p class="note-box"><ag-icon name="info" /><span>Name changes, and changes to a verified e-mail address, are not available in this build.</span></p>
+        <p class="note-box"><ag-icon name="info" /><span>Name changes are not available in this build.</span></p>
       </ag-panel>
       <ag-panel title="Password & security" tag="Protected" tone="blue">
         <form [formGroup]="f" (ngSubmit)="submit()" novalidate>
@@ -100,6 +116,16 @@ export class Profile {
     try { await this.auth.correctEmail(v.cur, v.gmail.trim()); this.ef.reset(); this.vMsg.set(''); this.eInfo.set('Address saved. It is not verified yet.'); }
     catch (e) { this.eErr.set(problemText(e)); }
     finally { this.eBusy.set(false); }
+  }
+  cf = this.fb.nonNullable.group({ cur: ['', Validators.required], gmail: ['', [Validators.required, Validators.pattern(GMAIL)]] });
+  cBusy = signal(false); cErr = signal('');
+  async requestChange() {
+    this.cErr.set('');
+    if (this.cf.invalid) { this.cf.markAllAsTouched(); this.cErr.set(this.cf.controls.cur.value ? 'Enter a valid Gmail address (name@gmail.com).' : 'Fill in every field.'); return; }
+    const v = this.cf.getRawValue(); this.cBusy.set(true);
+    try { await this.auth.requestEmailChange(v.cur, v.gmail.trim()); this.cf.reset(); }
+    catch (e) { this.cErr.set((e as { status?: number })?.status === 429 ? 'Too many attempts. Try again later.' : problemText(e)); }
+    finally { this.cBusy.set(false); }
   }
   emailRecovery = signal(false);
   constructor() { this.auth.recoveryAvailable().then(v => this.emailRecovery.set(v), () => undefined); }

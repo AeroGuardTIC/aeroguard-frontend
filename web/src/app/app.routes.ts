@@ -13,6 +13,7 @@ export const routes: Routes = [
   { path: 'reset-password', loadComponent: () => import('./features/auth/reset-password').then(m => m.ResetPassword), title: 'Reset password · AeroGuard' },
   { path: 'activate', loadComponent: () => import('./features/auth/activate').then(m => m.Activate), title: 'Account activation · AeroGuard' },
   { path: 'verify-email', loadComponent: () => import('./features/auth/verify-email').then(m => m.VerifyEmail), title: 'Verify email · AeroGuard' },
+  { path: 'confirm-email-change', loadComponent: () => import('./features/auth/confirm-email-change').then(m => m.ConfirmEmailChange), title: 'Confirm new email · AeroGuard' },
   { path: 'session-expired', loadComponent: () => import('./features/auth/session-expired').then(m => m.SessionExpired), title: 'Session ended · AeroGuard' },
   {
     path: '',
