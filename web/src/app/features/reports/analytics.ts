@@ -1,7 +1,7 @@
 import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
-import { AnalyticsDto } from '../../core/models';
+import { AnalyticsDto, AnalyticsReportRow } from '../../core/models';
 import { StateView } from '../shared/state';
 import { Hero, Kpi, MockNote, Panel } from '../shared/ui';
 
@@ -41,8 +41,16 @@ export const pct = (v: number, max: number) => (max ? Math.round((v / max) * 100
                 <small>Images/frames analysed {{ d.sourcesAnalysed }} · failed {{ d.sourcesFailed }} (a failure is not "no finding").</small></ag-panel>
             </div>
           }
-          <p class="actions"><button type="button" class="btn outline" (click)="pdf()" [disabled]="pdfBusy()">{{ pdfBusy() ? 'Preparing PDF…' : 'Download analytics PDF' }}</button>
-            @if (pdfMsg()) { <span class="note-box warn" role="alert">{{ pdfMsg() }}</span> }</p>
+          <ag-panel title="Analytics PDF versions" tag="Stored, immutable">
+            <p class="actions"><button type="button" class="btn outline" (click)="generate()" [disabled]="pdfBusy()">{{ pdfBusy() ? 'Preparing PDF…' : 'Save new analytics PDF version' }}</button>
+              @if (pdfMsg()) { <span class="note-box" [class.warn]="!pdfOk()" [class.info]="pdfOk()" role="status">{{ pdfMsg() }}</span> }</p>
+            @if (versions().length) {
+              <div class="table-wrap" tabindex="0" role="region" aria-label="Analytics PDF versions"><table><caption class="sr-only">Analytics PDF versions</caption>
+                <thead><tr><th>Version</th><th>Created (UTC)</th><th>By</th><th>Source snapshot SHA-256</th><th></th></tr></thead>
+                <tbody>@for (v of versions(); track v.versionNo) { <tr><td>{{ v.code }}@if (v.containsMock) { <small> · MOCK</small> }</td><td>{{ v.createdAtUtc.slice(0, 16).replace('T', ' ') }}</td><td>{{ v.createdByUid }}</td><td><code>{{ v.snapshotSha256.slice(0, 12) }}…</code></td>
+                  <td><button type="button" class="btn outline sm" (click)="download(v)">Download</button></td></tr> }</tbody></table></div>
+            } @else { <p><small>No stored version yet. The mission owner or the unit's SPHI can save one.</small></p> }
+          </ag-panel>
           <ag-panel title="Evidence interpretation"><div class="list-rows"><div><span><b>Potential risk, not confirmed</b><small>An AI finding marks a possible breeding-risk environment for human checking.</small></span></div><div><span><b>Human review ≠ model score</b><small>Only versioned PHI/SPHI verdicts count as reviewed.</small></span></div><div><span><b>GPS is camera position</b><small>Do not derive ground-object coordinates from boxes.</small></span></div></div></ag-panel>
         }
       </app-state>
@@ -51,21 +59,29 @@ export const pct = (v: number, max: number) => (max ? Math.round((v / max) * 100
 })
 export class Analytics {
   api = inject(DataApi); m = loader(() => this.api.missions()); pct = pct;
-  mission = signal(''); d = signal<AnalyticsDto | null>(null); busy = signal(false); err = signal(''); pdfBusy = signal(false); pdfMsg = signal('');
+  mission = signal(''); d = signal<AnalyticsDto | null>(null); busy = signal(false); err = signal(''); pdfBusy = signal(false); pdfMsg = signal(''); pdfOk = signal(false); versions = signal<AnalyticsReportRow[]>([]);
   private first = effect(() => { const x = this.m.data()?.items?.[0]; if (x && !this.mission()) untracked(() => this.choose(x.code)); });
   keys = (o: Record<string, number>) => Object.keys(o); max = (o: Record<string, number>) => Math.max(0, ...Object.values(o));
   choose(code: string) {
-    this.mission.set(code); this.d.set(null); this.pdfMsg.set(''); if (!code) return;
+    this.mission.set(code); this.d.set(null); this.pdfMsg.set(''); this.versions.set([]); if (!code) return;
+    this.loadVersions(code);
     this.busy.set(true); this.err.set('');
     this.api.analytics(code).subscribe({ next: d => { this.d.set(d); this.busy.set(false); }, error: e => { this.err.set(problemText(e)); this.busy.set(false); } });
   }
-  /** C06: on-demand analytics PDF; the server audits it with the source snapshot hash. */
-  pdf() {
+  /** C06: stored analytics PDF versions (Owner/SPHI save; every reader lists and downloads). */
+  loadVersions(code: string) { this.api.analyticsReports(code).subscribe({ next: v => { if (this.mission() === code) this.versions.set(v); }, error: () => this.versions.set([]) }); }
+  generate() {
     const code = this.mission(); if (!code) return;
     this.pdfBusy.set(true); this.pdfMsg.set('');
-    this.api.analyticsPdf(code).subscribe({
-      next: b => { this.pdfBusy.set(false); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `AeroGuard-${code}-analytics.pdf`; a.click(); URL.revokeObjectURL(a.href); },
-      error: e => { this.pdfBusy.set(false); this.pdfMsg.set(problemText(e)); },
+    this.api.generateAnalyticsReport(code).subscribe({
+      next: r => { this.pdfBusy.set(false); this.pdfOk.set(true); this.pdfMsg.set(`Saved ${r.code}. Unchanged analytics return the latest version instead of a duplicate.`); this.loadVersions(code); },
+      error: e => { this.pdfBusy.set(false); this.pdfOk.set(false); this.pdfMsg.set(problemText(e)); },
+    });
+  }
+  download(v: AnalyticsReportRow) {
+    this.api.analyticsReportPdf(this.mission(), v.versionNo).subscribe({
+      next: b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `AeroGuard-${v.code}.pdf`; a.click(); URL.revokeObjectURL(a.href); },
+      error: e => { this.pdfOk.set(false); this.pdfMsg.set(problemText(e)); },
     });
   }
 }
