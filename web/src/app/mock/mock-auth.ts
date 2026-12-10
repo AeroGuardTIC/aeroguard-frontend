@@ -37,6 +37,8 @@ export class MockAuthApi extends AuthApi {
   changePassword(_current: string, _next: string, _email: string): Observable<Session> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
   /** Mock: nothing is stored, so the address cannot really change either. */
   correctEmail(_current: string, _email: string): Observable<User> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
+  requestEmailChange(_current: string, _email: string): Observable<User> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
+  confirmEmailChange(_uid: string, _token: string): Observable<void> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
   /** Mock: nothing is stored, so the password cannot really change. */
   changeOwnPassword(_current: string, _next: string): Observable<Session> { return throwError(() => ({ status: 501, code: 'BLOCKED' })); }
   /** Same D56-A1 rules as the backend (minus the server-side common-password list), with the backend's 400 shape and message. */

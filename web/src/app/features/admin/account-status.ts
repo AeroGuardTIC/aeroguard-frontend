@@ -47,6 +47,13 @@ export const REASONS = ['Role or office change', 'Security concern reported', 'A
             <app-identity-check [(method)]="vMethod" [(reference)]="vRef" />
             <p><button class="btn" type="button" (click)="askReset.set(true)" [disabled]="!identityOk(vMethod(), vRef())">Reset PHI password…</button></p>
             @if (made(); as c) { <app-temp-secret [uid]="c.publicUid" [secret]="c.temporaryPassword" [mock]="api.isMock" (closed)="made.set(null)" /> }<p class="note-box warn">Account management only. Permissions are evaluated by the API; this is not another PHI's operational record.</p></ag-panel> }
+          <ag-panel title="Correct unverified e-mail" tag="Identity check required">
+            <p class="note-box"><ag-icon name="info" /><span>Only an address that is not verified yet can be corrected here. It stays unverified until the account holder opens their own verification link.</span></p>
+            <label for="ofm">Correct Gmail address</label><input id="ofm" type="email" placeholder="name@gmail.com" [value]="fixMail()" (input)="fixMail.set($any($event.target).value)" />
+            <app-identity-check [(method)]="eMethod" [(reference)]="eRef" />
+            @if (eMsg()) { <p [class]="eOk() ? 'pill' : 'err'" role="status">{{ eMsg() }}</p> }
+            <p><button class="btn outline" type="button" (click)="correctEmail()" [disabled]="!fixMail().trim() || !identityOk(eMethod(), eRef())">Save corrected address</button></p>
+          </ag-panel>
           <ag-panel title="Session & security impact" tag="Read-only guidance">
             <div class="list-rows"><div><span class="tile-ico"><ag-icon name="lock" /></span><span><b>Active session revocation</b><small>Disabling or resetting revokes existing sessions per backend rules.</small></span></div>
               <div><span class="tile-ico"><ag-icon name="shield" /></span><span><b>Backend authorization stays authoritative</b><small>Frontend visibility never grants permission to change another account.</small></span></div>
@@ -75,5 +82,11 @@ export class AccountStatusPage {
   }
   askReset = signal(false); made = signal<CreatedAccountDto | null>(null);
   vMethod = signal(''); vRef = signal(''); identityOk = identityOk;
+  fixMail = signal(''); eMethod = signal(''); eRef = signal(''); eMsg = signal(''); eOk = signal(true);
+  correctEmail() {
+    this.api.correctAccountEmail(this.uid, this.fixMail(), this.eMethod(), this.eRef()).subscribe({
+      next: r => { this.local.set(r); this.fixMail.set(''); this.eMsg.set('Address corrected. It is not verified.'); this.eOk.set(true); },
+      error: e => { this.eMsg.set(problemText(e)); this.eOk.set(false); } });
+  }
   reset() { this.askReset.set(false); this.api.resetAccount(this.uid, this.vMethod(), this.vRef()).subscribe({ next: c => this.made.set(c), error: e => { this.msg.set(problemText(e)); this.ok.set(false); } }); }
 }

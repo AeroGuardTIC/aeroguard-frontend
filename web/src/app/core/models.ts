@@ -5,9 +5,9 @@ export const ROLE_LABEL: Record<Role, string> = { SA: 'Super Admin', SPHI: 'SPHI
 export function roleFromKey(key: string): Role | null { return key === 'SUPER_ADMIN' ? 'SA' : key === 'SPH' ? 'SPHI' : key === 'PHI' ? 'PHI' : null; }
 
 /** mustChangePassword: signed in with a temporary password; only the password-change dialog is available. */
-export interface User { uid: string; displayName: string; role: Role; mustChangePassword?: boolean; email?: string | null; emailVerified?: boolean; /** As sent in the login/refresh profile (ACTIVE, DISABLED); display only. */ accountStatus?: string }
+export interface User { uid: string; displayName: string; role: Role; mustChangePassword?: boolean; email?: string | null; emailVerified?: boolean; pendingEmail?: string | null; /** As sent in the login/refresh profile (ACTIVE, DISABLED); display only. */ accountStatus?: string }
 export interface Session { accessToken: string; user: User }
-export interface UserProfileDto { publicUid: string; roleKey: string; displayName: string; accountStatus: string; mustChangePassword?: boolean; email?: string | null; emailVerified?: boolean }
+export interface UserProfileDto { publicUid: string; roleKey: string; displayName: string; accountStatus: string; mustChangePassword?: boolean; email?: string | null; emailVerified?: boolean; /** F4 (M16): requested new address awaiting its link. */ pendingEmail?: string | null }
 export interface AuthResponseDto { accessToken: string; accessTokenExpiresAtUtc: string; tokenType: string; user: UserProfileDto }
 
 export interface MissionDto { /** Migration #9 / D1: the chosen or pinned place; null = "Location unavailable" (never drone GPS). */ location?: LocationDto | null; /** R11 / migration #13: inspection radius in metres; null = not set. */ inspectionRadiusM?: number | null; code: string; name: string; locationName: string; missionDate: string; notes: string | null; state: string; organizationUnitCode: string; createdByPublicUid: string; isOwner: boolean; flightCount: number; version: string; /** S06 relation of the caller */ access: MissionAccess }
@@ -115,7 +115,7 @@ export interface ReportReadiness { missionCode: string; missionState: string; ca
   /** C-04 4.4: the caller is an SPHI of the unit who does not own the mission, so its FINAL is the supervisory sign-off. */
   canSignOffFinal: boolean }
 /** F10 A1/A4, R1: time = Sri Lanka time (was the reader's local time), utc = the exact UTC instant (kept for evidence); detail shown in full. */
-export interface AuditRow { time: string; utc?: string; actor: string; target: string; action: string; status: string; detail?: string }
+export interface AuditRow { time: string; utc?: string; actor: string; target: string; action: string; status: string; detail?: string; /** F10 (M16): USER, SYSTEM, MAINTAINER, ANONYMOUS (absent on older rows). */ actorKind?: string; /** F10: changed fields as stored (e-mail addresses masked; never a secret). */ changes?: string[] }
 /** Server timestamps are UTC; some arrive without a zone suffix, so one is added before converting. */
 export const asUtc = (s: string) => (/([zZ]|[+-]\d\d:\d\d)$/.test(s) ? s : s + 'Z');
 export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MISSION' | 'FLIGHT' | 'AI' | 'REVIEW' | 'REPORT';
