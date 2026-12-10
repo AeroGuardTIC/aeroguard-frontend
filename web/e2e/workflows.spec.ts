@@ -4,6 +4,7 @@ import { go, login } from './helpers';
 test.describe('authentication', () => {
   test('login, wrong password shows one generic error, logout returns to sign-in', async ({ page }) => {
     await page.goto('/login');
+    await expect(page.getByLabel('Username / Email')).toHaveAccessibleDescription(/PHIs sign in with their UserID/);
     await page.getByLabel('Username / Email').fill('phi-0001');
     await page.getByLabel('Password', { exact: true }).fill('wrong-password');
     await page.getByRole('button', { name: 'Sign In' }).click();
