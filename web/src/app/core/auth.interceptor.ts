@@ -10,9 +10,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const api = req.url.startsWith('/api/');
   const isAuthCall = req.url.includes('/auth/');
-  // change-password (temporary-password popup) and password (Profile & Security) are made from inside a session, so they
-  // carry the token. They stay out of the refresh-and-retry branch below, like every other /auth/ call.
-  const sessionAuthCall = req.url.endsWith('/auth/change-password') || req.url.endsWith('/auth/password');
+  // Signed-in account actions need the bearer token without a refresh-and-retry on these POST requests.
+  const sessionAuthCall = ['/auth/change-password', '/auth/password', '/auth/email', '/auth/email/verification']
+    .some(path => req.url.endsWith(path));
   const withToken = (t: string | null) => (t && api && (!isAuthCall || sessionAuthCall) ? req.clone({ setHeaders: { Authorization: `Bearer ${t}` } }) : req);
   return next(withToken(auth.token())).pipe(catchError(e => {
     if (e?.status !== 401 || !api || isAuthCall) return throwError(() => e);

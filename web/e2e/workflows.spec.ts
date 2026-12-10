@@ -31,17 +31,24 @@ test.describe('authentication', () => {
     await page.getByRole('button', { name: 'Update Password & Continue' }).click();
     await expect(page.getByText('Password updated')).toBeVisible();
   });
-  test('AUTH-SMTP: forgot password answers generically; the e-mail link resets once; a bad link is refused', async ({ page }) => {
+  test('AUTH-SMTP MOCK: recovery gives the same response for known and unknown accounts, and the reset form validates the link', async ({ page }) => {
+    const requests: string[] = [];
+    page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.method()); });
     await page.goto('/login'); await page.getByRole('link', { name: 'Forgot password?' }).click();
     await page.getByLabel('UserID or verified Gmail').fill('AG-999999999'); await page.getByRole('button', { name: 'Send reset link' }).click();
-    await expect(page.getByText('If this account can be recovered by e-mail, a reset link has been sent.')).toBeVisible();
+    await expect(page.getByRole('status')).toHaveText('Recovery request simulated. No email was sent.');
+    await page.goto('/recovery');
+    await page.getByLabel('UserID or verified Gmail').fill('PHI-0001'); await page.getByRole('button', { name: 'Send reset link' }).click();
+    await expect(page.getByRole('status')).toHaveText('Recovery request simulated. No email was sent.');
     await page.goto('/reset-password'); await expect(page.getByText('This page needs the reset link from your e-mail.')).toBeVisible();
     await page.goto('/reset-password#uid=PHI-0001&token=wrong'); await expect(page).not.toHaveURL(/token=/);
     await page.getByLabel('New password', { exact: true }).fill('A-long-new-passphrase-1'); await page.getByLabel('Confirm new password').fill('A-long-new-passphrase-1');
     await page.getByRole('button', { name: 'Reset password' }).click(); await expect(page.getByText('This link is invalid or has expired.')).toBeVisible();
+    await page.goto('/login');
     await page.goto('/reset-password#uid=PHI-0001&token=mock-token');
     await page.getByLabel('New password', { exact: true }).fill('A-long-new-passphrase-1'); await page.getByLabel('Confirm new password').fill('A-long-new-passphrase-1');
     await page.getByRole('button', { name: 'Reset password' }).click(); await expect(page.getByText('Password reset. Every earlier session was signed out.')).toBeVisible();
+    expect(requests).toEqual([]);
   });
   test('activation, email verification and session-ended screens render', async ({ page }) => {
     await page.goto('/activate'); await expect(page.getByRole('heading', { name: 'Activate your account' })).toBeVisible(); await expect(page.locator('.badge.mock').first()).toContainText('MOCK');

@@ -13,7 +13,8 @@ export function linkParams() {
   const route = inject(ActivatedRoute), router = inject(Router), location = inject(Location);
   const link = signal<{ uid: string; token: string } | null>(null);
   route.fragment.pipe(takeUntilDestroyed()).subscribe(f => {
-    const p = new URLSearchParams(f ?? '');
+    // Angular has already URI-decoded the fragment. Preserve literal plus signs in Identity's Base64 token.
+    const p = new URLSearchParams((f ?? '').replace(/\+/g, '%2B'));
     const uid = p.get('uid') ?? '', token = p.get('token') ?? '';
     if (!uid || !token) return;
     link.set({ uid, token });
