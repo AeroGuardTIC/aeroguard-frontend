@@ -43,6 +43,8 @@ describe('R4 Review page', () => {
     const api: Partial<DataApi> = {
       isMock: false,
       reviewFrames: () => of(frames()), noBoxSources: () => of(noBox),
+      // R4c: the current frame is a boxed target, so M opens the missed-risk form.
+      missedRisks: () => of(frames().map(fr => ({ attemptId: 'att-' + fr.id, mediaId: fr.id, frameId: null, mediaName: fr.name, timestampMs: null, imageWidth: null, imageHeight: null, records: [] }))),
       jobs: () => of([{ missionCode: 'M-1' } as never]), flights: () => of([{ code: 'F1' } as never]),
       reportReadiness: () => {
         const req = frames().flatMap(f => f.detections).filter(d => d.required).length;
@@ -144,6 +146,19 @@ describe('R4 Review page', () => {
     expect(c.selDet()).toBe(0);
     c.pick(c.cur()!.id, 1, 'CORRECT');
     key(c, 'Enter', note, true); expect(saved).toEqual([]); // Ctrl+Enter in the no-box note never saves a detection review
+  });
+
+  it('R4c: M opens the missed-risk form for the current frame; keys typed in that form never act on the detection review', () => {
+    frames = group4;
+    const { f, c, el } = open();
+    expect(el.textContent).toContain('Human-marked missed risks (not AI)');
+    key(c, 'm'); f.detectChanges();
+    expect(el.querySelector('form[aria-label="Mark missed risk"]')).toBeTruthy();
+    const form = el.querySelector('app-missed-risk')!; const note = form.querySelector('textarea')!;
+    key(c, '1', note); expect(c.decision(c.cur()!, 1)).toBeUndefined();
+    c.pick(c.cur()!.id, 1, 'CORRECT');
+    key(c, 'Enter', note, true); expect(saved).toEqual([]); // Ctrl+Enter in the missed-risk note never saves the detection review
+    c.kb.set(false); f.detectChanges();
   });
 
   it('all required reviewed: says so and offers Continue to report readiness for the mission', () => {

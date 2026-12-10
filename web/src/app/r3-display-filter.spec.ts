@@ -64,6 +64,7 @@ describe('R3 Review page: hidden-but-required items', () => {
       isMock: false,
       reviewFrames: (c: string) => log('reviewFrames:' + c, of(frames())),
       noBoxSources: (c: string) => log('noBoxSources:' + c, of([])),
+      missedRisks: () => of([]),
       jobs: (c: string) => log('jobs:' + c, of([{ missionCode: 'M-1' } as never])),
       flights: () => log('flights', of([{ code: 'F1' } as never])),
       reportReadiness: () => log('readiness', readiness()),

@@ -139,6 +139,14 @@ export type SourceReviewVersionDto = Omit<ReviewVersionDto, 'verdict'> & { verdi
 /** One no-box image/frame (its current AI run); myCurrentVersion is the expectedVersion for the caller's next save. */
 export interface SourceReviewsDto { attemptId: string; mediaId: string; frameId: string | null; mediaName: string; timestampMs: number | null; provenance: string | null;
   myCurrentVersion: number; versions: SourceReviewVersionDto[]; effective: SourceVerdict | null }
+/** R4c (D12): a human-marked missed risk on an image/frame that HAS AI boxes. Optional, disclosure only, append-only versions. */
+export interface MissedRiskBox { xMin: number; yMin: number; xMax: number; yMax: number }
+export interface MissedRiskVersionDto { versionNo: number; riskClass: string | null; comment: string; box: MissedRiskBox | null; isWithdrawn: boolean; createdAtUtc: string }
+export interface MissedRiskRecordDto { recordKey: string; reviewerPublicUid: string; isMine: boolean; current: MissedRiskVersionDto; versions: MissedRiskVersionDto[] }
+export interface MissedRiskSourceDto { attemptId: string; mediaId: string; frameId: string | null; mediaName: string; timestampMs: number | null;
+  imageWidth: number | null; imageHeight: number | null; records: MissedRiskRecordDto[];
+  /** Active records on superseded runs of this image/frame: not carried over by a re-run, offered for re-confirmation (I-7.6). */
+  earlierRuns?: MissedRiskRecordDto[] }
 export interface BatchSourceReviewDto { batchId: string; count: number; sources: SourceReviewsDto[] }
 export interface DisputeSummaryDto { id: string; state: 'Open' | 'Resolved'; effectiveVerdict: Verdict | null; openedAtUtc: string; updatedAtUtc: string; version: string; effectiveCorrectedClassName?: string | null }
 /** All review evidence for one detection; myCurrentVersion is the expectedVersion for the caller's next save. */

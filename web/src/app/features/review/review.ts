@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,6 +16,7 @@ import { Hero, Icon, Kpi, MockNote, Panel } from '../shared/ui';
 import { boxStyle } from './analysis';
 import { classChoices } from '../../core/classes';
 import { NoBoxReview } from './no-box';
+import { MissedRisk } from './missed-risk';
 
 export const DECISIONS: { v: Decision; label: string }[] = [
   { v: 'CORRECT', label: 'Correct detection' }, { v: 'FALSE_POSITIVE', label: 'False positive' },
@@ -44,7 +45,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
  */
 @Component({
   selector: 'app-review',
-  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink, Tip, NoBoxReview, DisplayFilterBar, Time],
+  imports: [Hero, Kpi, Panel, StateView, MockNote, Icon, FrameImg, RouterLink, Tip, NoBoxReview, MissedRisk, DisplayFilterBar, Time],
   host: { '(document:keydown)': 'shortcut($event)' },
   template: `
     <ag-hero [subject]="'Flight ' + code" eyebrow="Human verification · Flight-scoped" title="Review candidate evidence" sub="Compare the source frame with the AI annotation, then record a reviewer decision for every detection." [tag]="'Flight ' + code" />
@@ -63,7 +64,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
           @if (linkMsg()) { <p class="note-box warn" role="status">{{ linkMsg() }}</p> }
           <details class="kb"><summary>Keyboard shortcuts <span class="pill" [class.mute]="!kb()">{{ kb() ? 'On' : 'Off' }}</span></summary>
             <label class="kb-sw"><input type="checkbox" role="switch" [checked]="kb()" (change)="kb.set($any($event.target).checked)" /> Enable keyboard shortcuts</label>
-            <ul class="kb-list"><li><span><kbd>1</kbd>–<kbd>4</kbd></span> Correct / False positive / Wrong class / Unsure for the selected finding</li><li><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span> Save review</li><li><span><kbd>N</kbd> / <kbd>P</kbd></span> Next / previous required item</li><li><span><kbd>←</kbd> / <kbd>→</kbd></span> Previous / next frame (in the viewer)</li></ul>
+            <ul class="kb-list"><li><span><kbd>1</kbd>–<kbd>4</kbd></span> Correct / False positive / Wrong class / Unsure for the selected finding</li><li><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span> Save review</li><li><span><kbd>N</kbd> / <kbd>P</kbd></span> Next / previous required item</li><li><span><kbd>M</kbd></span> Mark a missed risk on this frame (optional)</li><li><span><kbd>←</kbd> / <kbd>→</kbd></span> Previous / next frame (in the viewer)</li></ul>
             <small>Shortcuts do not act while you type in a field or work in the no-box section.</small></details>
         </section>
         <div class="kpis">
@@ -142,6 +143,7 @@ export function canSubmit(f: ReviewFrame, decisions: Record<number, Decision>, n
               <small>{{ (notes()[fr.id] ?? '').length }} / {{ max }}</small>
               @if (msg()) { <p [class]="ok() ? 'pill' : 'err'" role="status">{{ msg() }}</p> }
               <p class="acts"><button class="btn outline" type="button" (click)="go(1)" [disabled]="idx() === frames().length - 1">Skip</button><button class="btn" type="button" [disabled]="!ready() || saving()" (click)="submit(fr)"><ag-icon name="check" /> {{ saving() ? 'Saving…' : 'Save review' }}</button></p>
+              <app-missed-risk [frameId]="fr.id" />
             </ag-panel>
           </div>
         }
@@ -242,7 +244,8 @@ export class Review {
   shortcut(e: KeyboardEvent) {
     const fr = this.cur(); const t = e.target as HTMLElement;
     // Never act on the detection review from the no-box section: that is a different, append-only record.
-    if (!this.kb() || !fr || t.closest?.('app-no-box-review')) return;
+    // ...nor from the missed-risk form (R4c): its own record, its own Save.
+    if (!this.kb() || !fr || t.closest?.('app-no-box-review') || t.closest?.('app-missed-risk')) return;
     if (e.key === 'Enter' && e.ctrlKey) { if (this.ready() && !this.saving()) { this.submit(fr); e.preventDefault(); } return; }
     // Digits and N/P never act from a form control (a focused radio of another finding must not move this one's verdict).
     if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
@@ -250,6 +253,7 @@ export class Review {
     if (k >= 1 && k <= DECISIONS.length && this.sel()) { this.pick(fr.id, this.sel(), DECISIONS[k - 1].v); e.preventDefault(); }
     else if (e.key === 'n' || e.key === 'N') { this.stepRequired(1); e.preventDefault(); }
     else if (e.key === 'p' || e.key === 'P') { this.stepRequired(-1); e.preventDefault(); }
+    else if ((e.key === 'm' || e.key === 'M') && this.missed()?.open()) e.preventDefault();
   }
 
   /**
@@ -286,6 +290,7 @@ export class Review {
     this.openDet(next.i, next.id);
   }
   frames = computed(() => this.f.data() ?? []);
+  missed = viewChild(MissedRisk);
   idx = signal(0); view = signal<'annotated' | 'original' | 'compare'>('annotated'); filter = signal<'' | FrameStatus>(''); selDet = signal(0);
   /** Unsaved local choices only; saved verdicts come from the server (d.myVerdict). */
   dec = signal<Record<string, Record<number, Decision>>>({}); notes = signal<Record<string, string>>({});
