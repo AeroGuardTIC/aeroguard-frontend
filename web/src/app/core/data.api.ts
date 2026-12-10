@@ -74,6 +74,8 @@ export abstract class DataApi {
   abstract generateReport(missionCode: string, kind: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
   abstract reportPdf(id: string): Observable<Blob>;
   abstract analytics(missionCode: string): Observable<AnalyticsDto>;
+  /** C06: separate analytics PDF (same readers as analytics). */
+  abstract analyticsPdf(missionCode: string): Observable<Blob>;
   abstract accountAudit(): Observable<AuditRow[]>;
   /** S09 human review (real endpoints). */
   abstract jobReviews(jobId: string): Observable<DetectionReviewsDto[]>;
@@ -201,6 +203,7 @@ export class HttpDataApi extends DataApi {
   reportReadiness(m: string) { return this.http.get<ReportReadiness>(`${this.b}/missions/${encodeURIComponent(m)}/reports/readiness`); }
   generateReport(m: string, kind: 'DRAFT' | 'FINAL') { return this.http.post<ReportRow>(`${this.b}/missions/${encodeURIComponent(m)}/reports`, { kind }); }
   reportPdf(id: string) { return this.http.get(`${this.b}/reports/${encodeURIComponent(id)}/pdf`, { responseType: 'blob' }); }
+  analyticsPdf(m: string) { return this.http.get(`${this.b}/missions/${encodeURIComponent(m)}/analytics/pdf`, { responseType: 'blob' }); }
   analytics(m: string) {
     return this.http.get<AnalyticsDto>(`${this.b}/missions/${encodeURIComponent(m)}/analytics`).pipe(map(a => ({ ...a,
       byClass: Object.entries(a.byClass).reduce<Record<string, number>>((o, [k, n]) => ((o[classLabel(k)] = (o[classLabel(k)] ?? 0) + n), o), {}) })));

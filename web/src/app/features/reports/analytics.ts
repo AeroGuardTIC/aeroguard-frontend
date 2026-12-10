@@ -41,6 +41,8 @@ export const pct = (v: number, max: number) => (max ? Math.round((v / max) * 100
                 <small>Images/frames analysed {{ d.sourcesAnalysed }} · failed {{ d.sourcesFailed }} (a failure is not "no finding").</small></ag-panel>
             </div>
           }
+          <p class="actions"><button type="button" class="btn outline" (click)="pdf()" [disabled]="pdfBusy()">{{ pdfBusy() ? 'Preparing PDF…' : 'Download analytics PDF' }}</button>
+            @if (pdfMsg()) { <span class="note-box warn" role="alert">{{ pdfMsg() }}</span> }</p>
           <ag-panel title="Evidence interpretation"><div class="list-rows"><div><span><b>Potential risk, not confirmed</b><small>An AI finding marks a possible breeding-risk environment for human checking.</small></span></div><div><span><b>Human review ≠ model score</b><small>Only versioned PHI/SPHI verdicts count as reviewed.</small></span></div><div><span><b>GPS is camera position</b><small>Do not derive ground-object coordinates from boxes.</small></span></div></div></ag-panel>
         }
       </app-state>
@@ -49,12 +51,21 @@ export const pct = (v: number, max: number) => (max ? Math.round((v / max) * 100
 })
 export class Analytics {
   api = inject(DataApi); m = loader(() => this.api.missions()); pct = pct;
-  mission = signal(''); d = signal<AnalyticsDto | null>(null); busy = signal(false); err = signal('');
+  mission = signal(''); d = signal<AnalyticsDto | null>(null); busy = signal(false); err = signal(''); pdfBusy = signal(false); pdfMsg = signal('');
   private first = effect(() => { const x = this.m.data()?.items?.[0]; if (x && !this.mission()) untracked(() => this.choose(x.code)); });
   keys = (o: Record<string, number>) => Object.keys(o); max = (o: Record<string, number>) => Math.max(0, ...Object.values(o));
   choose(code: string) {
-    this.mission.set(code); this.d.set(null); if (!code) return;
+    this.mission.set(code); this.d.set(null); this.pdfMsg.set(''); if (!code) return;
     this.busy.set(true); this.err.set('');
     this.api.analytics(code).subscribe({ next: d => { this.d.set(d); this.busy.set(false); }, error: e => { this.err.set(problemText(e)); this.busy.set(false); } });
+  }
+  /** C06: on-demand analytics PDF; the server audits it with the source snapshot hash. */
+  pdf() {
+    const code = this.mission(); if (!code) return;
+    this.pdfBusy.set(true); this.pdfMsg.set('');
+    this.api.analyticsPdf(code).subscribe({
+      next: b => { this.pdfBusy.set(false); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `AeroGuard-${code}-analytics.pdf`; a.click(); URL.revokeObjectURL(a.href); },
+      error: e => { this.pdfBusy.set(false); this.pdfMsg.set(problemText(e)); },
+    });
   }
 }
