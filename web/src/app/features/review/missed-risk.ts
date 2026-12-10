@@ -29,6 +29,10 @@ export const classText = (c: string | null) => c === null ? 'Class not specified
       <section class="mr" aria-labelledby="mr-h">
         <h3 id="mr-h">Human-marked missed risks (not AI) <span class="pill mute">{{ active(t) }}</span></h3>
         <p class="hint">Optional. If you see a potential risk the AI did not box on this image/frame, record what and where. It is listed in the report as human-marked and does not block FINAL.</p>
+        @for (r of pending(t); track r.recordKey) {
+          <p class="note-box warn" role="note"><span>A missed-risk record exists on an earlier run — re-confirm on this run: <b>{{ r.isMine ? 'You' : r.reviewerPublicUid }}</b> · {{ classText(r.current.riskClass) }} · {{ r.current.comment }}</span>
+            <button class="btn outline sm" type="button" (click)="copy(t, r)" [disabled]="busy()">Copy to this run</button></p>
+        }
         @for (r of t.records; track r.recordKey) {
           <article class="rec" [class.gone]="r.current.isWithdrawn">
             <p><b>{{ r.isMine ? 'You' : r.reviewerPublicUid }}</b> · {{ classText(r.current.riskClass) }} · v{{ r.current.versionNo }}
@@ -80,6 +84,17 @@ export class MissedRisk {
   busy = signal(false); msg = signal(''); ok = signal(true);
 
   active = (t: MissedRiskSourceDto) => t.records.filter(r => !r.current.isWithdrawn).length;
+  /** Earlier-run records not yet re-confirmed on this run (same class and text as an active record here counts as re-confirmed). */
+  pending = (t: MissedRiskSourceDto) => (t.earlierRuns ?? []).filter(e => !t.records.some(r => !r.current.isWithdrawn
+    && r.current.comment === e.current.comment && r.current.riskClass === e.current.riskClass));
+  /** One click: a NEW record by the caller on the current run, with the earlier record's class and text. */
+  copy(t: MissedRiskSourceDto, e: MissedRiskRecordDto) {
+    this.busy.set(true);
+    this.api.createMissedRisk(t.attemptId, e.current.riskClass, e.current.comment).subscribe({
+      next: s => { this.merge(s); this.done('Re-confirmed on this run as your record.'); },
+      error: x => this.fail(x),
+    });
+  }
   /** The M shortcut and the button: opens an empty form when this frame is a target. Returns whether it opened. */
   open(): boolean {
     if (!this.target()) return false;

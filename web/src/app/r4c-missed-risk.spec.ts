@@ -74,6 +74,16 @@ describe('MissedRisk', () => {
     expect(el.querySelector('.rec')!.textContent).toContain('You · Tire · v1');
   });
 
+  it('offers a record of an earlier run for one-click re-confirmation on this run (I-7.6)', () => {
+    list = [{ ...target(), earlierRuns: [rec('old', false, [v(1, 'water in a drain', { riskClass: 'Drain-Inlet' })])] }];
+    const f = make(); const el: HTMLElement = f.nativeElement;
+    expect(el.textContent).toContain('A missed-risk record exists on an earlier run');
+    ([...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Copy to this run') as HTMLButtonElement).click(); f.detectChanges();
+    expect(calls).toEqual([['create', 'att-1', 'Drain-Inlet', 'water in a drain']]);
+    expect(el.textContent).not.toContain('A missed-risk record exists on an earlier run');
+    expect(el.textContent).toContain('Re-confirmed on this run');
+  });
+
   it('lets only the author edit or withdraw, appending a version each time', () => {
     list = [target([rec('k1', true, [v(1, 'standing water')])]), ];
     const f = make(); const el: HTMLElement = f.nativeElement; const c = f.componentInstance;
