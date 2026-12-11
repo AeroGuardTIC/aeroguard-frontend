@@ -17,6 +17,8 @@ export class AuthService {
   readonly isAuthenticated = computed(() => this.session() !== null);
   /** Signed in with a temporary password: every screen is replaced by the password-change dialog. */
   readonly mustChangePassword = computed(() => this.user()?.mustChangePassword === true);
+  /** I-F4: the backend refused a call with EMAIL_VERIFICATION_REQUIRED; the profile page explains what to do. */
+  readonly emailVerificationRequired = signal(false);
 
   login(identifier: string, password: string) {
     return new Promise<void>((ok, fail) => this.api.login(identifier, password).subscribe({ next: s => { this.session.set(s); ok(); }, error: fail }));

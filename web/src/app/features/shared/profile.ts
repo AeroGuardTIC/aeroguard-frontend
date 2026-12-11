@@ -17,6 +17,9 @@ import { Hero, Icon, Panel } from './ui';
     <ag-hero eyebrow="Account · Privacy & access" title="My Profile & Security" sub="Your permanent UserID stays the same across any authorized role change." [tag]="role() + ' profile'" />
     <div class="two">
       <ag-panel title="Personal information" tag="Identity from authorized session">
+        @if (auth.emailVerificationRequired() && !auth.user()?.emailVerified) {
+          <p class="err" role="alert">Verify your Gmail address to continue. Until it is verified, only this page, sign-out and the verification link work.</p>
+        }
         @if (auth.role(); as r) { <ag-role-identity class="band" [role]="r" size="lg" [name]="auth.user()?.displayName ?? ''" [label]="label()" /> }
         <!-- Each fact once: the role is in the band above; UserID and status here. -->
         <dl class="facts">
