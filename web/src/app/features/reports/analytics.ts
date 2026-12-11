@@ -1,7 +1,7 @@
 import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { DataApi } from '../../core/data.api';
 import { loader, problemText } from '../../core/load';
-import { AnalyticsDto, AnalyticsReportRow } from '../../core/models';
+import { AnalyticsDto, AnalyticsReportRow, canManageMission } from '../../core/models';
 import { StateView } from '../shared/state';
 import { Hero, Kpi, MockNote, Panel } from '../shared/ui';
 
@@ -41,7 +41,7 @@ export const pct = (v: number, max: number) => (max ? Math.round((v / max) * 100
                 <small>Images/frames analysed {{ d.sourcesAnalysed }} · failed {{ d.sourcesFailed }} (a failure is not "no finding").</small></ag-panel>
             </div>
           }
-          <ag-panel title="Analytics PDF versions" tag="Stored, immutable">
+          @if (manage()) {
             <p class="actions"><button type="button" class="btn outline" (click)="generate()" [disabled]="pdfBusy()">{{ pdfBusy() ? 'Preparing PDF…' : 'Save new analytics PDF version' }}</button>
               @if (pdfMsg()) { <span class="note-box" [class.warn]="!pdfOk()" [class.info]="pdfOk()" role="status">{{ pdfMsg() }}</span> }</p>
             @if (versions().length) {
@@ -49,8 +49,9 @@ export const pct = (v: number, max: number) => (max ? Math.round((v / max) * 100
                 <thead><tr><th>Version</th><th>Created (UTC)</th><th>By</th><th>Source snapshot SHA-256</th><th></th></tr></thead>
                 <tbody>@for (v of versions(); track v.versionNo) { <tr><td>{{ v.code }}@if (v.containsMock) { <small> · MOCK</small> }</td><td>{{ v.createdAtUtc.slice(0, 16).replace('T', ' ') }}</td><td>{{ v.createdByUid }}</td><td><code>{{ v.snapshotSha256.slice(0, 12) }}…</code></td>
                   <td><button type="button" class="btn outline sm" (click)="download(v)">Download</button></td></tr> }</tbody></table></div>
-            } @else { <p><small>No stored version yet. The mission owner or the unit's SPHI can save one.</small></p> }
+            } @else { <p><small>No stored version yet.</small></p> }
           </ag-panel>
+          } @else { <p class="note-box info">Analytics PDFs are available to the mission owner and the unit's SPHI only.</p> }
           <ag-panel title="Evidence interpretation"><div class="list-rows"><div><span><b>Potential risk, not confirmed</b><small>An AI finding marks a possible breeding-risk environment for human checking.</small></span></div><div><span><b>Human review ≠ model score</b><small>Only versioned PHI/SPHI verdicts count as reviewed.</small></span></div><div><span><b>GPS is camera position</b><small>Do not derive ground-object coordinates from boxes.</small></span></div></div></ag-panel>
         }
       </app-state>
@@ -61,14 +62,16 @@ export class Analytics {
   api = inject(DataApi); m = loader(() => this.api.missions()); pct = pct;
   mission = signal(''); d = signal<AnalyticsDto | null>(null); busy = signal(false); err = signal(''); pdfBusy = signal(false); pdfMsg = signal(''); pdfOk = signal(false); versions = signal<AnalyticsReportRow[]>([]);
   private first = effect(() => { const x = this.m.data()?.items?.[0]; if (x && !this.mission()) untracked(() => this.choose(x.code)); });
+  /** AG-TL-C06-M17-20261211-01: only Owner/SPHI generate, list or download the protected analytics PDF. */
+  manage = () => canManageMission(this.m.data()?.items?.find(x => x.code === this.mission()));
   keys = (o: Record<string, number>) => Object.keys(o); max = (o: Record<string, number>) => Math.max(0, ...Object.values(o));
   choose(code: string) {
     this.mission.set(code); this.d.set(null); this.pdfMsg.set(''); this.versions.set([]); if (!code) return;
-    this.loadVersions(code);
+    if (this.manage()) this.loadVersions(code);
     this.busy.set(true); this.err.set('');
     this.api.analytics(code).subscribe({ next: d => { this.d.set(d); this.busy.set(false); }, error: e => { this.err.set(problemText(e)); this.busy.set(false); } });
   }
-  /** C06: stored analytics PDF versions (Owner/SPHI save; every reader lists and downloads). */
+  /** C06: stored analytics PDF versions (Owner/SPHI only). */
   loadVersions(code: string) { this.api.analyticsReports(code).subscribe({ next: v => { if (this.mission() === code) this.versions.set(v); }, error: () => this.versions.set([]) }); }
   generate() {
     const code = this.mission(); if (!code) return;
