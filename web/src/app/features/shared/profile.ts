@@ -62,6 +62,17 @@ import { Hero, Icon, Panel } from './ui';
               }
             }
           </div>
+        } @else {
+          <!-- I-F4: an account without any address adds one here (current password re-proof); it stays unverified until its link. -->
+          <div class="verify"><span>Gmail <span class="pill">Not set</span></span>
+            <form [formGroup]="ef" (ngSubmit)="correctEmail()" novalidate>
+              <div class="fld"><label for="ecur">Current password</label><input id="ecur" type="password" formControlName="cur" autocomplete="current-password" /></div>
+              <div class="fld"><label for="egm">Gmail address</label><input id="egm" type="email" formControlName="gmail" autocomplete="email" placeholder="name@gmail.com" /></div>
+              @if (eErr()) { <p class="err" role="alert">{{ eErr() }}</p> }
+              <div><button class="btn outline" type="submit" [disabled]="eBusy()">{{ eBusy() ? 'Saving…' : 'Save address' }}</button></div>
+            </form>
+            @if (eInfo()) { <p class="note-box" role="status">{{ eInfo() }}</p> }
+          </div>
         }
         <p class="note-box"><ag-icon name="info" /><span>Name changes are not available in this build.</span></p>
       </ag-panel>

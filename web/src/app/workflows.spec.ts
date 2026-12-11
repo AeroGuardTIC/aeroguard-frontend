@@ -385,7 +385,10 @@ describe('auth interceptor', () => {
     http.get('/api/v1/missions').subscribe({ error: () => undefined });
     ctl.expectOne('/api/v1/missions').flush({ code: 'EMAIL_VERIFICATION_REQUIRED' }, { status: 403, statusText: 'Forbidden' });
     expect(go).toHaveBeenCalledWith('/profile'); expect(auth.emailVerificationRequired()).toBe(true);
-    ctl.expectNone('/api/v1/auth/refresh'); ctl.verify();
+    ctl.expectNone('/api/v1/auth/refresh');
+    http.get('/api/v1/missions').subscribe(); ctl.expectOne('/api/v1/missions').flush([]);
+    expect(auth.emailVerificationRequired()).toBe(false); // verified meanwhile: notice cleared
+    ctl.verify();
   });
   it('sends the bearer token to the verified-address change request but not to its link redemption', async () => {
     const { http, ctl, auth } = setup(true); await auth.restore();

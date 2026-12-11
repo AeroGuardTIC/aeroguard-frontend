@@ -39,4 +39,14 @@ describe('Profile e-mail correction (F-plan #8)', () => {
     expect(el.querySelector('[role=alert]')!.textContent).toContain('Verify your Gmail address to continue');
     expect(el.querySelector('#egm')).not.toBeNull();
   });
+  it('I-F4: an account with no address can add one (stays unverified)', async () => {
+    const { el, f, correctEmail } = render({ ...phi, email: null }, true);
+    expect(el.textContent).toContain('Not set');
+    const cur = el.querySelector<HTMLInputElement>('#ecur')!, gm = el.querySelector<HTMLInputElement>('#egm')!;
+    cur.value = 'Current-pass-123'; cur.dispatchEvent(new Event('input'));
+    gm.value = 'first.name@gmail.com'; gm.dispatchEvent(new Event('input'));
+    el.querySelector<HTMLFormElement>('.verify form')!.dispatchEvent(new Event('submit'));
+    await f.whenStable(); f.detectChanges();
+    expect(correctEmail).toHaveBeenCalledWith('Current-pass-123', 'first.name@gmail.com');
+  });
 });
