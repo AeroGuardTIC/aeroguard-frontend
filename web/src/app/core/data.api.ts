@@ -59,6 +59,8 @@ export abstract class DataApi {
   abstract transferPhi(uid: string, unitCode: string, reason: string): Observable<AccountRow>;
   /** Assisted recovery: the officer records how identity was verified (PHONE | IN_PERSON) and the request reference. */
   abstract resetAccount(uid: string, verificationMethod: string, reference: string): Observable<CreatedAccountDto>;
+  /** F-plan #8 (M16): officer corrects an UNVERIFIED address after an identity check; it stays unverified. */
+  abstract correctAccountEmail(uid: string, email: string, verificationMethod: string, reference: string): Observable<AccountRow>;
   abstract shares(missionCode: string): Observable<ShareRow[]>;
   abstract grantShare(missionCode: string, uid: string, grant: 'EDITOR' | 'VIEWER'): Observable<ShareRow>;
   abstract revokeShare(missionCode: string, uid: string): Observable<void>;
@@ -172,6 +174,9 @@ export class HttpDataApi extends DataApi {
   transferPhi(uid: string, unitCode: string, reason: string) { return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/transfer`, { unitCode, reason: reason.trim() }).pipe(map(toAccountRow)); }
   setAccountStatus(uid: string, status: AccountStatus, reason: string) { return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/status`, { status, reason }).pipe(map(toAccountRow)); }
   resetAccount(uid: string, verificationMethod: string, reference: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/reset`, { verificationMethod, reference: reference.trim() }); }
+  correctAccountEmail(uid: string, email: string, verificationMethod: string, reference: string) {
+    return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/email`, { email: email.trim(), verificationMethod, reference: reference.trim() }).pipe(map(toAccountRow));
+  }
   shares(m: string) { return this.http.get<ShareRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/shares`); }
   grantShare(m: string, uid: string, grant: 'EDITOR' | 'VIEWER') { return this.http.post<ShareRow>(`${this.b}/missions/${encodeURIComponent(m)}/shares`, { uid, grant }); }
   revokeShare(m: string, uid: string) { return this.http.delete<void>(`${this.b}/missions/${encodeURIComponent(m)}/shares/${encodeURIComponent(uid)}`); }
@@ -209,9 +214,15 @@ export class HttpDataApi extends DataApi {
       byClass: Object.entries(a.byClass).reduce<Record<string, number>>((o, [k, n]) => ((o[classLabel(k)] = (o[classLabel(k)] ?? 0) + n), o), {}) })));
   }
   accountAudit() {
-    return this.http.get<{ occurredAtUtc: string; actorUid: string | null; targetUid: string | null; eventType: string; detail: string | null }[]>(`${this.b}/account-audit`)
+    return this.http.get<{ occurredAtUtc: string; actorUid: string | null; targetUid: string | null; eventType: string; detail: string | null;
+        actorKind?: string | null; initiatedByUid?: string | null; processName?: string | null; maintainerRef?: string | null; approvalRef?: string | null;
+        changes?: { field: string; oldValue: string | null; newValue: string | null; valuePolicy: string }[] | null }[]>(`${this.b}/account-audit`)
       // F10 A2: a null actor means no in-app actor was recorded (self-service sign-in/out, offline recovery); never "system".
-      .pipe(map(l => l.map(e => ({ time: slStamp(e.occurredAtUtc) ?? '', utc: asUtc(e.occurredAtUtc), actor: e.actorUid ?? 'not recorded', target: e.targetUid ?? '—', action: e.eventType, status: 'RECORDED', detail: e.detail ?? '' }))));
+      // M16: newer rows also say who acted (USER self-service / officer, ANONYMOUS link or sign-in, MAINTAINER console, SYSTEM).
+      .pipe(map(l => l.map(e => ({ time: slStamp(e.occurredAtUtc) ?? '', utc: asUtc(e.occurredAtUtc),
+        actor: e.actorUid ?? e.initiatedByUid ?? (e.actorKind === 'MAINTAINER' ? `maintainer: ${e.maintainerRef ?? 'not recorded'}` : 'not recorded'),
+        target: e.targetUid ?? '—', action: e.eventType, status: 'RECORDED', detail: e.detail ?? '', actorKind: e.actorKind ?? undefined,
+        changes: e.changes?.length ? e.changes.map(c => `${c.field}: ${c.oldValue ?? '—'} → ${c.newValue ?? '—'}`) : undefined }))));
   }
   jobReviews(id: string) { return this.http.get<DetectionReviewsDto[]>(`${this.b}/ai-jobs/${id}/reviews`); }
   noBoxSources(flight: string): Observable<SourceReviewsDto[]> {

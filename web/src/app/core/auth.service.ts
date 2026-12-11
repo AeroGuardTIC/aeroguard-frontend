@@ -38,6 +38,11 @@ export class AuthService {
     const user = await firstValueFrom(this.api.correctEmail(current, email));
     this.session.update(s => s && { ...s, user });
   }
+  async requestEmailChange(current: string, email: string) {
+    const user = await firstValueFrom(this.api.requestEmailChange(current, email));
+    this.session.update(s => s && { ...s, user });
+  }
+  confirmEmailChange(uid: string, token: string) { return firstValueFrom(this.api.confirmEmailChange(uid, token), { defaultValue: undefined }); }
   sendEmailVerification() { return firstValueFrom(this.api.sendEmailVerification(), { defaultValue: undefined }); }
   confirmEmail(uid: string, token: string) { return firstValueFrom(this.api.confirmEmail(uid, token), { defaultValue: undefined }); }
   /** Single-flight refresh from the HttpOnly cookie (concurrent callers share one request). */
