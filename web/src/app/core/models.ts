@@ -123,6 +123,8 @@ export type NotificationCategory = 'ACCOUNT' | 'SECURITY' | 'SUPERVISION' | 'MIS
 export interface NotificationRow { id: string; text: string; read: boolean; link: string; category: NotificationCategory; audience: Role[]; recipients?: string[]; missionCode?: string }
 /** D66 one-mission analytics from the current run per image/frame (server). */
 export interface AnalyticsDto { missionCode: string; findings: number; reviewed: number; pending: number; disputed: number; mockFindings: number; realFindings: number; sourcesAnalysed: number; sourcesFailed: number; byClass: Record<string, number>; byFlight: Record<string, number> }
+/** C06: one stored analytics PDF version (hashes are lower-case hex). */
+export interface AnalyticsReportRow { code: string; versionNo: number; createdAtUtc: string; createdByUid: string; templateId: string; snapshotSha256: string; pdfSha256: string; sizeBytes: number; containsMock: boolean }
 /** CR-AUDIT-01 redacted mission activity row. */
 export interface ActivityRow { occurredAtUtc: string; action: string; actorUid: string; flightCode: string | null; summary: string | null }
 export interface ShareCandidate { uid: string; name: string }

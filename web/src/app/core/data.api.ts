@@ -4,7 +4,7 @@ import { Observable, concat, forkJoin, map, of, switchMap, throwError, toArray }
 import { environment } from '../../environments/environment';
 import { buildReviewQueue, reviewChanges } from './review-queue';
 import { slStamp } from './format-time';
-import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel, OrgUnit, MissedRiskSourceDto } from './models';
+import { LocationInput, AccountSummaryDto, AnalysisJobDto, CreatedAccountDto, DashboardDto, DashboardFilter, DetectionDto, FlightDto, FrameDto, MediaDto, MissionDto, MissionInput, PagedResult, PlaybackUrlDto, AccountRow, AccountStatus, ShareRow, Decision, ReviewFrame, ReportRow, ReportReadiness, AuditRow, asUtc, ActivityRow, ShareCandidate, roleFromKey, NotificationRow, NotificationCategory, Role, AnalyticsDto, AnalyticsReportRow, DetectionReviewsDto, DisputeDto, Verdict, PlaceDto, SourceReviewsDto, SourceVerdict, BatchSourceReviewDto, classLabel, OrgUnit, MissedRiskSourceDto } from './models';
 
 /** D33: every API response that carries an AI class name is relabelled once here, so every screen shows the same label. */
 const labelled = <T extends { className: string }>(x: T): T => ({ ...x, className: classLabel(x.className) });
@@ -55,6 +55,8 @@ export abstract class DataApi {
   abstract markRead(id: string): Observable<void>;
   abstract accountDirectory(): Observable<AccountRow[]>;
   abstract setAccountStatus(uid: string, status: AccountStatus, reason: string): Observable<AccountRow>;
+  /** D22/D16/D24: the PHI's supervising SPHI moves it to another unit (sessions end; old-group access ends). */
+  abstract transferPhi(uid: string, unitCode: string, reason: string): Observable<AccountRow>;
   /** Assisted recovery: the officer records how identity was verified (PHONE | IN_PERSON) and the request reference. */
   abstract resetAccount(uid: string, verificationMethod: string, reference: string): Observable<CreatedAccountDto>;
   /** F-plan #8 (M16): officer corrects an UNVERIFIED address after an identity check; it stays unverified. */
@@ -76,6 +78,10 @@ export abstract class DataApi {
   abstract generateReport(missionCode: string, kind: 'DRAFT' | 'FINAL'): Observable<ReportRow>;
   abstract reportPdf(id: string): Observable<Blob>;
   abstract analytics(missionCode: string): Observable<AnalyticsDto>;
+  /** C06: separate analytics PDF (same readers as analytics). */
+  abstract analyticsReports(missionCode: string): Observable<AnalyticsReportRow[]>;
+  abstract generateAnalyticsReport(missionCode: string): Observable<AnalyticsReportRow>;
+  abstract analyticsReportPdf(missionCode: string, versionNo: number): Observable<Blob>;
   abstract accountAudit(): Observable<AuditRow[]>;
   /** S09 human review (real endpoints). */
   abstract jobReviews(jobId: string): Observable<DetectionReviewsDto[]>;
@@ -169,6 +175,7 @@ export class HttpDataApi extends DataApi {
   }
   markRead(id: string) { return this.http.post<void>(`${this.b}/notifications/${encodeURIComponent(id)}/read`, {}); }
   accountDirectory() { return this.http.get<AccountRowApi[]>(`${this.b}/accounts`).pipe(map(l => l.map(toAccountRow))); }
+  transferPhi(uid: string, unitCode: string, reason: string) { return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/transfer`, { unitCode, reason: reason.trim() }).pipe(map(toAccountRow)); }
   setAccountStatus(uid: string, status: AccountStatus, reason: string) { return this.http.post<AccountRowApi>(`${this.b}/accounts/${encodeURIComponent(uid)}/status`, { status, reason }).pipe(map(toAccountRow)); }
   resetAccount(uid: string, verificationMethod: string, reference: string) { return this.http.post<CreatedAccountDto>(`${this.b}/accounts/${encodeURIComponent(uid)}/reset`, { verificationMethod, reference: reference.trim() }); }
   correctAccountEmail(uid: string, email: string, verificationMethod: string, reference: string) {
@@ -206,6 +213,9 @@ export class HttpDataApi extends DataApi {
   reportReadiness(m: string) { return this.http.get<ReportReadiness>(`${this.b}/missions/${encodeURIComponent(m)}/reports/readiness`); }
   generateReport(m: string, kind: 'DRAFT' | 'FINAL') { return this.http.post<ReportRow>(`${this.b}/missions/${encodeURIComponent(m)}/reports`, { kind }); }
   reportPdf(id: string) { return this.http.get(`${this.b}/reports/${encodeURIComponent(id)}/pdf`, { responseType: 'blob' }); }
+  analyticsReports(m: string) { return this.http.get<AnalyticsReportRow[]>(`${this.b}/missions/${encodeURIComponent(m)}/analytics/reports`); }
+  generateAnalyticsReport(m: string) { return this.http.post<AnalyticsReportRow>(`${this.b}/missions/${encodeURIComponent(m)}/analytics/reports`, {}); }
+  analyticsReportPdf(m: string, v: number) { return this.http.get(`${this.b}/missions/${encodeURIComponent(m)}/analytics/reports/${v}/pdf`, { responseType: 'blob' }); }
   analytics(m: string) {
     return this.http.get<AnalyticsDto>(`${this.b}/missions/${encodeURIComponent(m)}/analytics`).pipe(map(a => ({ ...a,
       byClass: Object.entries(a.byClass).reduce<Record<string, number>>((o, [k, n]) => ((o[classLabel(k)] = (o[classLabel(k)] ?? 0) + n), o), {}) })));

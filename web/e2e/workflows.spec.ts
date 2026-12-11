@@ -148,12 +148,12 @@ test.describe('PHI operations', () => {
     await page.setInputFiles('#files', [
       { name: 'ok.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') },
       { name: 'bad.gif', mimeType: 'image/gif', buffer: Buffer.from('x') },
-      { name: 'huge.png', mimeType: 'image/png', buffer: Buffer.alloc(25_000_001) },
+      { name: 'huge.png', mimeType: 'image/png', buffer: Buffer.alloc(12 * 1024 * 1024 + 1) },
       { name: 'fail-me.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') },
       { name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') },
     ]);
     await expect(page.getByRole('alert').filter({ hasText: 'only JPEG, PNG, MP4 or MOV' })).toBeVisible();
-    await expect(page.getByRole('alert').filter({ hasText: 'exceeds' }).or(page.getByRole('alert').filter({ hasText: '25 MB' }))).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: '12 MiB' })).toBeVisible();
     await expect(page.locator('tbody tr')).toHaveCount(3);
     await page.getByRole('row', { name: /clip.mp4/ }).getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: /Upload 2 file/ }).click();
