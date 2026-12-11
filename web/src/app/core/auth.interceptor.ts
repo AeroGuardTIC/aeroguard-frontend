@@ -11,7 +11,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const api = req.url.startsWith('/api/');
   const isAuthCall = req.url.includes('/auth/');
   // Signed-in account actions need the bearer token without a refresh-and-retry on these POST requests.
-  const sessionAuthCall = ['/auth/change-password', '/auth/password', '/auth/email', '/auth/email/verification']
+  const sessionAuthCall = ['/auth/change-password', '/auth/password', '/auth/email', '/auth/email/verification', '/auth/email/change']
     .some(path => req.url.endsWith(path));
   const withToken = (t: string | null) => (t && api && (!isAuthCall || sessionAuthCall) ? req.clone({ setHeaders: { Authorization: `Bearer ${t}` } }) : req);
   return next(withToken(auth.token())).pipe(catchError(e => {
