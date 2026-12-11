@@ -17,6 +17,9 @@ import { Hero, Icon, Panel } from './ui';
     <ag-hero eyebrow="Account · Privacy & access" title="My Profile & Security" sub="Your permanent UserID stays the same across any authorized role change." [tag]="role() + ' profile'" />
     <div class="two">
       <ag-panel title="Personal information" tag="Identity from authorized session">
+        @if (auth.emailVerificationRequired() && !auth.user()?.emailVerified) {
+          <p class="err" role="alert">Verify your Gmail address to continue. Until it is verified, only this page, sign-out and the verification link work.</p>
+        }
         @if (auth.role(); as r) { <ag-role-identity class="band" [role]="r" size="lg" [name]="auth.user()?.displayName ?? ''" [label]="label()" /> }
         <!-- Each fact once: the role is in the band above; UserID and status here. -->
         <dl class="facts">
@@ -58,6 +61,17 @@ import { Hero, Icon, Panel } from './ui';
                 <small>Confirming the new address signs this account out everywhere.</small>
               }
             }
+          </div>
+        } @else {
+          <!-- I-F4: an account without any address adds one here (current password re-proof); it stays unverified until its link. -->
+          <div class="verify"><span>Gmail <span class="pill">Not set</span></span>
+            <form [formGroup]="ef" (ngSubmit)="correctEmail()" novalidate>
+              <div class="fld"><label for="ecur">Current password</label><input id="ecur" type="password" formControlName="cur" autocomplete="current-password" /></div>
+              <div class="fld"><label for="egm">Gmail address</label><input id="egm" type="email" formControlName="gmail" autocomplete="email" placeholder="name@gmail.com" /></div>
+              @if (eErr()) { <p class="err" role="alert">{{ eErr() }}</p> }
+              <div><button class="btn outline" type="submit" [disabled]="eBusy()">{{ eBusy() ? 'Saving…' : 'Save address' }}</button></div>
+            </form>
+            @if (eInfo()) { <p class="note-box" role="status">{{ eInfo() }}</p> }
           </div>
         }
         <p class="note-box"><ag-icon name="info" /><span>Name changes are not available in this build.</span></p>

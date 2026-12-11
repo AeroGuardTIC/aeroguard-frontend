@@ -5,10 +5,10 @@ import { User } from '../../core/models';
 import { Profile } from './profile';
 
 // F-plan #8: the correction form exists only while the address is unverified.
-function render(user: User) {
+function render(user: User, gated = false) {
   const correctEmail = vi.fn().mockResolvedValue(undefined);
   TestBed.configureTestingModule({ providers: [{ provide: AuthService, useValue: {
-    user: signal(user), role: signal(user.role), recoveryAvailable: () => Promise.resolve(false), correctEmail,
+    user: signal(user), role: signal(user.role), emailVerificationRequired: signal(gated), recoveryAvailable: () => Promise.resolve(false), correctEmail,
   } }] });
   const f = TestBed.createComponent(Profile); f.detectChanges();
   return { el: f.nativeElement as HTMLElement, f, correctEmail };
@@ -31,5 +31,22 @@ describe('Profile e-mail correction (F-plan #8)', () => {
     const { el } = render({ ...phi, emailVerified: true });
     expect(el.textContent).toContain('Verified');
     expect(el.querySelector('#egm')).toBeNull();
+  });
+  it('I-F4: after the backend gate refused a call, the profile says why and keeps the verify/correct actions', () => {
+    expect(render(phi).el.querySelector('[role=alert]')).toBeNull();
+    TestBed.resetTestingModule();
+    const { el } = render(phi, true);
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('Verify your Gmail address to continue');
+    expect(el.querySelector('#egm')).not.toBeNull();
+  });
+  it('I-F4: an account with no address can add one (stays unverified)', async () => {
+    const { el, f, correctEmail } = render({ ...phi, email: null }, true);
+    expect(el.textContent).toContain('Not set');
+    const cur = el.querySelector<HTMLInputElement>('#ecur')!, gm = el.querySelector<HTMLInputElement>('#egm')!;
+    cur.value = 'Current-pass-123'; cur.dispatchEvent(new Event('input'));
+    gm.value = 'first.name@gmail.com'; gm.dispatchEvent(new Event('input'));
+    el.querySelector<HTMLFormElement>('.verify form')!.dispatchEvent(new Event('submit'));
+    await f.whenStable(); f.detectChanges();
+    expect(correctEmail).toHaveBeenCalledWith('Current-pass-123', 'first.name@gmail.com');
   });
 });

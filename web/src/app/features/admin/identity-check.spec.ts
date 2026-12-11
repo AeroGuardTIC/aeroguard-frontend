@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { DataApi, HttpDataApi } from '../../core/data.api';
 import { identityOk } from './identity-check';
+import { resetRefusal } from './account-status';
 
 describe('assisted reset identity check (Decision 3, F-plan #3)', () => {
   it('needs a method and a 3–64 character safe reference (same rule as the backend)', () => {
@@ -20,5 +21,11 @@ describe('assisted reset identity check (Decision 3, F-plan #3)', () => {
     expect(req.request.body).toEqual({ verificationMethod: 'PHONE', reference: 'REQ-1' });
     req.flush({ publicUid: 'PHI-0002', roleKey: 'PHI', temporaryPassword: 'synthetic' });
     await done;
+  });
+  it('Decision 5: a generic 403 tells an unverified officer to verify their own Gmail first; others keep the server text', () => {
+    const forbidden = { status: 403, error: { code: 'FORBIDDEN' } };
+    expect(resetRefusal(forbidden, false)).toContain('Verify your own Gmail address');
+    expect(resetRefusal(forbidden, true)).not.toContain('Verify your own Gmail address');
+    expect(resetRefusal({ status: 409, error: { code: 'CONFLICT' } }, false)).not.toContain('Verify your own Gmail address');
   });
 });

@@ -107,5 +107,13 @@ export class AccountStatusPage {
       next: r => { this.local.set(r); this.fixMail.set(''); this.eMsg.set('Address corrected. It is not verified.'); this.eOk.set(true); },
       error: e => { this.eMsg.set(problemText(e)); this.eOk.set(false); } });
   }
-  reset() { this.askReset.set(false); this.api.resetAccount(this.uid, this.vMethod(), this.vRef()).subscribe({ next: c => this.made.set(c), error: e => { this.msg.set(problemText(e)); this.ok.set(false); } }); }
+  private me = inject(AuthService).user;
+  reset() { this.askReset.set(false); this.api.resetAccount(this.uid, this.vMethod(), this.vRef()).subscribe({ next: c => this.made.set(c), error: e => { this.msg.set(resetRefusal(e, this.me()?.emailVerified)); this.ok.set(false); } }); }
+}
+
+/** Decision 5: the server answers a generic 403; an officer whose own address is unverified is told what to do. */
+export function resetRefusal(e: any, ownEmailVerified: boolean | undefined): string {
+  return e?.status === 403 && ownEmailVerified === false
+    ? 'Verify your own Gmail address in Profile & Security before resetting another account\'s password.'
+    : problemText(e);
 }

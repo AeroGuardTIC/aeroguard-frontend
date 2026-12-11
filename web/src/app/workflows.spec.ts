@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { Recovery } from './features/auth/recovery';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -374,6 +375,20 @@ describe('auth interceptor', () => {
     ctl.expectNone('/api/v1/auth/change-password'); // no refresh-and-retry loop
     http.post('/api/v1/auth/login', {}).subscribe(); expect(ctl.expectOne('/api/v1/auth/login').request.headers.has('Authorization')).toBe(false);
     http.post('/api/v1/auth/password', {}).subscribe(); expect(ctl.expectOne('/api/v1/auth/password').request.headers.get('Authorization')).toBe('Bearer fresh');
+  });
+  it('I-F4: a 403 EMAIL_VERIFICATION_REQUIRED sends the account to its profile without a refresh; other 403s do not', async () => {
+    const { http, ctl, auth, router } = setup(true); await auth.restore();
+    const go = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    http.get('/api/v1/missions').subscribe({ error: () => undefined });
+    ctl.expectOne('/api/v1/missions').flush({ code: 'FORBIDDEN' }, { status: 403, statusText: 'Forbidden' });
+    expect(go).not.toHaveBeenCalled(); expect(auth.emailVerificationRequired()).toBe(false);
+    http.get('/api/v1/missions').subscribe({ error: () => undefined });
+    ctl.expectOne('/api/v1/missions').flush({ code: 'EMAIL_VERIFICATION_REQUIRED' }, { status: 403, statusText: 'Forbidden' });
+    expect(go).toHaveBeenCalledWith('/profile'); expect(auth.emailVerificationRequired()).toBe(true);
+    ctl.expectNone('/api/v1/auth/refresh');
+    http.get('/api/v1/missions').subscribe(); ctl.expectOne('/api/v1/missions').flush([]);
+    expect(auth.emailVerificationRequired()).toBe(false); // verified meanwhile: notice cleared
+    ctl.verify();
   });
   it('sends the bearer token to the verified-address change request but not to its link redemption', async () => {
     const { http, ctl, auth } = setup(true); await auth.restore();
