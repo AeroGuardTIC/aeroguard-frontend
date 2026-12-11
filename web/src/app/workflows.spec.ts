@@ -375,6 +375,14 @@ describe('auth interceptor', () => {
     http.post('/api/v1/auth/login', {}).subscribe(); expect(ctl.expectOne('/api/v1/auth/login').request.headers.has('Authorization')).toBe(false);
     http.post('/api/v1/auth/password', {}).subscribe(); expect(ctl.expectOne('/api/v1/auth/password').request.headers.get('Authorization')).toBe('Bearer fresh');
   });
+  it('sends the bearer token to the verified-address change request but not to its link redemption', async () => {
+    const { http, ctl, auth } = setup(true); await auth.restore();
+    http.post('/api/v1/auth/email/change', {}).subscribe();
+    const change = ctl.expectOne('/api/v1/auth/email/change'); expect(change.request.headers.get('Authorization')).toBe('Bearer fresh'); change.flush(null);
+    http.post('/api/v1/auth/email/change/confirm', {}).subscribe();
+    const confirm = ctl.expectOne('/api/v1/auth/email/change/confirm'); expect(confirm.request.headers.has('Authorization')).toBe(false); confirm.flush(null);
+    ctl.verify();
+  });
   it('authenticates profile email actions, keeps link redemption and recovery anonymous, and never retries verification', async () => {
     const { http, ctl, auth } = setup(true); await auth.restore();
     const verification = '/api/v1/auth/email/verification';
