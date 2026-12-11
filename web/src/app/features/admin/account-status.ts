@@ -47,6 +47,16 @@ export const REASONS = ['Role or office change', 'Security concern reported', 'A
             <app-identity-check [(method)]="vMethod" [(reference)]="vRef" />
             <p><button class="btn" type="button" (click)="askReset.set(true)" [disabled]="!identityOk(vMethod(), vRef())">Reset PHI password…</button></p>
             @if (made(); as c) { <app-temp-secret [uid]="c.publicUid" [secret]="c.temporaryPassword" [mock]="api.isMock" (closed)="made.set(null)" /> }<p class="note-box warn">Account management only. Permissions are evaluated by the API; this is not another PHI's operational record.</p></ag-panel> }
+          @if (!sa) {
+            <ag-panel title="Transfer PHI to another unit" tag="D22 · old-group approval">
+              <p class="note-box"><ag-icon name="info" /><span>Your transfer is the old group's approval. Missions, flights, reviews, reports and AI jobs stay with this unit; the PHI loses access to them at once and their sessions end.</span></p>
+              <label for="tu">New unit</label>
+              <select id="tu" (change)="toUnit.set($any($event.target).value)"><option value="">Select unit…</option>@for (u of units.data() ?? []; track u.code) { @if (u.code !== x.unit) { <option [value]="u.code">{{ u.code }} · {{ u.name }}</option> } }</select>
+              <label for="tr">Reason</label><input id="tr" [value]="tReason()" (input)="tReason.set($any($event.target).value)" maxlength="300" />
+              @if (tMsg()) { <p [class]="tOk() ? 'pill' : 'err'" role="status">{{ tMsg() }}</p> }
+              <p><button class="btn" type="button" [disabled]="!toUnit() || tReason().trim().length < 3" (click)="askTransfer.set(true)">Transfer PHI…</button></p>
+            </ag-panel>
+          }
           <ag-panel title="Correct unverified e-mail" tag="Identity check required">
             <p class="note-box"><ag-icon name="info" /><span>Only an address that is not verified yet can be corrected here. It stays unverified until the account holder opens their own verification link.</span></p>
             <label for="ofm">Correct Gmail address</label><input id="ofm" type="email" placeholder="name@gmail.com" [value]="fixMail()" (input)="fixMail.set($any($event.target).value)" />
@@ -63,6 +73,7 @@ export const REASONS = ['Role or office change', 'Security concern reported', 'A
       }
     </app-state>
     <ag-confirm [open]="askReset()" title="Reset this PHI's password?" [message]="'A new one-time temporary password will be generated for ' + uid + '. Their sessions end now.'" confirmLabel="Generate temporary password" [danger]="true" (confirmed)="reset()" (cancelled)="askReset.set(false)" />
+    <ag-confirm [open]="askTransfer()" title="Transfer this PHI?" [message]="'Move ' + uid + ' to ' + toUnit() + '? They lose access to the missions of this unit now and are signed out.'" confirmLabel="Transfer" [danger]="true" (confirmed)="transfer()" (cancelled)="askTransfer.set(false)" />
     <ag-confirm [open]="confirm()" title="Confirm status change" [message]="'Set ' + uid + ' to ' + target() + '? Sessions may be revoked.'" confirmLabel="Apply change" [danger]="target() === 'DISABLED'" (confirmed)="apply()" (cancelled)="confirm.set(false)" />`,
   styles: `.uid { font-size: 22px; } dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: .3rem 1rem; margin: 0; } dt { color: var(--ag-muted); font-size: 13px; } dd { margin: 0; font-weight: 600; }
     fieldset { border: 1px solid var(--ag-border); border-radius: 10px; margin: .7rem 0; } .opt { display: flex; gap: .5rem; align-items: center; font-weight: 500; } .opt input { width: 24px; height: 24px; min-height: 0; flex: none; }`,
@@ -79,6 +90,14 @@ export class AccountStatusPage {
   apply() {
     this.confirm.set(false);
     this.api.setAccountStatus(this.uid, this.target(), this.reason()).subscribe({ next: r => { this.local.set(r); this.msg.set(this.api.isMock ? 'Status updated (mock, not saved).' : `Status is now ${r.status}.${r.status === 'DISABLED' ? ' Their sessions ended.' : ''}`); this.ok.set(true); }, error: e => { this.msg.set(problemText(e)); this.ok.set(false); } });
+  }
+  units = loader(() => this.api.orgUnits());
+  toUnit = signal(''); tReason = signal(''); tMsg = signal(''); tOk = signal(true); askTransfer = signal(false);
+  transfer() {
+    this.askTransfer.set(false);
+    this.api.transferPhi(this.uid, this.toUnit(), this.tReason()).subscribe({
+      next: r => { this.local.set(r); this.tMsg.set(`Transferred to ${r.unit}. Their sessions ended.`); this.tOk.set(true); },
+      error: e => { this.tMsg.set(problemText(e)); this.tOk.set(false); } });
   }
   askReset = signal(false); made = signal<CreatedAccountDto | null>(null);
   vMethod = signal(''); vRef = signal(''); identityOk = identityOk;
