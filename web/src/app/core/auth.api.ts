@@ -25,6 +25,9 @@ export abstract class AuthApi {
   abstract confirmEmail(publicUid: string, token: string): Observable<void>;
   /** F-plan #8: correct the account's own still-unverified address (current password required); returns the updated profile. */
   abstract correctEmail(currentPassword: string, email: string): Observable<User>;
+  /** F4 (M16): verified account asks to move to a new address; a link goes to the new one. Returns the profile (with pendingEmail). */
+  abstract requestEmailChange(currentPassword: string, email: string): Observable<User>;
+  abstract confirmEmailChange(publicUid: string, token: string): Observable<void>;
 }
 
 /** Backend CSRF double-submit: readable cookie echoed in X-CSRF-Token (refresh/logout). */
@@ -37,7 +40,7 @@ export function readCsrf(cookies: string = document.cookie): string {
 export function toUser(p: UserProfileDto): User {
   const role = roleFromKey(p.roleKey);
   if (!role) throw { status: 401, code: 'UNKNOWN_ROLE' };
-  return { uid: p.publicUid, displayName: p.displayName, role, mustChangePassword: p.mustChangePassword === true, email: p.email ?? null, emailVerified: p.emailVerified === true, accountStatus: p.accountStatus };
+  return { uid: p.publicUid, displayName: p.displayName, role, mustChangePassword: p.mustChangePassword === true, email: p.email ?? null, emailVerified: p.emailVerified === true, pendingEmail: p.pendingEmail ?? null, accountStatus: p.accountStatus };
 }
 export function toSession(r: AuthResponseDto): Session { return { accessToken: r.accessToken, user: toUser(r.user) }; }
 
@@ -64,4 +67,6 @@ export class HttpAuthApi extends AuthApi {
   sendEmailVerification() { return this.http.post<void>(`${this.base}/email/verification`, {}).pipe(map(() => void 0)); }
   confirmEmail(publicUid: string, token: string) { return this.http.post<void>(`${this.base}/email/confirm`, { publicUid, token }); }
   correctEmail(currentPassword: string, email: string) { return this.http.post<UserProfileDto>(`${this.base}/email`, { currentPassword, email }).pipe(map(toUser)); }
+  requestEmailChange(currentPassword: string, email: string) { return this.http.post<UserProfileDto>(`${this.base}/email/change`, { currentPassword, email }).pipe(map(toUser)); }
+  confirmEmailChange(publicUid: string, token: string) { return this.http.post<void>(`${this.base}/email/change/confirm`, { publicUid, token }); }
 }
