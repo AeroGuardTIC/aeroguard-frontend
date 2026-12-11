@@ -2,13 +2,13 @@ import { expect, test } from '@playwright/test';
 import { activeFlight, api, bearer, code, run, token, uiLogin, until, upload } from './fixtures';
 
 test.describe('API · limits and lifecycle guards', () => {
-  test('an image over 25 MB is refused with 413 before it is stored', async () => {
+  test('an image over 12 MiB (AI limit) is refused with 413 before it is stored', async () => {
     const ctx = await api(); const t = await token(ctx, run().phi);
     const { flight } = await activeFlight(ctx, t, 'E2E size limit');
-    const big = Buffer.alloc(25_000_001, 0);
+    const big = Buffer.alloc(12 * 1024 * 1024 + 1, 0);
     big.set([0xff, 0xd8, 0xff, 0xe0], 0); // JPEG signature: the size check, not the type check, must refuse it
     const r = await ctx.post(`/api/v1/flights/${flight.code}/media`, { headers: bearer(t), multipart: { file: { name: 'big.jpg', mimeType: 'image/jpeg', buffer: big } } });
-    expect(r.status()).toBe(413);
+    expect(r.status()).toBe(413); expect(await r.text()).toContain('12 MiB');
     expect((await (await ctx.get(`/api/v1/flights/${flight.code}/media`, { headers: bearer(t) })).json())).toEqual([]);
   });
 

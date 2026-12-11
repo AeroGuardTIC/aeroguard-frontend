@@ -202,7 +202,7 @@ describe('upload validation (backend limits)', () => {
   it('accepts JPEG/PNG/MP4/MOV within limits', () => { for (const t of ['image/jpeg', 'image/png', 'video/mp4', 'video/quicktime']) expect(validateFile(f('a', 10, t))).toBeNull(); });
   it('rejects type, empty, oversize image (>25,000,000) and oversize video (>2e9)', () => {
     expect(validateFile(f('a', 10, 'image/gif'))).toContain('only'); expect(validateFile(f('a', 0, 'image/png'))).toContain('empty');
-    expect(validateFile(f('a', 25_000_001, 'image/png'))).toContain('25 MB'); expect(validateFile(f('a', 25_000_000, 'image/png'))).toBeNull();
+    expect(validateFile(f('a', 12 * 1024 * 1024 + 1, 'image/png'))).toContain('12 MiB'); expect(validateFile(f('a', 12 * 1024 * 1024, 'image/png'))).toBeNull();
     expect(validateFile(f('a', 2_000_000_001, 'video/mp4'))).toContain('2 GB');
     expect(validateFiles([f('a', 1, 'image/png'), f('b', 1, 'text/plain')])).toEqual({ valid: [0], errors: ['b: only JPEG, PNG, MP4 or MOV files are accepted.'] });
   });
