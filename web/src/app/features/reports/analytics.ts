@@ -42,6 +42,7 @@ export const pct = (v: number, max: number) => (max ? Math.round((v / max) * 100
             </div>
           }
           @if (manage()) {
+          <ag-panel title="Analytics PDF versions" tag="Stored, immutable">
             <p class="actions"><button type="button" class="btn outline" (click)="generate()" [disabled]="pdfBusy()">{{ pdfBusy() ? 'Preparing PDF…' : 'Save new analytics PDF version' }}</button>
               @if (pdfMsg()) { <span class="note-box" [class.warn]="!pdfOk()" [class.info]="pdfOk()" role="status">{{ pdfMsg() }}</span> }</p>
             @if (versions().length) {
