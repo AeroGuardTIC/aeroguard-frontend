@@ -48,7 +48,7 @@ export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : '
           <button class="btn pick" type="button" (click)="fi.click()"><ag-icon name="evidence" /> Select files</button>
           <input id="files" #fi class="sr-only" type="file" multiple tabindex="-1" aria-hidden="true" accept="image/jpeg,image/png,video/mp4,video/quicktime" (change)="pick($event)" />
         </div>
-        <p class="chips rules"><span class="pill">JPEG / PNG up to 25 MB</span><span class="pill">MP4 / MOV up to 2 GB</span><span class="pill info">One file per request</span></p>
+        <p class="chips rules"><span class="pill">JPEG / PNG up to 12 MiB and 16 MP</span><span class="pill">MP4 / MOV up to 2 GB</span><span class="pill info">One file per request</span></p>
         <div aria-live="polite">@for (e of errors(); track e) { <p class="note-box bad" role="alert"><ag-icon name="alert" /><span>{{ e }}</span></p> }</div>
       </ag-panel>
       <ag-panel title="Mission, flight & capture context" tag="PHI / authorized editor">
