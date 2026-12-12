@@ -157,6 +157,10 @@ describe('reports and analytics', () => {
     const f = TestBed.createComponent(Reports); await settle(f); f.componentInstance.choose('AG-2026-017'); await settle(f);
     const fixes = Array.from(f.nativeElement.querySelectorAll('a.fix')) as HTMLAnchorElement[];
     expect(fixes.map(a => a.getAttribute('href'))).toEqual(['/missions/AG-2026-017']);
+    // UI-03: a green action button with an arrow icon, same destination
+    expect(fixes.map(a => a.textContent!.trim())).toEqual(['Go to Mission Journey']);
+    expect(fixes[0].classList.contains('btn')).toBe(true); expect(fixes[0].querySelector('ag-icon svg')).not.toBeNull();
+    expect(text(f)).not.toContain('Fix in the mission journey');
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: mockProviders() });
     const api2 = TestBed.inject(DataApi);
@@ -558,6 +562,23 @@ describe('Location fixes L-1 and L-2 (migration #9 / D1)', () => {
     c.pinned({ lat: 9.1, lon: 80.2 }); c.save(x);
     expect(bodies[2]['location']).toEqual({ placeName: null, address: null, lat: 9.1, lon: 80.2, source: 'MAP_PIN', osmRef: null });
     expect(c.locText(x)).toContain('new pin 9.100000, 80.200000');
+  });
+});
+
+describe('DEFECT-UI-1: a map change alone enables Save', () => {
+  it('pristine form: Save disabled; moving the pin (or removing the location) enables it without touching other fields; a saved form is pristine again', async () => {
+    const { MissionDetail } = await import('./features/missions/mission-detail');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...mockProviders(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'AG-2026-017' }, queryParamMap: { get: () => null }, data: {} } } }] });
+    const f = TestBed.createComponent(MissionDetail); await settle(f);
+    const c = f.componentInstance; const save = () => (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type=submit]');
+    expect(c.f.pristine).toBe(true);
+    if (save()) expect(save()!.disabled).toBe(true);
+    c.pinned({ lat: 9.1, lon: 80.2 }); f.detectChanges();
+    expect(c.f.dirty).toBe(true); expect(c.f.valid).toBe(true); expect(c.f.value.name).toBeTruthy();
+    if (save()) expect(save()!.disabled).toBe(false);
+    c.f.markAsPristine(); c.locEdit.set(undefined); c.removeLocation(); f.detectChanges();
+    expect(c.f.dirty).toBe(true); expect(c.locEdit()).toBeNull();
   });
 });
 

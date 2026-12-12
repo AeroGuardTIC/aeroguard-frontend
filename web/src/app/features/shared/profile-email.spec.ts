@@ -27,6 +27,19 @@ describe('Profile e-mail correction (F-plan #8)', () => {
     expect(correctEmail).toHaveBeenCalledWith('Current-pass-123', 'fixed.name@gmail.com');
     expect(el.textContent).toContain('Address saved. It is not verified yet.');
   });
+  it('UI-02: a verified address shows a green outlined "Change email address" button (icon, same form and sign-out warning)', async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: AuthService, useValue: {
+      user: signal({ ...phi, emailVerified: true }), role: signal('PHI'), emailVerificationRequired: signal(false), recoveryAvailable: () => Promise.resolve(true), correctEmail: vi.fn(),
+    } }] });
+    const f = TestBed.createComponent(Profile); await f.whenStable(); f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const s = el.querySelector<HTMLElement>('details.fix > summary.btn.outline')!;
+    expect(s.textContent!.trim()).toBe('Change email address');
+    expect(s.querySelector('ag-icon svg')).not.toBeNull();
+    expect(el.textContent).not.toContain('Change verified address');
+    expect(el.textContent).toContain('Confirming the new address signs this account out everywhere.');
+    expect(el.querySelector('details.fix #cgm')).not.toBeNull();
+  });
   it('verified address: no correction form', () => {
     const { el } = render({ ...phi, emailVerified: true });
     expect(el.textContent).toContain('Verified');

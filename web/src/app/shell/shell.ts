@@ -66,7 +66,7 @@ export const initials = (s: string) => s.split(/[\s-]+/).filter(Boolean).slice(0
             }
           }
         </nav>
-        <div class="foot"><span class="mq"><img src="assets/brand/ag-mark-dark.png" alt="" width="56" height="30" /></span><p>DRONE · AI · PUBLIC HEALTH</p><small>Frontend build · v0.1</small></div>
+        <div class="foot"><span class="mq"><img src="assets/brand/ag-mark-dark.png" alt="" width="56" height="30" /></span><p>DRONE · AI · PUBLIC HEALTH</p></div>
       </aside>
       @if (open()) { <button class="scrim" type="button" aria-label="Close navigation" (click)="open.set(false)"></button> }
       <div class="main">

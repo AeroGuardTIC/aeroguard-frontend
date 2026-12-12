@@ -30,13 +30,13 @@ test.describe('R2 mission hub', () => {
     expect(await axeViolations(page)).toEqual([]);
     expect(api).toEqual([]); // MOCK build: no API traffic
 
-    await page.getByRole('link', { name: 'Continue: Upload ▶' }).click();
+    await page.getByRole('link', { name: 'Continue: Upload' }).click();
     await expect(page).toHaveURL(/\/flights\/AG-FLT-035\/upload$/);
   });
 
   test('keyboard: Continue is reachable and activates with Enter; stage links are links in an ordered list', async ({ page }) => {
     await login(page, 'PHI'); await go(page, '/missions/AG-2026-017');
-    const cont = page.getByRole('link', { name: 'Continue: Upload ▶' });
+    const cont = page.getByRole('link', { name: 'Continue: Upload' });
     await cont.focus(); await expect(cont).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/flights\/AG-FLT-035\/upload$/);
@@ -68,8 +68,8 @@ test.describe('R2 mission hub', () => {
       await expect(stepper(page).locator('ol > li')).toHaveCount(9);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
-      await page.getByRole('link', { name: 'Continue: Upload ▶' }).scrollIntoViewIfNeeded();
-      await expect(page.getByRole('link', { name: 'Continue: Upload ▶' })).toBeVisible();
+      await page.getByRole('link', { name: 'Continue: Upload' }).scrollIntoViewIfNeeded();
+      await expect(page.getByRole('link', { name: 'Continue: Upload' })).toBeVisible();
       await page.screenshot({ path: `test-results/r2-mission-hub-${width}.png`, fullPage: true });
     });
   }
