@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import axe from 'axe-core';
 import { FlightDto, MissionDto, ReadinessCounts, ReadinessItem, ReportReadiness, ReportRow } from './core/models';
-import { MissionStepper, flightNext, missionStages, nextStage } from './features/missions/mission-stages';
+import { MissionStepper, flightNext, missionStages, nextStage, stageChip } from './features/missions/mission-stages';
 
 const mission = (state = 'Active', access = 'OWNER') => ({ code: 'M-1', state, access }) as MissionDto;
 const fl = (code: string, state: string, site = false) => ({ code, state, site: site ? { lat: 7, lon: 80 } : null }) as FlightDto;
@@ -127,6 +127,37 @@ describe('R2 mission stages (derived from server data only)', () => {
     expect(['Planned', 'Uploaded', 'Analyzed', 'Reviewed', 'Completed'].map(s => flightNext(fl('F1', s), 'M-1').label))
       .toEqual(['Upload evidence', 'AI analysis', 'Human review', 'Mark flight completed', 'Done']);
     expect(flightNext(fl('F1', 'Reviewed'), 'M-1').link?.path).toEqual(['/missions', 'M-1', 'flights']);
+  });
+});
+
+describe('UI-01 mission journey redesign', () => {
+  const kinds = (st: ReturnType<typeof missionStages>) => st.map(x => stageChip(x).kind);
+  it('every stage state maps to one of the five visible statuses, from server data only', () => {
+    expect(stageChip({ n: 1, label: 'x', status: 'done', text: '' })).toMatchObject({ kind: 'done', text: 'Completed' });
+    expect(stageChip({ n: 1, label: 'x', status: 'progress', text: '' })).toMatchObject({ kind: 'progress', text: 'In Progress' });
+    expect(stageChip({ n: 1, label: 'x', status: 'blocked', text: '' })).toMatchObject({ kind: 'action', text: 'Action Required' });
+    expect(stageChip({ n: 1, label: 'x', status: 'notset', text: '' })).toMatchObject({ kind: 'pending', text: 'Pending' });
+    expect(stageChip({ n: 1, label: 'x', status: 'locked', text: '', wait: true })).toMatchObject({ kind: 'pending', text: 'Pending' });
+    expect(stageChip({ n: 1, label: 'x', status: 'locked', text: '' })).toMatchObject({ kind: 'locked', text: 'Locked' });
+    // Draft mission, flight planned: real states, nothing hardcoded
+    const st = missionStages(mission(), [fl('F1', 'Planned')], ready({ flights: 1, flightsWithoutEvidence: 1 }, ['NO_EVIDENCE', 'EMPTY_FLIGHT']), []);
+    expect(st.length).toBe(9); expect(kinds(st)[3]).toBe('progress'); expect(kinds(st)[4]).toBe('pending');
+    const viewer = missionStages(mission('Active', 'VIEWER'), [fl('F1', 'Planned')], ready({ flights: 1, flightsWithoutEvidence: 1 }, ['EMPTY_FLIGHT']), []);
+    expect(kinds(viewer)[3]).toBe('locked'); // read-only permission lock, not "pending"
+  });
+  it('renders nine connected stages, icons, status chips, a five-item legend and an arrow Continue button', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const f = TestBed.createComponent(MissionStepper);
+    f.componentRef.setInput('stages', missionStages(mission(), [fl('F1', 'Planned')], ready({ flights: 1, flightsWithoutEvidence: 1 }, ['NO_EVIDENCE', 'EMPTY_FLIGHT']), []));
+    f.detectChanges();
+    const el: HTMLElement = f.nativeElement;
+    expect(el.querySelectorAll('ol > li .node').length).toBe(9);
+    expect(el.querySelectorAll('ol > li .ico ag-icon svg').length).toBe(9);
+    expect(el.querySelectorAll('ol > li .chip').length).toBe(9);
+    expect([...el.querySelectorAll('.legend li')].map(x => x.textContent!.trim())).toEqual(['Completed', 'In Progress', 'Pending', 'Locked', 'Action Required']);
+    const go = el.querySelector('.go a.btn')!;
+    expect(go.textContent!.replace(/\s+/g, ' ').trim()).toBe('Continue: Upload'); expect(go.querySelector('ag-icon svg')).not.toBeNull();
+    expect(el.querySelector('ol > li.cur')!.textContent).toContain('4 Upload');
   });
 });
 

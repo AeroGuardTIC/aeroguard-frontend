@@ -74,7 +74,7 @@ export function lifecycleActions(m: MissionDto, isSphi: boolean, flights: Flight
               </fieldset>
               <p class="muted">Map location: {{ locText(x) }} The place you choose, never drone GPS.</p>
               @if (edit(x) && !api.isMock) { <p><button type="button" class="btn outline sm" (click)="showMap.set(!showMap())"><ag-icon name="pin" /> {{ showMap() ? 'Close the map' : 'Change map location' }}</button>
-                @if (x.location || locEdit()) { <button type="button" class="btn outline sm" (click)="locEdit.set(null)">Remove map location</button> }</p>
+                @if (x.location || locEdit()) { <button type="button" class="btn outline sm" (click)="removeLocation()">Remove map location</button> }</p>
                 @if (showMap()) { <ag-place-map [point]="mapPoint(x)" (moved)="pinned($event)" /> } }
               <p class="muted">Mission ID <b>{{ x.code }}</b> · Unit {{ x.organizationUnitCode }}</p>
               @if (msg()) { <p [class]="ok() ? 'pill' : 'err'" role="status">{{ msg() }}</p> }
@@ -142,7 +142,9 @@ export class MissionDetail {
   /** L-2: undefined = unchanged, null = remove, a value = the new pin (saved with Save). */
   locEdit = signal<LocationInput | null | undefined>(undefined); showMap = signal(false);
   mapPoint = (x: MissionDto): LatLon | null => { const l = this.locEdit(); return l === null ? null : l ? { lat: l.lat!, lon: l.lon! } : x.location ? { lat: x.location.lat, lon: x.location.lon } : null; };
-  pinned(p: LatLon) { this.locEdit.set({ placeName: null, address: null, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), source: 'MAP_PIN', osmRef: null }); }
+  /** DEFECT-UI-1: a map change alone must enable Save (the location is not a form control, so mark the form dirty). */
+  removeLocation() { this.locEdit.set(null); this.f.markAsDirty(); }
+  pinned(p: LatLon) { this.f.markAsDirty(); this.locEdit.set({ placeName: null, address: null, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), source: 'MAP_PIN', osmRef: null }); }
   locText = (x: MissionDto) => {
     const l = this.locEdit();
     if (l === null) return 'will be removed when you save.';

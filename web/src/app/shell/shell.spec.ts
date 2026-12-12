@@ -47,6 +47,16 @@ describe('shell and role navigation', () => {
     TestBed.resetTestingModule(); r = await open('sa-0001', '/missions'); expect(r.router.url).toBe('/forbidden');
     TestBed.resetTestingModule(); r = await open('phi-0001', '/sphi/phis'); expect(r.router.url).toBe('/forbidden');
   });
+  it('UI-04: the sidebar footer keeps the logo and tagline but no "Frontend build" label, for every role', async () => {
+    for (const [login, url] of [['sa-0001', '/admin'], ['sphi@demo.mock', '/dashboard'], ['phi-0001', '/dashboard']] as const) {
+      TestBed.resetTestingModule();
+      const { el } = await open(login, url);
+      const foot = el.querySelector('aside .foot')!;
+      expect(foot.querySelector('img')).not.toBeNull();
+      expect(foot.textContent).toContain('DRONE · AI · PUBLIC HEALTH');
+      expect(el.textContent).not.toContain('Frontend build');
+    }
+  });
   it('every nav link targets an existing route for its role', () => {
     for (const role of ['SA', 'SPHI', 'PHI'] as const) for (const n of navFor(role)) expect(routes.flatMap(r => r.children ?? []).some(c => '/' + c.path === n.link), n.link).toBe(true);
   });

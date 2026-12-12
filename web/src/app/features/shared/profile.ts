@@ -50,7 +50,7 @@ import { Hero, Icon, Panel } from './ui';
                 <p class="note-box" role="status">Change requested to <b class="mono">{{ pending }}</b>. Open the link sent there within 30 minutes. Until then <b>{{ mail }}</b> stays in use.</p>
               }
               @if (emailRecovery()) {
-                <details class="fix"><summary>Change verified address</summary>
+                <details class="fix"><summary class="btn outline" [attr.aria-disabled]="cBusy() || null"><ag-icon name="mail" /> Change email address</summary>
                   <form [formGroup]="cf" (ngSubmit)="requestChange()" novalidate>
                     <div class="fld"><label for="ccur">Current password</label><input id="ccur" type="password" formControlName="cur" autocomplete="current-password" /></div>
                     <div class="fld"><label for="cgm">New Gmail address</label><input id="cgm" type="email" formControlName="gmail" autocomplete="email" placeholder="name@gmail.com" /></div>
@@ -95,7 +95,7 @@ import { Hero, Icon, Panel } from './ui';
       <li><span class="tile-ico"><ag-icon name="fileLock" /></span><span><b>Private evidence</b><small>Images and reports require authorized access; storage paths are never exposed.</small></span></li>
       <li><span class="tile-ico"><ag-icon name="support" /></span><span><b>Need assistance?</b><small>Contact your supervisor or Super Admin.</small></span></li>
     </ul></ag-panel>`,
-  styles: `.verify { display: grid; gap: .4rem; margin: .6rem 0; small { color: var(--ag-muted); } } .fix summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; } .fix form { margin-top: .5rem; } /* Final Profile & Security refinement (25 Nov): compact band, each fact once, natural card heights, form rhythm, icons. */
+  styles: `.verify { display: grid; gap: .4rem; margin: .6rem 0; small { color: var(--ag-muted); } } .fix summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; } .fix summary.btn { display: inline-flex; list-style: none; width: fit-content; user-select: none; } .fix summary.btn::-webkit-details-marker { display: none; } .fix summary.btn[aria-disabled='true'] { opacity: .55; cursor: not-allowed; pointer-events: none; } .fix form { margin-top: .5rem; } /* Final Profile & Security refinement (25 Nov): compact band, each fact once, natural card heights, form rhythm, icons. */
     .two { display: grid; gap: var(--ag-s-4); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; @media (max-width: 1199px) { grid-template-columns: 1fr; } } /* Sessions panel removed (Abi, 24 Nov); Sign out stays in the account menu */
     .band { display: flex; margin: 0 0 .9rem; }
     .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem 1.25rem; margin: 0 0 .9rem; padding: 0 .1rem;
