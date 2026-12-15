@@ -54,8 +54,6 @@ export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : '
       <ag-panel title="Mission, flight & capture context" tag="PHI / authorized editor">
         <dl class="ctx"><dt>Flight (required)</dt><dd>{{ code }}</dd><dt>Evidence source</dt><dd>Post-flight transfer (recorded by the server)</dd><dt>Mission</dt><dd>Resolved from the flight by the server</dd></dl>
         <div class="note-box"><ag-icon name="shield" /><span><b>Private evidence custody.</b> Original files are preserved. GPS is not imported in this release; no coordinates are derived or invented.</span></div>
-        <p class="acts"><button class="btn outline" type="button" (click)="validate()"><ag-icon name="check" /> Validate selection</button></p>
-        @if (vmsg()) { <p class="pill" role="status">{{ vmsg() }}</p> }
       </ag-panel>
       <ag-panel title="Processing & validation rules" tag="Backend-aligned">
         <div class="list-rows"><div><span class="tile-ico"><ag-icon name="alert" /></span><span><b>Per-file outcomes</b><small>One failed file never invalidates accepted files.</small></span></div>
@@ -89,10 +87,9 @@ export const dupText = (d: Dup) => 'Duplicate of ' + (d.name ? `"${d.name}"` : '
 })
 export class Upload {
   api = inject(DataApi); code = inject(ActivatedRoute).snapshot.paramMap.get('code')!; host = inject<ElementRef<HTMLElement>>(ElementRef);
-  vmsg = signal(""); announce = signal(''); dupText = dupText; E1 = E1;
+  announce = signal(''); dupText = dupText; E1 = E1;
   /** E1: the one upload in flight. Its callbacks act only while it is still this attempt, so a late or stale reply never touches a later one. */
   private active: { i: number; stop: () => void } | null = null;
-  validate() { const n = this.items().filter(i => i.status === "READY").length; this.vmsg.set(n ? n + " file(s) passed the client checks and are ready to upload." : "No valid files queued. Select files first."); }
   items = signal<QItem[]>([]); errors = signal<string[]>([]); busy = signal(false); over = signal(false);
   size = (n: number) => (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
   /** dragleave also fires when moving over child elements; only clear when the pointer really left the zone. */
